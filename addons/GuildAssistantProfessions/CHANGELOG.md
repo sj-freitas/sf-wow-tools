@@ -1,5 +1,9 @@
 # GuildAssistant Professions
 
+## 1.7.4
+
+- The recipes it checks at login, from the game's build 1.60.1.71139.
+
 ## 1.7.3
 
 - **The copies 1.7.1 left behind are folded back in.** 1.7.2 stopped new ones being saved, but a
