@@ -1,5 +1,10 @@
 # GuildAssistant Database
 
+## 1.11.4
+
+- Recipe data from the game's build 1.60.1.71139.
+- What players found of how recipes are obtained, up to date.
+
 ## 1.11.3
 
 - **Never the same guildmate twice**, even on a client that has never said which realm you are on:
