@@ -14,10 +14,12 @@ import { readLines } from './assignment-lines';
 import { EVENT_KINDS, isEventKind } from './event-kinds';
 import { SignupAccessService } from './signup-access.service';
 import { SignupAssignmentsService } from './signup-assignments.service';
+import { describeCriteria, parseCriteria, reasonFor, type Criteria } from './signup-criteria';
 import { toEntryDto } from './signup-dto';
 import { SignupEntriesService } from './signup-entries.service';
 import {
   SignupEventsService,
+  type EntryRow,
   type EventInput,
   type EventRow,
   type SignupGuild,
@@ -209,7 +211,10 @@ export class SignupUserEventsService {
     const event = await this.events.create(
       guild,
       { discordId: user.discordId, name: user.displayName },
-      { ...this.eventInput(guild, body), kind: isEventKind(body.type) ? body.type : 'CHARACTERS' },
+      {
+        ...(await this.eventInput(guild, body)),
+        kind: isEventKind(body.type) ? body.type : 'CHARACTERS',
+      },
       channel,
     );
     this.realtime.publish(guildId, 'signup');
@@ -224,8 +229,10 @@ export class SignupUserEventsService {
     const organizer = canOrganizeEvent(viewer, event);
     // A scheduled event is a draft only organisers see.
     if (isScheduled(event) && !organizer) throw new NotFoundException('Event not found');
+    // The criteria as they are now, so a sign-up made before they changed is judged by them.
+    const criteria = await this.events.criteriaFor(event);
     const [myCharacters, assignments] = await Promise.all([
-      this.entries.characterOptions(guild, user.discordId),
+      this.entries.characterOptions(guild, user.discordId, criteria),
       this.assignments.list(event.id),
     ]);
     const mine = event.entries.find((entry) => entry.discordUserId === user.discordId);
@@ -246,6 +253,14 @@ export class SignupUserEventsService {
       invitesAt: event.invitesAt?.toISOString() ?? null,
       inviteTime: event.invitesAt ? localParts(event.invitesAt, event.timezone).time : null,
       lockMode: event.lockMode,
+      // Who may sign up: the ids for the edit form, the flags' current names to show, and the
+      // whole thing in one phrase (signup-criteria.ts). Empty / null = anyone, as before.
+      criteria: {
+        minLevel: criteria.minLevel,
+        allowedAttributeIds: criteria.allowedFlags.map((flag) => flag.id),
+        allowedFlags: criteria.allowedFlags.map((flag) => ({ id: flag.id, name: flag.name })),
+        summary: describeCriteria(criteria),
+      },
       closed: isClosed(event),
       archivedAt: event.archivedAt?.toISOString() ?? null,
       // Scheduled: when the post goes out (and in the event's timezone, for the edit form), and
@@ -276,9 +291,13 @@ export class SignupUserEventsService {
         isOfficer: viewer.isOfficer,
       },
       entries: event.entries.map((entry) =>
-        toEntryDto(entry, organizer || entry.discordUserId === user.discordId),
+        toEntryDto(
+          entry,
+          organizer || entry.discordUserId === user.discordId,
+          entryReason(criteria, entry),
+        ),
       ),
-      mine: mine ? toEntryDto(mine, true) : null,
+      mine: mine ? toEntryDto(mine, true, entryReason(criteria, mine)) : null,
       myCharacters,
       assignments: assignments.map((assignment) => ({
         id: assignment.id,
@@ -297,8 +316,11 @@ export class SignupUserEventsService {
     };
   }
 
-  /** Date, time and timezone (`ST` for server time) from the form, plus name and description. */
-  eventInput(guild: SignupGuild, body: EventBody): EventInput {
+  /**
+   * Date, time and timezone (`ST` for server time) from the form, plus name, description and the
+   * sign-up criteria (`minLevel` and `allowedAttributeIds`, checked against the guild's flags).
+   */
+  async eventInput(guild: SignupGuild, body: EventBody): Promise<EventInput> {
     const zone = resolveTimezone(
       typeof body.timezone === 'string' ? body.timezone : undefined,
       timezoneOfRegion(guild.region),
@@ -331,9 +353,15 @@ export class SignupUserEventsService {
         invitesAt = parsed;
       }
     }
+    // Left out altogether: no criteria when creating, unchanged when editing.
+    const criteria =
+      body.minLevel === undefined && body.allowedAttributeIds === undefined
+        ? undefined
+        : parseCriteria(body, await this.events.criteriaFlags(guild.id));
     return {
       publishAt,
       invitesAt,
+      criteria,
       title: typeof body.title === 'string' ? body.title : '',
       description: typeof body.description === 'string' ? body.description : '',
       location: typeof body.location === 'string' ? body.location : '',
@@ -342,3 +370,12 @@ export class SignupUserEventsService {
     };
   }
 }
+
+/** A sign-up's character against the criteria; null for one without a character (Absent). */
+const entryReason = (criteria: Criteria, entry: EntryRow): string | null =>
+  entry.character
+    ? reasonFor(criteria, {
+        level: entry.character.level,
+        attributeIds: entry.character.attributes.map((held) => held.attributeId),
+      })
+    : null;

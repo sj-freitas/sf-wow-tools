@@ -420,7 +420,8 @@ backoffice, over what it already loaded.
   deletes every other message there, pinned and bots' ones too (the Channel Clean Up code with
   `keepPinned: false`; a big channel carries on a minute later, and the event is posted once it is
   empty), and posts the
-  next one from its saved event form (type, name, location, description, timezone) for
+  next one from its saved event form (type, name, location, description, timezone, who can sign
+  up) for
   the next chosen weekday and time (e.g. next Wednesday at 20:00). The events belong to the Officer
   who added the plugin. When it is added, its first event is posted right away or at a date and
   time picked in the form (`firstRun` on create: `now` or `yyyy-MM-ddTHH:mm`, any plugin kind);
@@ -1023,6 +1024,26 @@ and the worker tries again each minute. `/create-event` always posts at once.
 **Location** (optional, any text: a dungeon, a raid, a place) shows as `📍 …` at the top of the
 post, above the time; `/create-event location:` or the website's form.
 
+**Who can sign up** (`signup-criteria.ts`, Characters events; optional, on the website's form and
+a Recurring Event plugin's). An event can ask for a **lowest character level** and for a
+character to carry one of a chosen set of the guild's **flags** (its attributes: "Main",
+"Switcher", …). Each part is optional, and an event with neither behaves exactly as events did
+before. They are stored on the event (`signup_events.min_level`, `allowed_attribute_ids`) and
+always read as they are now, so changing them re-judges the sign-ups already made — and a flag the
+guild has since deleted simply drops out (the ids are plain ids, not a relation, so the feature
+stays removable on its own).
+
+- **In Discord** the sign-up menu offers only the characters that meet them, so nothing else can
+  be picked; when none of someone's does, the answer says what the event asks for. A sign-up sent
+  anyway — a stale menu, or a member on the website — is refused with the reason.
+- **On the website** Officers can still sign up a character that doesn't meet them ("Sign up a
+  player"), where each character says whether it does. Such a sign-up is shown in the lists with a
+  warning triangle whose tooltip reads "This character does not fulfil the criteria: …" (a tap
+  shows it as a note), and the event's page says who can sign up.
+
+Reasons name both sides: "level 58, and the event needs level 60", "flagged Alt, and the event
+needs Main", "not flagged, and the event needs Main or Switcher".
+
 An event is archived with **Archive event** on its page (the owner and Officers),
 or on its own when its sign-up post is deleted in Discord: the worker's live connection notices
 the deletion (or, if it is down, the next update of the post does). Archiving removes the event's
@@ -1081,18 +1102,20 @@ Links the bot puts in Discord point at `SITE_URL` (optional; else the origin of
 
 ### Removing the sign-up feature
 
-Everything is in five migrations, `prisma/migrations/20261015090000_signup`,
+Everything is in six migrations, `prisma/migrations/20261015090000_signup`,
 `20261016090000_signup_archive`, `20261017090000_signup_event_kind`,
-`20261018090000_signup_schedule` and `20261019090000_signup_raid_roles`, which only create and change `signup_*` tables and types (each in
+`20261018090000_signup_schedule`, `20261019090000_signup_raid_roles` and
+`20261202120000_signup_criteria`, which only create and change `signup_*` tables and types (each in
 one transaction). To take the feature out:
 
 1. Undo the database part (this **deletes every event, sign-up and assignment**):
    `npx prisma db execute --file prisma/rollback/20261015090000_signup.down.sql`. It drops the
-   tables, removes the guilds' Recurring Event plugins, and forgets the five migrations in
+   tables, removes the guilds' Recurring Event plugins, and forgets the six migrations in
    `_prisma_migrations`. (The `RECURRING_EVENT` plugin kind stays in `plugins.prisma`, unused.)
 2. Delete `prisma/signup.prisma`, `prisma/migrations/20261015090000_signup/`,
    `20261016090000_signup_archive/`, `20261017090000_signup_event_kind/`,
-   `20261018090000_signup_schedule/` and `20261019090000_signup_raid_roles/`, the `signupSettings`/`signupEvents`/`signupEntries` lines in
+   `20261018090000_signup_schedule/`, `20261019090000_signup_raid_roles/` and
+   `20261202120000_signup_criteria/`, the `signupSettings`/`signupEvents`/`signupEntries` lines in
    `schema.prisma` (marked "Event sign-ups"), `src/signup/`, and its imports in `app.module.ts`,
    `worker/worker.module.ts` and `worker/worker.service.ts` (with the `onMessageDeleted` hook
    there); remove `create-event` from `src/bot/commands.json` and run `npm run commands:register`.

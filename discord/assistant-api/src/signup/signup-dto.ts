@@ -1,8 +1,17 @@
 import { formatCharacterName } from '../characters/character-name';
 import type { EntryRow } from './signup-events.service';
 
-/** One sign-up as the backoffice gets it. `note` only for organisers and the person themselves. */
-export const toEntryDto = (entry: EntryRow, withNote: boolean) => ({
+/**
+ * One sign-up as the backoffice gets it. `note` only for organisers and the person themselves.
+ * `criteriaReason`: why its character doesn't meet the event's sign-up criteria as they are now
+ * (signup-criteria.ts), which the website shows as a warning; null when it does, or when the
+ * event has no criteria.
+ */
+export const toEntryDto = (
+  entry: EntryRow,
+  withNote: boolean,
+  criteriaReason: string | null = null,
+) => ({
   id: entry.id,
   discordUserId: entry.discordUserId,
   discordName: entry.discordName,
@@ -19,6 +28,7 @@ export const toEntryDto = (entry: EntryRow, withNote: boolean) => ({
   groupNumber: entry.groupNumber,
   groupSlot: entry.groupSlot,
   assist: entry.assist,
+  criteriaReason,
   /** When they first answered: the order of the sign-up numbers. */
   createdAt: entry.createdAt.toISOString(),
   updatedAt: entry.updatedAt.toISOString(),

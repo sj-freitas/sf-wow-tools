@@ -14,6 +14,12 @@ import { describeDiscordError, isDiscordError, UNKNOWN_MESSAGE } from '../discor
 import { ProblemsService } from '../problems/problems.service';
 import { ClassEmojiService, emojiText } from '../discord/class-emojis.service';
 import { EVENT_KINDS } from './event-kinds';
+import {
+  criteriaOf,
+  type Criteria,
+  type CriteriaFlag,
+  type EventCriteria,
+} from './signup-criteria';
 
 /** Each role's icon file (`role-icons/<name>.png`). */
 const ROLE_ICON_NAME: Record<Role, string> = {
@@ -52,7 +58,16 @@ export const GUILD_SELECT = {
 export type SignupGuild = Prisma.GuildGetPayload<{ select: typeof GUILD_SELECT }>;
 
 export const ENTRY_INCLUDE = {
-  character: { select: { firstName: true, lastName: true, class: true } },
+  character: {
+    select: {
+      firstName: true,
+      lastName: true,
+      class: true,
+      // For the event's sign-up criteria (signup-criteria.ts), judged as they are now.
+      level: true,
+      attributes: { select: { attributeId: true } },
+    },
+  },
 } satisfies Prisma.SignupEntryInclude;
 export type EntryRow = Prisma.SignupEntryGetPayload<{ include: typeof ENTRY_INCLUDE }>;
 
@@ -77,6 +92,11 @@ export interface EventInput {
   timezone: string;
   /** When raid invites start (before `startsAt`); null for none. Left out: unchanged. */
   invitesAt?: Date | null;
+  /**
+   * Who may sign up (signup-criteria.ts). Left out: no criteria when creating, unchanged when
+   * updating.
+   */
+  criteria?: EventCriteria;
 }
 
 export interface EventChannel {
@@ -157,6 +177,29 @@ export class SignupEventsService {
       eventCreatorRoleId: settings?.eventCreatorRoleId ?? null,
       eventCreatorRoleName: settings?.eventCreatorRoleName ?? null,
     };
+  }
+
+  /** The guild's flags (its attributes), in its own order: what the criteria are read against. */
+  criteriaFlags(guildId: string): Promise<CriteriaFlag[]> {
+    return this.prisma.guildAttribute.findMany({
+      where: { guildId },
+      orderBy: { name: 'asc' },
+      select: { id: true, name: true },
+    });
+  }
+
+  /**
+   * The event's sign-up criteria as they are now: its stored ones read against the guild's flags,
+   * so one the guild has since deleted drops out. The query is skipped when it names none.
+   */
+  async criteriaFor(event: {
+    guildId: string;
+    minLevel: number | null;
+    allowedAttributeIds: string[];
+  }): Promise<Criteria> {
+    const flags =
+      event.allowedAttributeIds.length === 0 ? [] : await this.criteriaFlags(event.guildId);
+    return criteriaOf(event, flags);
   }
 
   /** The event, with everyone's sign-up; 404 unless it is one of the guild's. */
@@ -324,6 +367,8 @@ export class SignupEventsService {
         channelId: channel.channelId,
         createdByDiscordId: creator.discordId,
         createdByName: creator.name,
+        minLevel: valid.criteria?.minLevel ?? null,
+        allowedAttributeIds: [...(valid.criteria?.allowedAttributeIds ?? [])],
       },
       include: EVENT_INCLUDE,
     });
@@ -368,6 +413,13 @@ export class SignupEventsService {
         startsAt: valid.startsAt,
         ...(valid.invitesAt !== undefined ? { invitesAt: valid.invitesAt } : {}),
         timezone: valid.timezone,
+        // Changing them re-judges the sign-ups already made (signup-criteria.ts).
+        ...(valid.criteria
+          ? {
+              minLevel: valid.criteria.minLevel,
+              allowedAttributeIds: [...valid.criteria.allowedAttributeIds],
+            }
+          : {}),
         // Moved to later: the post opens again (AUTO) and the worker closes it at the new time.
         ...(valid.startsAt > new Date() ? { closedShown: false } : {}),
       },

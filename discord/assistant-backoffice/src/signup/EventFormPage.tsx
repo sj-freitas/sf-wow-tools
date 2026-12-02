@@ -9,7 +9,14 @@ import { FormStatus } from '../OneLine';
 import type { Guild } from '../types';
 import { useChannels } from '../useChannels';
 import { TimezoneField } from '../TimezoneField';
-import { EventTextFields, type EventText } from './EventFields';
+import { fetchAttributes } from '../api';
+import type { GuildAttribute } from '../types';
+import {
+  EventCriteriaFields,
+  EventTextFields,
+  type CriteriaValue,
+  type EventText,
+} from './EventFields';
 import { errorText } from './labels';
 import {
   createEvent,
@@ -52,6 +59,12 @@ export function EventFormPage({
     location: '',
     description: '',
   });
+  // Who may sign up (empty = anyone), and the guild's flags to choose from.
+  const [criteria, setCriteria] = useState<CriteriaValue>({
+    minLevel: '',
+    allowedAttributeIds: [],
+  });
+  const [flags, setFlags] = useState<GuildAttribute[]>([]);
   const [date, setDate] = useState('');
   const [time, setTime] = useState('20:00');
   // When raid invites start (optional): shown on the post, and GuildAssistant RaidSort's Auto-Invite uses it.
@@ -69,6 +82,7 @@ export function EventFormPage({
   // Editing: the values as last loaded or saved, so Save is only enabled once something changed.
   const values = JSON.stringify([
     text,
+    criteria,
     date,
     time,
     inviteTime,
@@ -79,6 +93,13 @@ export function EventFormPage({
   ]);
   const [savedValues, setSavedValues] = useState<string | null>(null);
   const changed = !editing || (savedValues !== null && values !== savedValues);
+
+  useEffect(() => {
+    // Everyone in the guild may read its flags; without them the Flags field just has nothing.
+    fetchAttributes(guild.id)
+      .then(setFlags)
+      .catch(() => setFlags([]));
+  }, [guild.id]);
 
   useEffect(() => {
     fetchSignupSettings(guild.id)
@@ -98,6 +119,10 @@ export function EventFormPage({
           title: event.title,
           location: event.location,
           description: event.description,
+        });
+        setCriteria({
+          minLevel: event.criteria.minLevel === null ? '' : String(event.criteria.minLevel),
+          allowedAttributeIds: event.criteria.allowedAttributeIds,
         });
         setDate(event.local.date);
         setTime(event.local.time);
@@ -139,6 +164,13 @@ export function EventFormPage({
       time,
       timezone,
       inviteTime,
+      // A members event has no characters to judge, so it never carries criteria.
+      ...(text.kind === 'CHARACTERS'
+        ? {
+            minLevel: criteria.minLevel === '' ? ('' as const) : Number(criteria.minLevel),
+            allowedAttributeIds: criteria.allowedAttributeIds,
+          }
+        : { minLevel: '' as const, allowedAttributeIds: [] }),
       ...(!editing && settings?.isOfficer && channel ? { channel: splitChannelKey(channel) } : {}),
       ...(!editing ? { type: text.kind } : {}),
       ...(canSchedule && postLater ? { publishDate, publishTime } : {}),
@@ -171,6 +203,12 @@ export function EventFormPage({
       {!embedded && <h3>{editing ? 'Edit event' : 'New event'}</h3>}
       <div className="form-grid">
         <EventTextFields value={text} onChange={setText} showKind={!editing} />
+        <EventCriteriaFields
+          value={criteria}
+          onChange={setCriteria}
+          flags={flags}
+          usesCharacters={text.kind === 'CHARACTERS'}
+        />
         <label className="field">
           Date
           <input type="date" value={date} onChange={(e) => setDate(e.target.value)} required />

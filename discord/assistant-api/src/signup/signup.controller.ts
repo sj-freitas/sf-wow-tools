@@ -239,7 +239,7 @@ export class SignupController {
     @Body() body: Body,
   ): Promise<void> {
     const { guild, event } = await this.eventContext(req, guildId, eventId, 'manage');
-    await this.events.update(event, this.eventInput(guild, body));
+    await this.events.update(event, await this.eventInput(guild, body));
     this.realtime.publish(guildId, 'signup');
   }
 
@@ -353,8 +353,14 @@ export class SignupController {
     @Param('eventId') eventId: string,
     @Param('discordUserId') discordUserId: string,
   ) {
-    const { guild } = await this.eventContext(req, guildId, eventId, 'others');
-    return this.entries.characterOptions(guild, parseSnowflake(discordUserId, 'The person'));
+    const { guild, event } = await this.eventContext(req, guildId, eventId, 'others');
+    // Nothing is left out: Officers may sign up a character that doesn't meet the criteria, and
+    // each one carries why it doesn't (signup-criteria.ts).
+    return this.entries.characterOptions(
+      guild,
+      parseSnowflake(discordUserId, 'The person'),
+      await this.events.criteriaFor(event),
+    );
   }
 
   /** Officers: adds or changes someone's sign-up, even once the event is closed. */
@@ -693,7 +699,7 @@ export class SignupController {
     return { guild, viewer, event };
   }
 
-  private eventInput(guild: SignupGuild, body: Body): EventInput {
+  private eventInput(guild: SignupGuild, body: Body): Promise<EventInput> {
     return this.userEvents.eventInput(guild, body);
   }
 

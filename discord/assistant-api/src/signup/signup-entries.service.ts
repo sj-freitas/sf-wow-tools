@@ -5,6 +5,7 @@ import { PrismaService } from '../database/prisma.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import { SignupEventsService, type EventRow, type SignupGuild } from './signup-events.service';
 import { EVENT_KINDS } from './event-kinds';
+import { reasonFor, type Criteria } from './signup-criteria';
 import { MAX_NOTE_LENGTH, isClosed, validatePlacements, type Placement } from './signup-rules';
 
 /** One of a person's characters that could go to an event of the guild. */
@@ -13,8 +14,14 @@ export interface CharacterOption {
   name: string;
   class: string;
   roles: Role[];
+  level: number;
   /** Already on the guild's roster; picking one that isn't adds it. */
   inGuild: boolean;
+  /**
+   * Why it doesn't meet the event's sign-up criteria (signup-criteria.ts), or null when it does.
+   * Always null when the options were asked for without criteria.
+   */
+  criteriaReason: string | null;
 }
 
 export interface SignupChoice {
@@ -58,8 +65,14 @@ export class SignupEntriesService {
   /**
    * The person's characters that fit the guild: same game version, region, server and faction.
    * Mains first. Characters on that server but in no guild (or another one) are offered too.
+   * With `criteria`, each one carries why it doesn't meet the event's sign-up criteria (none of
+   * them are left out: Discord's menu filters, and Officers may sign up one that doesn't).
    */
-  async characterOptions(guild: SignupGuild, discordUserId: string): Promise<CharacterOption[]> {
+  async characterOptions(
+    guild: SignupGuild,
+    discordUserId: string,
+    criteria: Criteria | null = null,
+  ): Promise<CharacterOption[]> {
     const characters = await this.prisma.character.findMany({
       where: {
         player: { discordUserId },
@@ -74,6 +87,8 @@ export class SignupEntriesService {
         lastName: true,
         class: true,
         roles: true,
+        level: true,
+        attributes: { select: { attributeId: true } },
         guilds: { where: { guildId: guild.id }, select: { id: true } },
       },
     });
@@ -83,7 +98,14 @@ export class SignupEntriesService {
         name: formatCharacterName(character),
         class: character.class,
         roles: character.roles,
+        level: character.level,
         inGuild: character.guilds.length > 0,
+        criteriaReason: criteria
+          ? reasonFor(criteria, {
+              level: character.level,
+              attributeIds: character.attributes.map((held) => held.attributeId),
+            })
+          : null,
       }))
       .sort((a, b) => Number(b.inGuild) - Number(a.inGuild) || a.name.localeCompare(b.name));
   }
@@ -100,7 +122,10 @@ export class SignupEntriesService {
     if (!EVENT_KINDS[event.kind].usesCharacters) {
       throw new BadRequestException('People sign up to this event as themselves, not a character.');
     }
-    const options = await this.characterOptions(guild, person.discordUserId);
+    // Discord and a member's own sign-up must meet the event's criteria; an Officer acting for
+    // someone (`override`) may sign up a character that doesn't, shown with a warning.
+    const criteria = override ? null : await this.events.criteriaFor(event);
+    const options = await this.characterOptions(guild, person.discordUserId, criteria);
     const character = options.find((option) => option.id === choice.characterId);
     if (!character) {
       throw new BadRequestException(
@@ -109,6 +134,11 @@ export class SignupEntriesService {
     }
     if (character.roles.length > 0 && !character.roles.includes(choice.role)) {
       throw new BadRequestException(`${character.name} does not play that role.`);
+    }
+    if (character.criteriaReason !== null) {
+      throw new BadRequestException(
+        `${character.name} cannot sign up to this event: ${character.criteriaReason}.`,
+      );
     }
     const note = this.note(choice.status, choice.note);
 

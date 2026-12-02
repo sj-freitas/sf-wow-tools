@@ -677,6 +677,36 @@
   min-width: 0;
 }
 
+/* "Who can sign up": the event's criteria, side by side and one column on a phone. */
+.signup-criteria {
+  margin: 0;
+  padding: 0;
+  border: none;
+  display: grid;
+  gap: 0.4rem;
+}
+.signup-criteria legend {
+  padding: 0;
+  margin-bottom: 0.35rem;
+}
+.signup-criteria-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+  gap: 1rem;
+}
+/* The flag's colour dot in the Flags list: never squashed by a long name beside it. */
+.signup-criteria .attribute-dot {
+  flex-shrink: 0;
+}
+
+/* The warning on a sign-up whose character doesn't meet the criteria (its reason is its tooltip,
+   and a tap shows it as a note over the page). Always inline in the name's row: nothing moves. */
+.signup-card-warning,
+.signup-card-warning:hover,
+.signup-card-warning:focus-visible {
+  color: var(--gold);
+}
+
 /* "Lead and loot": the raid roles above the groups. */
 .setup-roles .form-grid {
   margin-top: 0.25rem;

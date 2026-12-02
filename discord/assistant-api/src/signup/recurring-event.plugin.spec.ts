@@ -24,7 +24,15 @@ const CONFIG: RecurringEventConfig = {
   weekday: 3,
   time: '20:00',
   timezone: 'ST',
+  minLevel: null,
+  allowedAttributeIds: [],
 };
+
+/** The guild's flags the criteria are checked against (see signup-criteria.ts). */
+const FLAGS = [
+  { id: 'aaaaaaaa-0000-4000-8000-000000000001', name: 'Main' },
+  { id: 'aaaaaaaa-0000-4000-8000-000000000002', name: 'Switcher' },
+];
 
 /** A message id (snowflake) from an hour before NOW, so Discord would bulk-delete it. */
 const messageId = (n: number) =>
@@ -41,6 +49,7 @@ function setup(openEvents: string[] = ['old-1'], successfulRuns = 1, messages: F
   const created: { creator: unknown; input: Record<string, unknown>; channel: unknown }[] = [];
   const events = {
     findGuild: async () => ({ id: 'g1', region: 'EU' }),
+    criteriaFlags: async () => FLAGS,
     archive: async (id: string) => void archived.push(id),
     create: async (
       _guild: unknown,
@@ -75,14 +84,18 @@ function setup(openEvents: string[] = ['old-1'], successfulRuns = 1, messages: F
     deleteMessage: async (_channel: string, id: string) => void deletedMessages.push(id),
   } as unknown as DiscordBotService;
   const context: PluginContext = { bot, guildId: 'g1', serverIds: [SERVER], clock: () => NOW };
-  const run = (state: Record<string, unknown> = {}, deadline = NOW + 60_000) =>
+  const run = (
+    state: Record<string, unknown> = {},
+    deadline = NOW + 60_000,
+    config: RecurringEventConfig = CONFIG,
+  ) =>
     plugin.def.run(
       {
         id: 'p1',
         guildId: 'g1',
         createdById: 'u1',
         name: 'Wednesday raid',
-        config: CONFIG,
+        config,
         state,
       } as Omit<GuildPlugin, 'config'> & { config: RecurringEventConfig },
       context,
@@ -174,5 +187,30 @@ describe('RecurringEventPlugin', () => {
     await assert.rejects(parse({ weekday: 8 }), /day of the week/);
     await assert.rejects(parse({ time: '25:00' }), /HH:mm/);
     await assert.rejects(parse({ timezone: 'Mars/Olympus' }), /Unknown timezone/);
+  });
+
+  it('takes the sign-up criteria, and refuses a level or a flag it can’t use', async () => {
+    const { plugin, context } = setup();
+    const parse = (changes: Record<string, unknown>) =>
+      plugin.def.parseConfig({ ...CONFIG, ...changes }, context);
+    assert.deepEqual(await parse({ minLevel: '60', allowedAttributeIds: [FLAGS[0].id] }), {
+      ...CONFIG,
+      minLevel: 60,
+      allowedAttributeIds: [FLAGS[0].id],
+    });
+    await assert.rejects(parse({ minLevel: 0 }), /whole number/);
+    await assert.rejects(
+      parse({ allowedAttributeIds: ['aaaaaaaa-0000-4000-8000-00000000ffff'] }),
+      /not one of the guild/,
+    );
+  });
+
+  it('gives every event it posts the criteria from its form', async () => {
+    const { run, created } = setup([]);
+    await run({}, NOW + 60_000, { ...CONFIG, minLevel: 60, allowedAttributeIds: [FLAGS[1].id] });
+    assert.deepEqual(created[0].input.criteria, {
+      minLevel: 60,
+      allowedAttributeIds: [FLAGS[1].id],
+    });
   });
 });

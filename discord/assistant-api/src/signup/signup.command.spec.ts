@@ -5,6 +5,7 @@ import { DateTime } from 'luxon';
 import type { DiscordInteraction, ReplyMessage } from '../bot/discord-interaction.types';
 import type { ClassEmojiService } from '../discord/class-emojis.service';
 import type { SignupAccessService } from './signup-access.service';
+import type { Criteria } from './signup-criteria';
 import type { CharacterOption, SignupChoice, SignupEntriesService } from './signup-entries.service';
 import type { EventRow, SignupEventsService, SignupGuild } from './signup-events.service';
 import { PREFIX, compactId, customId, roleCode, statusCode } from './signup-ids';
@@ -34,16 +35,23 @@ const CHARACTERS: CharacterOption[] = [
     name: 'Tearyn',
     class: 'Priest',
     roles: ['HEALER'],
+    level: 60,
     inGuild: true,
+    criteriaReason: null,
   },
   {
     id: HYBRID_ID,
     name: 'Darkshivan',
     class: 'Druid',
     roles: ['TANK', 'HEALER'],
+    level: 60,
     inGuild: false,
+    criteriaReason: null,
   },
 ];
+
+/** No sign-up criteria: what every event had before they existed. */
+const NO_CRITERIA: Criteria = { minLevel: null, allowedFlags: [], guildFlags: [] };
 
 function makeEvent(over: Partial<EventRow> = {}): EventRow {
   return {
@@ -73,6 +81,8 @@ function makeEvent(over: Partial<EventRow> = {}): EventRow {
     publishError: null,
     leaderDiscordUserId: null,
     masterLooterDiscordUserId: null,
+    minLevel: null,
+    allowedAttributeIds: [],
     createdAt: new Date(),
     updatedAt: new Date(),
     entries: [],
@@ -122,10 +132,14 @@ describe('SignupCommand', () => {
   let signUps: SignupChoice[];
   let statuses: { status: string; note?: string }[];
   let lastPerson: { isOfficer?: boolean } | null = null;
+  let characters: CharacterOption[];
+  let criteria: Criteria;
   let command: SignupCommand;
 
   beforeEach(() => {
     event = makeEvent();
+    characters = CHARACTERS;
+    criteria = NO_CRITERIA;
     viewer = { discordId: 'user-1', isOfficer: false, isEventCreator: false };
     settings = { channelServerId: 'server-1', channelId: 'events' };
     created = null;
@@ -149,9 +163,10 @@ describe('SignupCommand', () => {
         created = { channel, startsAt: input.startsAt };
         return Promise.resolve(makeEvent());
       },
+      criteriaFor: () => Promise.resolve(criteria),
     } as unknown as SignupEventsService;
     const entries = {
-      characterOptions: () => Promise.resolve(CHARACTERS),
+      characterOptions: () => Promise.resolve(characters),
       signUp: (_e: unknown, _g: unknown, person: { isOfficer?: boolean }, choice: SignupChoice) => {
         signUps.push(choice);
         lastPerson = person;
@@ -265,6 +280,39 @@ describe('SignupCommand', () => {
       // The class colour dot, where the class has one.
       assert.deepEqual(menu.options[1].emoji, { id: '42', name: 'c_druid_ff7c0a' });
       assert.equal(menu.options[0].emoji, undefined);
+    });
+
+    it('the menu offers only the characters that meet the event’s criteria', async () => {
+      criteria = { minLevel: 60, allowedFlags: [], guildFlags: [] };
+      characters = [
+        { ...CHARACTERS[0], level: 58, criteriaReason: 'level 58, and the event needs level 60' },
+        CHARACTERS[1],
+      ];
+      const reply = command.join(interaction(customId(PREFIX.join, ID)));
+      assert.ok(typeof reply === 'object' && 'defer' in reply);
+      const menu = menuOf((await reply.work()) as ReplyMessage);
+      assert.deepEqual(
+        menu.options.map((option) => option.label),
+        ['Darkshivan · 🛡️ Tank', 'Darkshivan · 💚 Healer'],
+      );
+    });
+
+    it('says what the event asks for when none of their characters meets it', async () => {
+      criteria = {
+        minLevel: 60,
+        allowedFlags: [{ id: 'a1', name: 'Main' }],
+        guildFlags: [{ id: 'a1', name: 'Main' }],
+      };
+      characters = CHARACTERS.map((character) => ({
+        ...character,
+        criteriaReason: 'not flagged, and the event needs Main',
+      }));
+      const reply = command.join(interaction(customId(PREFIX.join, ID)));
+      assert.ok(typeof reply === 'object' && 'defer' in reply);
+      const message = (await reply.work()) as ReplyMessage;
+      assert.match(message.content ?? '', /takes only Main, level 60 or higher/);
+      // No menu: there is nothing to pick, only the links to the website.
+      assert.equal((message.components as { components: unknown[] }[]).length, 1);
     });
 
     it('signs up with the character and role picked, in one step', async () => {

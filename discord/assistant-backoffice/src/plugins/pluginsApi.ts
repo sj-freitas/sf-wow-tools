@@ -46,6 +46,12 @@ export interface RecurringEventConfig {
   time: string;
   /** `ST` (server time) or an IANA zone. */
   timezone: string;
+  /**
+   * Who may sign up to each event it posts (the API's signup-criteria.ts): the lowest character
+   * level and the guild flags a character needs one of. Null and empty = anyone.
+   */
+  minLevel: number | null;
+  allowedAttributeIds: string[];
 }
 
 /** Professions List (professions' kind, its form is in ../professions): where it posts. */

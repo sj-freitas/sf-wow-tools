@@ -8,6 +8,7 @@ import { parseGuildChannel } from '../plugins/plugin-channel';
 import { PluginKindRegistry, type PluginKindDef } from '../plugins/plugin-kinds';
 import { nextOccurrence } from '../tasks/schedule';
 import { isEventKind } from './event-kinds';
+import { parseCriteria } from './signup-criteria';
 import { SignupEventsService } from './signup-events.service';
 import { MAX_DESCRIPTION_LENGTH, MAX_LOCATION_LENGTH, MAX_TITLE_LENGTH } from './signup-rules';
 import { parseTimeOfDay, resolveTimezone, SERVER_TIME } from './signup-time';
@@ -25,6 +26,12 @@ export interface RecurringEventConfig {
   time: string;
   /** `ST` (the guild's server time, following its region) or an IANA zone / offset. */
   timezone: string;
+  /**
+   * Who may sign up to each event it posts (signup-criteria.ts): a minimum character level and
+   * the guild flags one of which the character needs. Null and empty = anyone, as before.
+   */
+  minLevel: number | null;
+  allowedAttributeIds: string[];
 }
 
 /** Between runs: where an unfinished clearing of the channel carries on, and its counts. */
@@ -97,6 +104,8 @@ export class RecurringEventPlugin implements OnModuleInit {
       }
       const timezone = text(config.timezone) || SERVER_TIME;
       if (!resolveTimezone(timezone, 'UTC')) throw new BadRequestException('Unknown timezone.');
+      // The events it posts carry these; a flag deleted later just drops out when they are read.
+      const criteria = parseCriteria(config, await this.events.criteriaFlags(context.guildId));
       return {
         serverId,
         channelId,
@@ -107,6 +116,8 @@ export class RecurringEventPlugin implements OnModuleInit {
         weekday,
         time,
         timezone,
+        minLevel: criteria.minLevel,
+        allowedAttributeIds: [...criteria.allowedAttributeIds],
       };
     },
 
@@ -168,6 +179,10 @@ export class RecurringEventPlugin implements OnModuleInit {
           location: config.location,
           startsAt,
           timezone: zone,
+          criteria: {
+            minLevel: config.minLevel ?? null,
+            allowedAttributeIds: config.allowedAttributeIds ?? [],
+          },
         },
         { serverId: config.serverId, channelId: config.channelId },
       );

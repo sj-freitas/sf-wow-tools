@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { channelKey, splitChannelKey } from '../channelKey';
 import { ChannelSelect } from '../ChannelSelect';
 import { PluginFormFrame, type PluginFormProps } from '../plugins/PluginFormFrame';
@@ -13,7 +13,14 @@ import {
 } from '../plugins/scheduleValue';
 import { useChannels } from '../useChannels';
 import { TimezoneField } from '../TimezoneField';
-import { EventTextFields, type EventText } from './EventFields';
+import { fetchAttributes } from '../api';
+import type { GuildAttribute } from '../types';
+import {
+  EventCriteriaFields,
+  EventTextFields,
+  type CriteriaValue,
+  type EventText,
+} from './EventFields';
 import './signup.css';
 import { Select } from '../Select';
 
@@ -41,6 +48,17 @@ export function RecurringEventForm({
     location: config?.location ?? '',
     description: config?.description ?? '',
   });
+  // Who may sign up to each event it posts (empty = anyone), and the guild's flags to choose from.
+  const [criteria, setCriteria] = useState<CriteriaValue>({
+    minLevel: config?.minLevel == null ? '' : String(config.minLevel),
+    allowedAttributeIds: config?.allowedAttributeIds ?? [],
+  });
+  const [flags, setFlags] = useState<GuildAttribute[]>([]);
+  useEffect(() => {
+    fetchAttributes(guild.id)
+      .then(setFlags)
+      .catch(() => setFlags([]));
+  }, [guild.id]);
   const [eventWeekday, setEventWeekday] = useState(config?.weekday ?? 3);
   const [eventTime, setEventTime] = useState(config?.time ?? '20:00');
   const [eventTimezone, setEventTimezone] = useState(config?.timezone ?? 'ST');
@@ -81,6 +99,13 @@ export function RecurringEventForm({
           weekday: eventWeekday,
           time: eventTime,
           timezone: eventTimezone,
+          // A members event has no characters to judge, so it never carries criteria.
+          ...(text.kind === 'CHARACTERS'
+            ? {
+                minLevel: criteria.minLevel === '' ? null : Number(criteria.minLevel),
+                allowedAttributeIds: criteria.allowedAttributeIds,
+              }
+            : { minLevel: null, allowedAttributeIds: [] }),
         },
       },
       {
@@ -106,6 +131,12 @@ export function RecurringEventForm({
         <h4 className="tasks-section">The event</h4>
         <div className="form-grid">
           <EventTextFields value={text} onChange={setText} showKind />
+          <EventCriteriaFields
+            value={criteria}
+            onChange={setCriteria}
+            flags={flags}
+            usesCharacters={text.kind === 'CHARACTERS'}
+          />
           <label className="field">
             Event day
             <Select value={eventWeekday} onChange={(v) => setEventWeekday(Number(v))}>

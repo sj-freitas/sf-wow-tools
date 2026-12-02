@@ -23,6 +23,19 @@ export interface EventLayout {
   setupTitle: string;
 }
 
+/**
+ * Who may sign up to an event (the API's signup-criteria.ts), each part optional. A null level and
+ * an empty flag list mean anyone, as every event behaved before this existed. `allowedFlags` are
+ * the chosen flags as the guild has them now, and `summary` is the whole thing in one phrase
+ * ("Main or Switcher, level 60 or higher"), empty when nothing is asked for.
+ */
+export interface EventCriteria {
+  minLevel: number | null;
+  allowedAttributeIds: string[];
+  allowedFlags: { id: string; name: string }[];
+  summary: string;
+}
+
 export const EVENT_KIND_LABELS: Record<EventKind, string> = {
   CHARACTERS: 'Characters',
   MEMBERS: 'Members',
@@ -80,6 +93,12 @@ export interface Entry {
   groupSlot: number | null;
   /** Has raid assist (shown in the setup). */
   assist: boolean;
+  /**
+   * Why its character doesn't meet the event's criteria as they are now; null when it does, or
+   * when the event asks for nothing. Officers can sign up a character that doesn't, so this is
+   * what the warning triangle on the sign-up shows.
+   */
+  criteriaReason: string | null;
   /** When they first answered: sign-ups are numbered in this order, as in Discord. */
   createdAt: string;
   updatedAt: string;
@@ -90,7 +109,10 @@ export interface CharacterOption {
   name: string;
   class: string;
   roles: Role[];
+  level: number;
   inGuild: boolean;
+  /** Why it doesn't meet the event's criteria; null when it does, or when there are none. */
+  criteriaReason: string | null;
 }
 
 export type AssignmentTarget =
@@ -135,6 +157,8 @@ export interface SignupEvent {
   /** The same as HH:mm in `timezone`, for the edit form. */
   inviteTime: string | null;
   lockMode: LockMode;
+  /** Who may sign up: nothing asked for = anyone. */
+  criteria: EventCriteria;
   closed: boolean;
   /** Archived (read-only, not in Discord) since then; null for an event that isn't. */
   archivedAt: string | null;
@@ -190,6 +214,12 @@ export interface EventForm {
    */
   publishDate?: string;
   publishTime?: string;
+  /**
+   * Who may sign up: the lowest character level ('' for any) and the guild flags a character
+   * needs one of (empty for any). Left out altogether leaves the event's criteria unchanged.
+   */
+  minLevel?: number | '';
+  allowedAttributeIds?: string[];
 }
 
 export interface SignupInput {

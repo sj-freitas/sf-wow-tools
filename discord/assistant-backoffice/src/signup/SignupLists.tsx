@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom';
 import { characterPagePath } from '../guildPath';
-import { BinIcon, PencilIcon } from '../Icons';
+import { AlertTriangleIcon, BinIcon, PencilIcon } from '../Icons';
 import type { Guild } from '../types';
 import { useConfirm } from '../useConfirm';
 import { OneLine } from '../OneLine';
@@ -75,6 +75,27 @@ export function SignupLists({
 
   const discordUrl = (entry: Entry) => `https://discord.com/users/${entry.discordUserId}`;
 
+  /**
+   * A sign-up whose character doesn't meet the event's criteria (an Officer added it, or they
+   * changed since): a warning triangle saying why. On hover as a tooltip and on a tap as a note
+   * over the page, and inline in the name's row, so nothing moves.
+   */
+  const criteriaWarning = (entry: Entry) => {
+    if (entry.criteriaReason === null) return null;
+    const message = `This character does not fulfil the criteria: ${entry.criteriaReason}`;
+    return (
+      <button
+        type="button"
+        className="icon-button signup-card-warning"
+        title={message}
+        aria-label={message}
+        onClick={() => showToast(message, 8000)}
+      >
+        <AlertTriangleIcon />
+      </button>
+    );
+  };
+
   // The Discord name, under a character's when it isn't the same.
   const discordShown = (entry: Entry) =>
     entry.characterName !== null && entry.discordName !== entry.characterName;
@@ -112,6 +133,7 @@ export function SignupLists({
             {entryName(entry)}
           </a>
         )}
+        {criteriaWarning(entry)}
         {(officer || (isMine(entry) && !event.closed)) && (
           <span className="signup-card-actions">
             <button

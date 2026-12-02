@@ -106,6 +106,16 @@ model SignupEvent {
   // the master looter (null = none), by Discord account. Assists are on each sign-up.
   leaderDiscordUserId       String?            @map("leader_discord_user_id")
   masterLooterDiscordUserId String?            @map("master_looter_discord_user_id")
+  // Who may sign up (src/signup/signup-criteria.ts), each part optional. Null and empty mean no
+  // restriction, which is how every event behaved before: Discord's menu offers only characters
+  // that meet them, and on the website Officers may still sign up one that doesn't (shown with a
+  // warning). Always read against the criteria as they are now, so changing them re-judges the
+  // sign-ups already made.
+  minLevel                  Int?               @map("min_level")
+  // Guild attribute ids (GuildAttribute: "Main", "Switcher", …): the character needs one of them.
+  // Plain ids, not a relation, so sign-ups stay removable on their own (no new reference from
+  // schema.prisma); an id whose attribute is gone is ignored when the criteria are checked.
+  allowedAttributeIds       String[]           @default([]) @map("allowed_attribute_ids") @db.Uuid
   entries                   SignupEntry[]
   contacts                  SignupContact[]
   assignments               SignupAssignment[]

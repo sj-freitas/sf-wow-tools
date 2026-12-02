@@ -137,6 +137,8 @@ export function SignupEditor({
                   <option key={option.id} value={option.id}>
                     {option.name} · {option.class}
                     {option.inGuild ? '' : ' · not in the guild yet'}
+                    {/* Officers may sign one up anyway; it gets a warning in the lists. */}
+                    {option.criteriaReason === null ? '' : ' · doesn’t meet the criteria'}
                   </option>
                 ))}
               </Select>

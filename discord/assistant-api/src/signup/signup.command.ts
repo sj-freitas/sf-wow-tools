@@ -28,6 +28,7 @@ import {
   statusCode,
   type ParsedId,
 } from './signup-ids';
+import { describeCriteria, isUnrestricted } from './signup-criteria';
 import { addCharacterUrl } from './signup-links';
 import { messageUrl } from './signup-messages';
 import {
@@ -321,6 +322,10 @@ export class SignupCommand {
   /**
    * One menu: each of the person's characters in each role it plays (those in the guild first), shown with
    * its class colour. Picking one is the whole sign-up. (Or how to add a character.)
+   *
+   * An event with sign-up criteria (signup-criteria.ts) offers only the characters that meet them,
+   * so nothing else can be picked; when none of theirs does, the answer says what the event asks
+   * for.
    */
   private async characterMenu(
     event: EventRow,
@@ -328,14 +333,19 @@ export class SignupCommand {
     invoker: Invoker,
     status: SignupStatus,
   ): Promise<string | ReplyMessage> {
-    const [options, emojiOf] = await Promise.all([
-      this.entries.characterOptions(guild, invoker.id),
+    const criteria = await this.events.criteriaFor(event);
+    const [all, emojiOf] = await Promise.all([
+      this.entries.characterOptions(guild, invoker.id, criteria),
       this.classEmojis.forGame(guild.gameVersion),
     ]);
+    const options = all.filter((option) => option.criteriaReason === null);
     const links = { type: 1, components: this.characterLinks(guild) };
     if (options.length === 0) {
       return {
-        content: `You have no characters on ${guild.realm} (${faction(guild)}) yet. Add one on the website, then press the button again.`,
+        content:
+          all.length > 0 && !isUnrestricted(criteria)
+            ? `**${event.title}** takes only ${describeCriteria(criteria)}, and none of your characters on ${guild.realm} does. Ask an Officer if you think you should be in.`
+            : `You have no characters on ${guild.realm} (${faction(guild)}) yet. Add one on the website, then press the button again.`,
         components: [links],
       };
     }

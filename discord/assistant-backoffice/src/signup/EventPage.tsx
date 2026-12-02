@@ -1,7 +1,15 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { DiscordMarkdown } from '../DiscordMarkdown';
-import { ArchiveIcon, CalendarIcon, ClockIcon, LockIcon, MailIcon, PinIcon } from '../Icons';
+import {
+  ArchiveIcon,
+  CalendarIcon,
+  ClockIcon,
+  LockIcon,
+  MailIcon,
+  PinIcon,
+  TagIcon,
+} from '../Icons';
 import { subscribeEvents } from '../events';
 import { guildPath } from '../guildPath';
 import { SkeletonLines } from '../Loading';
@@ -245,6 +253,12 @@ export function EventPage({ guild }: { guild: Guild }) {
             {event.inviteTime && (
               <p className="signup-when">
                 <MailIcon /> Invites from {event.inviteTime}
+              </p>
+            )}
+            {/* Who may sign up, when the event asks for anything (organisers see the fields). */}
+            {event.layout.usesCharacters && event.criteria.summary && (
+              <p className="signup-when">
+                <TagIcon /> Only {event.criteria.summary} can sign up
               </p>
             )}
             <p className="muted">{byLine}</p>
