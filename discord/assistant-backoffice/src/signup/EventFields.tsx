@@ -6,9 +6,8 @@ import { ATTRIBUTE_COLORS, type GuildAttribute } from '../types';
 
 export const MAX_TITLE = 100;
 export const MAX_DESCRIPTION = 2000;
-/** The levels a minimum can be: the same range the roster's own Level field takes. */
-export const MIN_LEVEL = 1;
-export const MAX_LEVEL = 100;
+/** The level the tick box asks for: the game's cap, which is what a raid wants. */
+export const ONLY_LEVEL = 60;
 
 /** What an event says about itself: shared by the event form and Recurring Event plugins. */
 export interface EventText {
@@ -88,9 +87,11 @@ export interface CriteriaValue {
 }
 
 /**
- * The event's sign-up criteria: a minimum character level and which of the guild's flags may come.
- * Both optional; with neither, anyone signs up, as before they existed. Always shown (locked on a
- * members event, where people sign up as themselves), so picking a type moves nothing.
+ * The event's sign-up criteria: **Level 60 only** (a tick box; the API stores it as the lowest
+ * level, so an event made through the MCP tools could ask for another, which the tick box then
+ * names and keeps) and which of the guild's flags may come. Both optional; with neither, anyone
+ * signs up, as before they existed. Always shown (locked on a members event, where people sign up
+ * as themselves), so picking a type moves nothing.
  */
 export function EventCriteriaFields({
   value,
@@ -107,6 +108,9 @@ export function EventCriteriaFields({
 }) {
   const set = (patch: Partial<CriteriaValue>) => onChange({ ...value, ...patch });
   const locked = !usesCharacters;
+  // The level the tick box asks for: the event's own when it has one (an event made elsewhere
+  // could ask for another), else the game's cap.
+  const level = value.minLevel === '' ? ONLY_LEVEL : Number(value.minLevel);
   return (
     <fieldset className="field field-wide signup-criteria">
       <legend className="field-label">
@@ -118,18 +122,14 @@ export function EventCriteriaFields({
         </Help>
       </legend>
       <div className="signup-criteria-fields">
-        <label className="field">
-          Lowest level
+        <label className="field-toggle">
           <input
-            type="number"
-            min={MIN_LEVEL}
-            max={MAX_LEVEL}
-            step={1}
-            value={value.minLevel}
+            type="checkbox"
+            checked={value.minLevel !== ''}
             disabled={locked}
-            placeholder="Any"
-            onChange={(e) => set({ minLevel: e.target.value })}
+            onChange={(e) => set({ minLevel: e.target.checked ? String(level) : '' })}
           />
+          Level {level} only
         </label>
         <label className="field">
           Flags
@@ -151,7 +151,7 @@ export function EventCriteriaFields({
           />
         </label>
       </div>
-      <small>Leave them empty to let anyone sign up. Flags come from the roster.</small>
+      <small>Leave both off to let anyone sign up. Flags come from the roster.</small>
     </fieldset>
   );
 }

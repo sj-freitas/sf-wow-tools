@@ -694,6 +694,10 @@
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
   gap: 1rem;
 }
+/* The "Level 60 only" tick box sits level with the Flags dropdown beside it, not with its label. */
+.signup-criteria-fields > .field-toggle {
+  align-self: end;
+}
 /* The flag's colour dot in the Flags list: never squashed by a long name beside it. */
 .signup-criteria .attribute-dot {
   flex-shrink: 0;

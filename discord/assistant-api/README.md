@@ -1028,10 +1028,14 @@ post, above the time; `/create-event location:` or the website's form.
 a Recurring Event plugin's). An event can ask for a **lowest character level** and for a
 character to carry one of a chosen set of the guild's **flags** (its attributes: "Main",
 "Switcher", …). Each part is optional, and an event with neither behaves exactly as events did
-before. They are stored on the event (`signup_events.min_level`, `allowed_attribute_ids`) and
-always read as they are now, so changing them re-judges the sign-ups already made — and a flag the
-guild has since deleted simply drops out (the ids are plain ids, not a relation, so the feature
-stays removable on its own).
+before. On the website the level is a **Level 60 only** tick box (60 being the game's cap, which
+is what a raid wants); the stored field is a minimum, so an event made through the MCP tools can
+ask for another level, and the tick box then names and keeps it.
+
+They are stored on the event (`signup_events.min_level`, `allowed_attribute_ids`) and always read
+as they are now, so changing them re-judges the sign-ups already made — and a flag the guild has
+since deleted simply drops out (the ids are plain ids, not a relation, so the feature stays
+removable on its own).
 
 - **In Discord** the sign-up menu offers only the characters that meet them, so nothing else can
   be picked; when none of someone's does, the answer says what the event asks for. A sign-up sent
