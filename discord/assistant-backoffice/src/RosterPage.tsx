@@ -55,7 +55,19 @@ import { characterPagePath, guildPath } from './guildPath';
 const RANK_ORDER = ['Officer', 'Raider', 'Social'];
 
 /** The columns the roster can be ordered by. */
-type SortColumn = 'name' | 'class' | 'roles' | 'level' | 'discord' | 'rank';
+const SORT_COLUMNS = ['name', 'class', 'roles', 'level', 'discord', 'rank'] as const;
+type SortColumn = (typeof SORT_COLUMNS)[number];
+type Sort = { by: SortColumn; desc: boolean };
+/** Rank (Officers first) unless changed: no `sort` in the address. */
+const DEFAULT_SORT: Sort = { by: 'rank', desc: false };
+
+/** The order in the address: `level` is by level, A→Z; `-level` Z→A. Anything else: the default. */
+function sortFrom(value: string | null): Sort {
+  const by = (value ?? '').replace(/^-/, '');
+  return (SORT_COLUMNS as readonly string[]).includes(by)
+    ? { by: by as SortColumn, desc: value!.startsWith('-') }
+    : DEFAULT_SORT;
+}
 
 interface Props {
   guild: Guild;
@@ -69,8 +81,6 @@ export function RosterPage({ guild, currentUser }: Props) {
   const [unclaimed, setUnclaimed] = useState<Character[]>([]);
   const [claimingIds, setClaimingIds] = useState<Set<string>>(new Set());
   const [ranks, setRanks] = useState<Ranks>({});
-  // The table's order: a column, A→Z or Z→A (`desc`). Rank (Officers first) unless changed.
-  const [sort, setSort] = useState<{ by: SortColumn; desc: boolean }>({ by: 'rank', desc: false });
   const [loadError, setLoadError] = useState<string | null>(null);
   const [deletingIds, setDeletingIds] = useState<Set<string>>(new Set());
   const here = useCurrentUrl();
@@ -133,6 +143,15 @@ export function RosterPage({ guild, currentUser }: Props) {
       next.append('role', value);
     }
     setParams(next, { replace: true });
+  };
+  // The table's order, a column A→Z or Z→A (`desc`), kept in the address with the filters
+  // (`?sort=-level`), so coming back to the roster (from an edit, or Back) keeps it.
+  const sort = sortFrom(params.get('sort'));
+  const setSort = (next: Sort) => {
+    const updated = new URLSearchParams(params);
+    if (next.by === DEFAULT_SORT.by && next.desc === DEFAULT_SORT.desc) updated.delete('sort');
+    else updated.set('sort', `${next.desc ? '-' : ''}${next.by}`);
+    setParams(updated, { replace: true });
   };
   const clearFilters = () => {
     const next = new URLSearchParams(params);
@@ -319,8 +338,8 @@ export function RosterPage({ guild, currentUser }: Props) {
       </th>
     );
   };
-  // Search and attribute filter, kept in the address (`?q=warr&attr=Switcher`) so a filtered
-  // roster can be linked to.
+  // Search, attribute and role filters, kept in the address (`?q=warr&attr=Switcher&role=TANK`)
+  // like the order, so a filtered roster can be linked to and is still filtered when you return.
   const picked = params.getAll('attr').filter((name) => attributes.some((a) => a.name === name));
   const withPicked = rows.filter(({ character }) =>
     picked.every((name) => attributesOf(character.id).some((a) => a.name === name)),
