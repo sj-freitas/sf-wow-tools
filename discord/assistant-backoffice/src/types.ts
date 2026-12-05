@@ -65,6 +65,8 @@ export interface CharacterProfile {
   isOwner: boolean;
   /** Verified by its player on Battle.net (then only they edit or move it); else just claimed. */
   verified: boolean;
+  /** Its page in Blizzard's armory (built by the API); null when its version has no armory. */
+  armoryLink: string | null;
   bioSupported: boolean;
   bioVisible: boolean;
   bio: string | null;

@@ -8,9 +8,11 @@ export default defineGame({
   gameVersion: 'Forever',
   // Characters are written `Name-Lastname`.
   requiresLastName: true,
-  // The official armory: a character's page is by region and full name, Forever has no realms.
+  // The official armory: a character's page is by region and full name, as the armory's own search
+  // links it (forever/eu/armory/character/zo%C3%AB-k%C3%A9res). Forever has no realms: the rule set
+  // is not in the address (a name is the region's). No locale: Blizzard picks the viewer's.
   armoryLink:
-    'https://worldofwarcraft.blizzard.com/en-gb/forever/{region}/armory/character/{name}-{lastName}',
+    'https://worldofwarcraft.blizzard.com/forever/{region}/armory/character/{name}-{lastName}',
   // Blizzard's API for "Load from armory": /profile/wow/character/<name>-<lastname>, per region.
   armoryNamespace: 'profile-forever-{region}',
   // Recipe and item links (professions): https://www.wowhead.com/forever/spell=20034/…

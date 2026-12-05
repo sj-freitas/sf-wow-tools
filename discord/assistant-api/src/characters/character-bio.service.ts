@@ -3,7 +3,7 @@ import type { Prisma } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
 import { sniffImageType } from '../guilds/banner';
 import { MAX_IMAGE_BYTES } from '../officer-requests/attachments';
-import { resolveServer, supportsBios } from '../game/games';
+import { armoryLinkFor, getGame, resolveServer, supportsBios } from '../game/games';
 import { guildPath } from '../guilds/guild-path';
 import { formatCharacterName } from './character-name';
 import { ROLE_LABELS } from './role-labels';
@@ -40,6 +40,11 @@ export interface CharacterProfile {
    * (then only they edit or move it, not Officers).
    */
   verified: boolean;
+  /**
+   * Its page in Blizzard's armory, from its own version, region, server and name (`armoryLinkFor`);
+   * null when the version has no armory (or not yet: `armoryPending`).
+   */
+  armoryLink: string | null;
   /** Whether this server offers bios at all (roleplay: 'RP' or 'RP-PVP'); hide the section if not. */
   bioSupported: boolean;
   bioVisible: boolean;
@@ -257,6 +262,14 @@ export class CharacterBioService {
       roles: character.roles.map((role) => ROLE_LABELS[role]),
       isOwner,
       verified: Boolean(character.verifiedAt),
+      armoryLink: getGame(server.gameVersion)?.armoryPending
+        ? null
+        : armoryLinkFor(server.gameVersion, {
+            name: character.firstName,
+            lastName: character.lastName,
+            region: server.region,
+            server: server.realm,
+          }),
       bioSupported: bioOffered,
       bioVisible: bioOffered && character.bioVisible,
       bio: bioOffered && visible ? character.bio : null,

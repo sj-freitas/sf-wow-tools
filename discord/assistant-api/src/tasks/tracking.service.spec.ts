@@ -719,7 +719,7 @@ describe('TrackingService', () => {
       const [entry] = await service.loadRoster('g1');
       assert.equal(
         entry.armoryLink,
-        'https://worldofwarcraft.blizzard.com/en-gb/forever/eu/armory/character/Merric-Stone',
+        'https://worldofwarcraft.blizzard.com/forever/eu/armory/character/merric-stone',
       );
     });
 

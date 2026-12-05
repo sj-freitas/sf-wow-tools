@@ -706,8 +706,13 @@ wrong. The shape (volatile: expect it to grow):
 - `requiresLastName` (optional): `true` when characters have a last name (`Name-Lastname`); left out, the
   version has none and the forms do not show the field.
 - `armoryLink` (optional): an https link template for a character's armory page, with the placeholders
-  `{name}`, `{lastName}`, `{region}` and `{server}` (filled from the character and the guild). It feeds
-  `roster[i].armoryLink`.
+  `{name}`, `{lastName}`, `{region}` and `{server}` (filled from the character and the guild). Names go in
+  as the armory writes them (`armoryNamePart`: lower case, accents kept and encoded, `Zoë` is `zo%C3%AB`),
+  the same as "Load from armory" asks for them; region and server lower case with hyphens. Forever's is
+  `https://worldofwarcraft.blizzard.com/forever/{region}/armory/character/{name}-{lastName}`, as the
+  armory's own search links a character: no realm and no rule set (a name is the region's), no locale
+  (Blizzard picks the viewer's). It feeds `roster[i].armoryLink`, the Roster's **Open in armory**, Import
+  from armory and the character page's **Armory**.
 - `armoryNamespace` (optional): the Battle.net namespace of the version's characters, `{region}` for the
   guild's region (`profile-forever-{region}`). "Load from armory" asks it; left out, the version has none.
 - `allowedServers`: the servers a guild can be on, **per region** (`EU`, `US`, the regions of
@@ -920,7 +925,8 @@ bio's permission model is different from the rest of the character.
 
 - **`GET /api/game/:gameVersion/:region/:realm/characters/:namePath`** (any logged-in user — no guild
   membership check at all) returns the whole page: class/race/level/roles plus the bio as this viewer
-  may see it. The URL segments are case-insensitive (`resolveServer`, `src/game/games.ts`, matches
+  may see it, and `armoryLink`, its page in Blizzard's armory (`armoryLinkFor` with its own version,
+  region, server and name; null when the version has no armory, or `armoryPending`). The URL segments are case-insensitive (`resolveServer`, `src/game/games.ts`, matches
   them to the exact stored casing); `namePath` is `Name-Lastname` for a version with last names,
   `Name` otherwise, split on the first dash, matched case-insensitively among **all** characters of
   that server — not scoped to any one guild, since the page isn't either. Character names are unique

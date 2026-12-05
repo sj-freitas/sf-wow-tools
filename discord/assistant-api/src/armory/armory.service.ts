@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { armoryCharacterSlug } from '../game/games';
 import type { TalentBuild } from './spec-roles';
 
 /** What the armory says about a character, reduced to what the character form fills in. */
@@ -191,8 +192,9 @@ export class ArmoryService {
       throw new ArmoryError('not-found', 'Type the character’s name first (letters only).');
     }
     const trimmed = parts.join(' ');
-    // Forever's characters have no realm: they are addressed by `name-lastname`.
-    const slug = parts.map((part) => encodeURIComponent(part.toLowerCase())).join('-');
+    // Forever's characters have no realm: they are addressed by `name-lastname`, as on the
+    // armory's pages (`armoryLinkFor`).
+    const slug = armoryCharacterSlug(query.name, query.lastName);
     const url =
       `https://${region}.api.blizzard.com/profile/wow/character/${slug}` +
       `?namespace=${query.namespace}&locale=${localeOf(region)}`;

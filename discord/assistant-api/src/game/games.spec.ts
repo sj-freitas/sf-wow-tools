@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { defineGame, gameConfigProblems } from './game-config';
 import {
+  armoryCharacterSlug,
   armoryLinkFor,
   armoryNamespaceFor,
   armoryRulesetOf,
@@ -215,17 +216,71 @@ describe('checking a config', () => {
 });
 
 describe('the armory link of a character', () => {
-  it('fills the placeholders of the version’s template', () => {
-    const link = armoryLinkFor('Forever', {
-      name: 'Zoë',
-      lastName: 'Darkwhisp',
-      region: 'EU',
-      server: 'RP',
-    });
+  const link = (name: string, lastName: string, region = 'EU', server = 'RP') =>
+    armoryLinkFor('Forever', { name, lastName, region, server });
+
+  // As the armory's own search links them (checked on worldofwarcraft.blizzard.com, 2026-12-05):
+  // /forever/eu/armory/character/shivan-darkwhisp, zo%C3%AB-k%C3%A9res.
+  it('is the character’s page by region, first name and last name', () => {
     assert.equal(
-      link,
-      'https://worldofwarcraft.blizzard.com/en-gb/forever/eu/armory/character/Zo%C3%AB-Darkwhisp',
+      link('Shivan', 'Darkwhisp'),
+      'https://worldofwarcraft.blizzard.com/forever/eu/armory/character/shivan-darkwhisp',
     );
+    assert.equal(
+      link('Shivan', 'Darkwhisp', 'US'),
+      'https://worldofwarcraft.blizzard.com/forever/us/armory/character/shivan-darkwhisp',
+    );
+  });
+
+  it('keeps accents, encoded and in lower case (Saldana and Saldaña are two characters)', () => {
+    assert.equal(
+      link('Zoë', 'Kéres'),
+      'https://worldofwarcraft.blizzard.com/forever/eu/armory/character/zo%C3%AB-k%C3%A9res',
+    );
+    assert.notEqual(link('Zoë', 'Saldana'), link('Zoë', 'Saldaña'));
+    assert.equal(link('ÉLODIE', 'ØSTBY'), link('élodie', 'østby'));
+    // The same name typed with a combining accent (e + ¨) is the same character.
+    assert.equal(link('Zoe\u0308', 'Ke\u0301res'), link('Zoë', 'Kéres'));
+    assert.equal(link(' Zoë ', ' Kéres '), link('Zoë', 'Kéres'));
+  });
+
+  it('is the same on every server of a region: Forever’s address has no rule set', () => {
+    // Each server is its own rule set in the armory (Roleplay, PvP, Normal…), yet a character's
+    // name is the region's: the armory addresses it by region and name only.
+    const servers = serversOf('Forever', 'EU');
+    assert.deepEqual(
+      new Set(servers.map((server) => armoryRulesetOf('Forever', 'EU', server))).size,
+      servers.length,
+    );
+    for (const server of servers) {
+      assert.equal(
+        link('Zoë', 'Kéres', 'EU', server),
+        'https://worldofwarcraft.blizzard.com/forever/eu/armory/character/zo%C3%AB-k%C3%A9res',
+      );
+    }
+  });
+
+  it('fills {server} as the server in lower case with hyphens, for an armory with realms', () => {
+    const game = getGame('Forever')!;
+    const template = game.armoryLink;
+    try {
+      (game as { armoryLink?: string }).armoryLink =
+        'https://armory.example/{region}/{server}/{name}-{lastName}';
+      assert.equal(
+        link('Zoë', 'Kéres', 'US', 'RP-PVP'),
+        'https://armory.example/us/rp-pvp/zo%C3%AB-k%C3%A9res',
+      );
+    } finally {
+      (game as { armoryLink?: string }).armoryLink = template;
+    }
+  });
+
+  it('addresses the character as the armory lookup does (the same name, the same address)', () => {
+    assert.equal(armoryCharacterSlug('Zoë', 'Kéres'), 'zo%C3%AB-k%C3%A9res');
+    assert.equal(armoryCharacterSlug('Shivan', 'Darkwhisp'), 'shivan-darkwhisp');
+    assert.equal(armoryCharacterSlug('Merric', ''), 'merric', 'no last name: no dash');
+    assert.equal(armoryCharacterSlug('Merric', '  '), 'merric');
+    assert.ok(link('Zoë', 'Kéres')!.endsWith(`/${armoryCharacterSlug('Zoë', 'Kéres')}`));
   });
 
   it('gives the armory namespace of a version for a region, null without one', () => {

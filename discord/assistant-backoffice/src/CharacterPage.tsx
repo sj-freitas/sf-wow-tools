@@ -13,6 +13,7 @@ import { InlineSpinner, Spinner } from './Loading';
 import { FormStatus } from './OneLine';
 import { showToast } from './toast';
 import { GuildIcon } from './GuildIcon';
+import { ExternalIcon } from './Icons';
 import { MarkdownView } from './MarkdownView';
 import { CharacterAttunements } from './professions/CharacterAttunements';
 import { CharacterProfessions } from './professions/CharacterProfessions';
@@ -169,14 +170,22 @@ function CharacterView({
             Verify with Battle.net
           </a>
         )}
-        <button
-          type="button"
-          className="btn btn-sm disabled"
-          title="Coming soon"
-          onClick={comingSoon}
-        >
-          Armory
-        </button>
+        {/* Its page in Blizzard's armory, in a new tab (the API builds the link from its version,
+            region, server and name); "Coming soon" for a version without an armory. */}
+        {profile.armoryLink ? (
+          <a className="btn btn-sm" href={profile.armoryLink} target="_blank" rel="noreferrer">
+            <ExternalIcon /> Armory
+          </a>
+        ) : (
+          <button
+            type="button"
+            className="btn btn-sm disabled"
+            title="Coming soon"
+            onClick={comingSoon}
+          >
+            Armory
+          </button>
+        )}
         <button
           type="button"
           className="btn btn-sm disabled"

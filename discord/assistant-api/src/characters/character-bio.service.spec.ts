@@ -161,6 +161,7 @@ describe('CharacterBioService', () => {
       race: 'Human',
       level: 60,
       roles: ['Tank'],
+      armoryLink: 'https://worldofwarcraft.blizzard.com/forever/eu/armory/character/merric-stone',
       bioSupported: true,
     };
 
@@ -227,6 +228,37 @@ describe('CharacterBioService', () => {
         bio: null,
         images: [],
       });
+    });
+
+    it('links its armory page by its own region and full name, whatever its server', async () => {
+      // Forever has no realms: the armory addresses a character by region and name, the rule set
+      // (Roleplay, Normal…) is not in the address, so an RP and a PVE character link alike.
+      for (const server of ['RP', 'PVE', 'RP-PVP']) {
+        realm = server;
+        character!.realm = server;
+        const result = await service.findProfile('forever', 'eu', server, 'Merric-Stone', OTHER);
+        assert.equal(
+          result !== 'not-found' && result.armoryLink,
+          'https://worldofwarcraft.blizzard.com/forever/eu/armory/character/merric-stone',
+        );
+      }
+      region = 'US';
+      character!.region = 'US';
+      const us = await service.findProfile('forever', 'us', 'rp-pvp', 'Merric-Stone', OTHER);
+      assert.equal(
+        us !== 'not-found' && us.armoryLink,
+        'https://worldofwarcraft.blizzard.com/forever/us/armory/character/merric-stone',
+      );
+    });
+
+    it('links a name with accents as the armory writes it', async () => {
+      character!.firstName = 'Zoë';
+      character!.lastName = 'Kéres';
+      const result = await service.findProfile('forever', 'eu', 'rp', 'Zoë-Kéres', OTHER);
+      assert.equal(
+        result !== 'not-found' && result.armoryLink,
+        'https://worldofwarcraft.blizzard.com/forever/eu/armory/character/zo%C3%AB-k%C3%A9res',
+      );
     });
 
     it('splits only on the first dash (a last name never has one, but just in case)', async () => {

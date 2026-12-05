@@ -75,6 +75,13 @@ const slug = (text: string): string =>
     .replace(/^-+|-+$/g, '');
 
 /**
+ * A part of a character's name as the armory addresses it: lower case, accents kept and encoded
+ * (`Zoë` is `zo%C3%AB`). The same as the API's `armoryNamePart`.
+ */
+const armoryNamePart = (part: string): string =>
+  encodeURIComponent(part.trim().normalize('NFC').toLowerCase());
+
+/**
  * A character's armory page, from the version's `armoryLink` template (the same as the API's
  * `armoryLinkFor`); null when the version has none, or its armory doesn't exist yet
  * (`armoryPending`).
@@ -85,8 +92,8 @@ export function armoryLinkFor(
 ): string | null {
   if (!game?.armoryLink || game.armoryPending) return null;
   const replacements: Record<string, string> = {
-    name: encodeURIComponent(values.name),
-    lastName: encodeURIComponent(values.lastName),
+    name: armoryNamePart(values.name),
+    lastName: armoryNamePart(values.lastName),
     region: slug(values.region),
     server: slug(values.server),
   };

@@ -266,15 +266,36 @@ export function armoryNamespaceFor(gameVersion: string, region: string): string 
 }
 
 /**
+ * A part of a character's name as Blizzard's armory addresses it, in its API and on its pages
+ * alike: lower case, accents kept and encoded (Zoë Saldana and Zoë Saldaña are two characters;
+ * `Zoë` is `zo%C3%AB`). The backoffice's `game.ts` writes links the same way.
+ */
+export const armoryNamePart = (part: string): string =>
+  encodeURIComponent(part.trim().normalize('NFC').toLowerCase());
+
+/**
+ * A character as the armory addresses it (`/profile/wow/character/<this>` in its API,
+ * `/armory/character/<this>` on its pages): the first name, then the last name after a dash when
+ * the version has them (`zo%C3%AB-k%C3%A9res`). Forever has no realms: this is the whole address.
+ */
+export function armoryCharacterSlug(name: string, lastName: string): string {
+  return [name, lastName]
+    .filter((part, i) => i === 0 || part.trim())
+    .map(armoryNamePart)
+    .join('-');
+}
+
+/**
  * The armory page of a character in a version, from its `armoryLink` template; null when the
- * version has none. Each value is made safe for an address (`{name}` keeps its accents, encoded).
+ * version has none. Each value is made safe for an address: `{name}` and `{lastName}` as the
+ * armory writes them (`armoryNamePart`), `{region}` and `{server}` lower case with hyphens.
  */
 export function armoryLinkFor(gameVersion: string, values: ArmoryLinkValues): string | null {
   const template = getGame(gameVersion)?.armoryLink;
   if (!template) return null;
   const replacements: Record<string, string> = {
-    name: encodeURIComponent(values.name),
-    lastName: encodeURIComponent(values.lastName),
+    name: armoryNamePart(values.name),
+    lastName: armoryNamePart(values.lastName),
     region: slug(values.region),
     server: slug(values.server),
   };
