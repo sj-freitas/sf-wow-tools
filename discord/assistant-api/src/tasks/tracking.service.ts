@@ -8,10 +8,16 @@ import { PrismaService } from '../database/prisma.service';
 import { DiscordBotService, type GuildMemberInfo } from '../discord/discord-bot.service';
 import { describeDiscordError, isDiscordError, UNKNOWN_MESSAGE } from '../discord/discord-errors';
 import {
+  hasLinkTokens,
   hasRosterTokens,
+  hashLinks,
   hashReactors,
   hashRoster,
+  linkKey,
+  parseLinkTokens,
   parseRosterTokens,
+  type LinkData,
+  type LinkToken,
   type RosterData,
   parseDynamicTokens,
   renderContent,
@@ -24,6 +30,7 @@ import type { ShowRosterEntry } from './show-sandbox';
 import {
   isLive,
   liveMessageOf,
+  messageUrl,
   type PostConfig,
   type PostedPart,
   type PostState,
@@ -261,11 +268,58 @@ export class TrackingService {
 
   /** The message a scheduled post has in Discord for one of its parts (from 1), if it is up. */
   locationOfTask(task: ScheduledTask | null | undefined, part = 1): MessageLocation | null {
-    if (!task) return null;
-    const config = task.config as unknown as PostConfig;
-    const target = config.parts?.[part - 1];
-    const posted = target ? liveMessageOf(task.state as PostState, target.id) : undefined;
+    const posted = postedPartOf(task, part);
     return posted ? { channelId: posted.channelId, messageId: posted.messageId } : null;
+  }
+
+  /**
+   * Where each `{{link …}}` tag goes now (by `linkKey`): the Discord message of one of the guild's
+   * posts (its `part`-th message) or of one of its events (the sign-up post, part 1). Only this
+   * guild's posts and events are looked at, so another guild's id finds nothing. A post or event
+   * that is unknown, not posted yet, deleted in Discord or archived has no address: its link is
+   * left out of the text.
+   */
+  async resolveLinks(guildId: string, tokens: readonly LinkToken[]): Promise<Map<string, string>> {
+    const urls = new Map<string, string>();
+    const ids = [...new Set(tokens.map((token) => token.id))];
+    if (ids.length === 0) return urls;
+    const [posts, events] = await Promise.all([
+      this.prisma.scheduledTask.findMany({ where: { guildId, id: { in: ids } } }),
+      this.prisma.signupEvent.findMany({
+        where: { guildId, id: { in: ids }, archivedAt: null, messageId: { not: null } },
+        select: { id: true, serverId: true, channelId: true, messageId: true },
+      }),
+    ]);
+    const postsById = new Map(posts.map((post) => [post.id, post]));
+    const eventsById = new Map(events.map((event) => [event.id, event]));
+    for (const token of tokens) {
+      const post = postsById.get(token.id);
+      const posted = post ? postedPartOf(post, token.part) : undefined;
+      const event = eventsById.get(token.id);
+      const url = posted
+        ? messageUrl(
+            posted.serverId || (post!.config as unknown as PostConfig).serverId,
+            posted.channelId,
+            posted.messageId,
+          )
+        : event?.messageId && token.part === 1
+          ? messageUrl(event.serverId, event.channelId, event.messageId)
+          : undefined;
+      if (url) urls.set(linkKey(token), url);
+    }
+    return urls;
+  }
+
+  /**
+   * The link tags of some messages' texts, with where each goes now and the hash of that (for
+   * `state.linksHash`); undefined when the texts have none.
+   */
+  async linksOf(guildId: string, contents: readonly string[]): Promise<LinkSnapshot | undefined> {
+    if (!contents.some(hasLinkTokens)) return undefined;
+    const tokens = contents.flatMap(linkTokensOf);
+    if (tokens.length === 0) return undefined;
+    const urls = await this.resolveLinks(guildId, tokens);
+    return { tokens, urls, hash: hashLinks(urls) };
   }
 
   /**
@@ -668,6 +722,7 @@ export class TrackingService {
         }
       }
       edited += await this.refreshRosterPosts(rosters);
+      edited += await this.refreshLinkPosts(rosters);
     } catch (error) {
       this.logger.error(`Refreshing tracked posts failed: ${String(error)}`);
     }
@@ -682,10 +737,17 @@ export class TrackingService {
     task: ScheduledTask,
     rows: { postRef: string; emoji: string; type: string; lastUsers: Prisma.JsonValue }[],
     rosters: Map<string, RosterSnapshot>,
-    rosterHash?: string,
+    known: { rosterHash?: string; links?: LinkSnapshot } = {},
   ): Promise<boolean> {
     const config = task.config as unknown as PostConfig;
     const state = task.state as PostState;
+    const { rosterHash } = known;
+    const links =
+      known.links ??
+      (await this.linksOf(
+        task.guildId,
+        config.parts.map((part) => part.content),
+      ));
     const people: PeopleByKey = new Map(
       rows.map((row) => [
         trackingKey({ ref: row.postRef, emoji: row.emoji }),
@@ -698,9 +760,16 @@ export class TrackingService {
     for (const [index, part] of config.parts.entries()) {
       const tokens = parseDynamicTokens(part.content, index + 1);
       const roster = await this.rosterOf(task.guildId, part.content, rosters);
+      const linkTokens = links ? linkTokensOf(part.content) : [];
       const posted = liveMessageOf({ messages }, part.id);
-      if ((tokens.length === 0 && !roster) || !posted) continue;
-      const rendered = await renderContent(part.content, tokens, people, roster);
+      if ((tokens.length === 0 && !roster && linkTokens.length === 0) || !posted) continue;
+      const rendered = await renderContent(
+        part.content,
+        tokens,
+        people,
+        roster,
+        links && { tokens: linkTokens, urls: links.urls },
+      );
       if (rendered === posted.renderedContent) continue;
       try {
         await this.bot.editMessage(posted.channelId, posted.messageId, rendered, {
@@ -718,7 +787,11 @@ export class TrackingService {
         );
       }
     }
-    if (messages !== original || (rosterHash && rosterHash !== state.rosterHash)) {
+    if (
+      messages !== original ||
+      (rosterHash && rosterHash !== state.rosterHash) ||
+      (links && links.hash !== state.linksHash)
+    ) {
       await this.prisma.scheduledTask.update({
         where: { id: task.id },
         data: {
@@ -726,6 +799,7 @@ export class TrackingService {
             ...state,
             messages,
             ...(rosterHash ? { rosterHash } : {}),
+            ...(links ? { linksHash: links.hash } : {}),
           } as unknown as Prisma.InputJsonValue,
         },
       });
@@ -753,7 +827,7 @@ export class TrackingService {
         const { hash } = await this.rosterSnapshot(task.guildId, rosters);
         if ((task.state as PostState).rosterHash === hash) continue;
         const rows = await this.prisma.postTracking.findMany({ where: { taskId: id } });
-        if (await this.rerender(task, rows, rosters, hash)) edited++;
+        if (await this.rerender(task, rows, rosters, { rosterHash: hash })) edited++;
       } catch (error) {
         this.logger.warn(
           `Could not update the roster of post ${id}: ${describeDiscordError(error)}`,
@@ -762,6 +836,64 @@ export class TrackingService {
     }
     return edited;
   }
+
+  /**
+   * Posts with `{{link …}}` tags: when what their links point at is not what they were last written
+   * with (a post or event they link to went up, came down or moved; the hash of the addresses
+   * differs), their messages are written again, and edited if that changes them. So a link to a post
+   * that is sent later shows up within a minute of it, and one whose post is deleted goes away.
+   */
+  private async refreshLinkPosts(rosters: Map<string, RosterSnapshot>): Promise<number> {
+    const found = await this.prisma.$queryRaw<{ id: string }[]>`
+      SELECT id FROM scheduled_tasks
+      WHERE type = 'POST'
+        AND tracked
+        AND config::text ~ '[{][{][[:space:]]*link'
+        AND jsonb_array_length(COALESCE(state->'messages', '[]'::jsonb)) > 0`;
+    let edited = 0;
+    for (const { id } of found) {
+      try {
+        const task = await this.prisma.scheduledTask.findUnique({ where: { id } });
+        if (!task || !isLive(task.state as PostState)) continue;
+        const config = task.config as unknown as PostConfig;
+        const links = await this.linksOf(
+          task.guildId,
+          config.parts.map((part) => part.content),
+        );
+        if (!links || (task.state as PostState).linksHash === links.hash) continue;
+        const rows = await this.prisma.postTracking.findMany({ where: { taskId: id } });
+        if (await this.rerender(task, rows, rosters, { links })) edited++;
+      } catch (error) {
+        this.logger.warn(
+          `Could not update the links of post ${id}: ${describeDiscordError(error)}`,
+        );
+      }
+    }
+    return edited;
+  }
+}
+
+/**
+ * The link tags of a message's text, for writing it. Saving refuses a tag written wrongly, but text
+ * saved before link tags existed may hold one: it stays as written rather than stop the post.
+ */
+function linkTokensOf(content: string): LinkToken[] {
+  try {
+    return parseLinkTokens(content);
+  } catch {
+    return [];
+  }
+}
+
+/** The message a scheduled post has in Discord for one of its parts (from 1), if it is up. */
+function postedPartOf(
+  task: ScheduledTask | null | undefined,
+  part: number,
+): PostedPart | undefined {
+  if (!task) return undefined;
+  const config = task.config as unknown as PostConfig;
+  const target = config.parts?.[part - 1];
+  return target ? liveMessageOf(task.state as PostState, target.id) : undefined;
 }
 
 /** Discord's "Unknown Emoji" error code. */
@@ -836,3 +968,6 @@ const ROLE_ICON_FILES: Record<Role, string> = {
 
 /** The guild's characters, as loaded once per pass, and their hash. */
 type RosterSnapshot = { entries: ShowRosterEntry[]; hash: string };
+
+/** A post's link tags, where they go now, and the hash of that. */
+export type LinkSnapshot = LinkData & { hash: string };

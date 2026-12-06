@@ -137,6 +137,47 @@ describe('previewLiveTags fills a reactions tag in from made-up people', () => {
   });
 });
 
+describe('previewLiveTags fills a link tag in from the guild’s own posts and events', () => {
+  const UP = '0f8e7d6c-5b4a-4321-9abc-def012345678';
+  const NOT_UP = '1f8e7d6c-5b4a-4321-9abc-def012345678';
+  const URL = 'https://discord.com/channels/1/2/3';
+  const asked: string[][] = [];
+  const resolve = async (tokens: readonly { id: string; part: number }[]) => {
+    asked.push(tokens.map((token) => token.id));
+    return new Map([[`${UP}#1`, URL]]);
+  };
+
+  it('writes the link of a post that is in Discord, leaves out one that is not, and counts it', async () => {
+    const preview = await previewLiveTags(
+      `Sign up {{link id=${UP} text="here"}}.{{link id=${NOT_UP} text=" Rules"}}`,
+      roster,
+      resolve,
+    );
+    assert.equal(preview.error, null);
+    assert.equal(preview.text, `Sign up [here](${URL}).`);
+    assert.deepEqual([preview.links, preview.missingLinks], [2, 1]);
+  });
+
+  it('does not look anything up for a text without link tags', async () => {
+    asked.length = 0;
+    const preview = await previewLiveTags('{{roster show="roster.length"}}', roster, resolve);
+    assert.deepEqual(asked, []);
+    assert.deepEqual([preview.links, preview.missingLinks], [0, 0]);
+  });
+
+  it('refuses a link tag without a proper id, in the words saving would use', async () => {
+    const preview = await previewLiveTags('{{link id="Raid signup"}}', roster, resolve);
+    assert.equal(preview.text, null);
+    assert.match(preview.error ?? '', /is not the id of a post or event/);
+  });
+
+  it('hands the editor the posts and events it can link to', () => {
+    const targets = [{ id: UP, kind: 'post' as const, name: 'Raid signup', inDiscord: true }];
+    assert.deepEqual(liveTagsData(roster, targets).linkTargets, targets);
+    assert.deepEqual(liveTagsData(roster).linkTargets, []);
+  });
+});
+
 describe('previewLiveTags says what is wrong instead of rendering', () => {
   it('refuses a tag that is written wrongly, in the words saving would use', async () => {
     const preview = await previewLiveTags('{{reactions show="reactions.length"}}', roster);

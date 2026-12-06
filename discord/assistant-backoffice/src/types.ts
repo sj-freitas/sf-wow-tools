@@ -630,6 +630,18 @@ export interface LiveTagsData {
   discordRoles: string[];
   /** The made-up people a `{{reactions …}}` preview runs on. */
   sampleReactions: LiveTagsReactor[];
+  /** The guild's latest posts and events, newest first: what a `{{link …}}` tag can point at. */
+  linkTargets: LinkTarget[];
+}
+
+/** A post or event a `{{link id=…}}` tag can point at. */
+export interface LinkTarget {
+  id: string;
+  kind: 'post' | 'event';
+  /** The post's name or the event's title. */
+  name: string;
+  /** Whether it is in Discord now (else a link to it is left out until it is). */
+  inDiscord: boolean;
 }
 
 /** What a preview came out as: the text as a post would write it, or what is wrong with the tags. */
@@ -638,4 +650,7 @@ export interface LiveTagsPreview {
   error: string | null;
   usedSampleReactions: boolean;
   usedRoster: boolean;
+  /** How many link tags the text has, and how many of them point at nothing in Discord. */
+  links: number;
+  missingLinks: number;
 }

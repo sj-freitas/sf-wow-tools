@@ -56,6 +56,8 @@ export interface PostState {
   messages?: PostedPart[];
   /** Hash of the guild's roster the messages with `{{roster …}}` tags were last written from. */
   rosterHash?: string;
+  /** Hash of where the `{{link …}}` tags pointed when the messages were last written. */
+  linksHash?: string;
 }
 
 export const liveMessages = (state: PostState): PostedPart[] =>

@@ -362,6 +362,36 @@ Its only option is `show` (left out: every character's name); the list is called
 - The roster is also filled in when a message is first sent, and when a live message is saved. It is not
   limited to Officers' view: it lists every character of the guild.
 
+### Links to other posts and events (`{{link …}}`)
+
+`{{link id=<uuid> text="Sign up here"}}` in a message's text becomes a link to the Discord message of one
+of the guild's posts (a `scheduled_tasks` row) or events (`signup_events`), by its id: the UUID at the end
+of its backoffice address (`…/posts/edit/<id>`, `…/signup/<id>`). Same options syntax as the other tags.
+
+- **Options:** `id` (required, a UUID; anything else is refused on save), `text` (what the link says:
+  `[text](https://discord.com/channels/<server>/<channel>/<message>)`; left out, the bare message link,
+  which Discord shows as the message it opens; `[` and `]` in it are escaped) and `part` (which message
+  of a post, from 1; default 1. An event has one, its sign-up post, so `part=2` of an event goes nowhere).
+  Up to 20 per message.
+- **Resolving** (`TrackingService.resolveLinks`): one query for the ids among the guild's posts and one
+  among its events, both filtered by `guild_id`, so another guild's id finds nothing. A post's link is
+  its `part`-th message from `state.messages` (not deleted); an event's is `server_id`/`channel_id`/
+  `message_id`, unless it is archived. Not found, another guild's, not posted yet (a draft or scheduled
+  post, a scheduled event), deleted in Discord or archived: the tag is **left out entirely** (text
+  included), so there is never a broken link nor a raw tag in Discord. Nothing is refused on save for
+  pointing nowhere: the target may well be posted later.
+- **Updating:** like roster tags. Each pass of the worker looks at the tracked posts in Discord whose
+  config has a link tag (`config::text ~ '[{][{][[:space:]]*link'`), resolves their links and compares
+  the hash of the addresses with the one the post was last written with (`state.linksHash`). Only when it
+  differs are the messages written again, and a message is edited only if its text changed. So a link to a
+  post sent later appears within a minute of it, and disappears when that post is deleted. Links are also
+  filled in when a message is first sent, when a live message is saved, and on every re-render for
+  reactions or the roster.
+- **Backoffice:** the message's Preview tab marks the tag (`⟦ link · text ⟧`); **Try the tags** fills it in
+  from the guild's real posts and events (a toast says how many go nowhere) and lists the guild's 5 latest
+  posts and 5 latest events (`linkTargets` in `GET /api/guilds/:id/live-tags`), a click putting a link to
+  one in the box.
+
 ### Trying a tag before posting (`live-tags`)
 
 **Try the tags**, beside the live-tags help in the post form, fills a message's tags in without
@@ -369,7 +399,9 @@ saving or posting anything (`live-tags-preview.ts`, Officers only):
 
 - `POST /api/guilds/:id/live-tags/preview` renders the text through the very same
   `renderContent` a post goes through, so what it shows is what the post would say. A roster tag
-  runs on the guild's **own roster**; a reactions tag runs on the **made-up people** of
+  runs on the guild's **own roster**; a link tag on its **own posts and events** as they are in
+  Discord now (`links` and `missingLinks` say how many it has and how many go nowhere); a reactions
+  tag runs on the **made-up people** of
   `SAMPLE_REACTORS`, the ones every expression is already checked against on save, because the post
   whose reactions it reads has usually not been sent yet (and a preview must not depend on Discord,
   nor on anyone having reacted). The drawer says so beside the result, with how many they are.
@@ -534,7 +566,7 @@ previews the markdown with mentions shown by name. A post moves through these st
   counts are shown). While it is live it cannot be sent again or moved to a new date or channel.
 - _Tracked_ (on by default; **Track reactions and live tags** on the post, or `POST
 /api/tasks/:id/tracked` with `{ tracked }`): the worker keeps the post's live tags (reactions,
-  roster) up to date and its counts are re-read. Off, both stay as they last were: worth it for an
+  roster, links) up to date and its counts are re-read. Off, both stay as they last were: worth it for an
   old post, as the worker checks every tracked post every minute.
 - _Partly posted_: a run stopped halfway (Discord refused the third message, say). What was sent is
   kept, and the retry (or "Post now") sends only the missing messages, so nothing is sent twice.

@@ -286,6 +286,98 @@ export function hashRoster(entries: readonly ShowRosterEntry[]): string {
   return createHash('sha256').update(JSON.stringify(entries)).digest('hex');
 }
 
+// ---- {{link id=… text="…"}}: a link to the Discord message of a post or event ----
+
+/** `{{link id=<post or event id> part=2 text="Sign up here"}}`: where it points and what it says. */
+export interface LinkToken {
+  /** The text exactly as written, which is what gets replaced. */
+  raw: string;
+  /** The id of one of the guild's posts or events (a UUID, lower case). */
+  id: string;
+  /** Which message of a post, from 1 (an event has one: its sign-up post). */
+  part: number;
+  /** What the link says; empty for the bare link, which Discord shows as the message it opens. */
+  text: string;
+}
+
+/** Most link tags in one message (each costs nothing to fill in: they are looked up together). */
+export const MAX_LINK_TOKENS = 20;
+
+const LINK_START = /\{\{\s*link(?=[\s}])/g;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const LINK_HELP =
+  'Use {{link id=<post or event id> text="Sign up here"}}: the id is the last part of the post\'s or event\'s address in the backoffice.';
+
+/** The link tags of one message's text, in order. Throws for one that is written wrongly. */
+export function parseLinkTokens(content: string): LinkToken[] {
+  const tokens: LinkToken[] = [];
+  let searchFrom = 0;
+  for (;;) {
+    LINK_START.lastIndex = searchFrom;
+    const start = LINK_START.exec(content);
+    if (!start) break;
+    const { end, args } = scanTag(
+      content,
+      start.index + start[0].length,
+      ['id', 'part', 'text'],
+      LINK_HELP,
+    );
+    const raw = content.slice(start.index, end);
+    const id = (args.get('id') ?? '').trim();
+    if (!UUID.test(id)) {
+      throw new BadRequestException(
+        id === ''
+          ? `${raw} needs the id of a post or event. ${LINK_HELP}`
+          : `"${id}" in ${raw} is not the id of a post or event. ${LINK_HELP}`,
+      );
+    }
+    const partText = args.get('part');
+    const part = partText === undefined ? 1 : Number(partText);
+    if (!Number.isInteger(part) || part < 1 || part > MAX_PARTS) {
+      throw new BadRequestException(`part in ${raw} must be a number from 1 to ${MAX_PARTS}.`);
+    }
+    tokens.push({ raw, id: id.toLowerCase(), part, text: (args.get('text') ?? '').trim() });
+    searchFrom = end;
+  }
+  if (tokens.length > MAX_LINK_TOKENS) {
+    throw new BadRequestException(`A message can have at most ${MAX_LINK_TOKENS} link tags.`);
+  }
+  return tokens;
+}
+
+export const parseAllLinkTokens = (parts: readonly { content: string }[]): LinkToken[] =>
+  parts.flatMap((part) => parseLinkTokens(part.content));
+
+/** A quick check, before parsing, whether a text has link tags at all. */
+export const hasLinkTokens = (content: string): boolean => /\{\{\s*link(?=[\s}])/.test(content);
+
+/** What a link's address is looked up by: the same post and message share it. */
+export const linkKey = (token: Pick<LinkToken, 'id' | 'part'>): string =>
+  `${token.id}#${token.part}`;
+
+/**
+ * Where the link tags of a message go: the Discord message link of each one found (by `linkKey`).
+ * A tag with no address (its post or event is unknown, another guild's, or not in Discord) is left
+ * out of the text altogether.
+ */
+export interface LinkData {
+  tokens: readonly LinkToken[];
+  urls: ReadonlyMap<string, string>;
+}
+
+/** Changes when any link starts or stops pointing somewhere: what "the links are the same" means. */
+export function hashLinks(urls: ReadonlyMap<string, string>): string {
+  const sorted = [...urls].sort(([a], [b]) => a.localeCompare(b));
+  return createHash('sha256').update(JSON.stringify(sorted)).digest('hex');
+}
+
+/** The link as Discord markdown: the bare message link, or `[text](link)`; '' when it has none. */
+function linkText(token: LinkToken, url: string | undefined): string {
+  if (!url) return '';
+  if (token.text === '') return url;
+  return `[${token.text.replace(/[[\]]/g, (bracket) => `\\${bracket}`)}](${url})`;
+}
+
 /**
  * Runs every expression once on sample people and characters, so a wrong one is refused on save.
  */
@@ -354,7 +446,8 @@ async function tagText(token: DynamicToken, reactors: readonly Reactor[]): Promi
 
 /**
  * The template with every tag replaced by what its expression makes of the people (and, for
- * `{{roster …}}` tags, of the guild's characters). A tag whose
+ * `{{roster …}}` tags, of the guild's characters; for `{{link …}}` tags, by the link to the message
+ * they point at, or nothing). A tag whose
  * people are unknown (its message is gone or not posted yet) sees nobody. A result that would not fit
  * in a Discord message is cut.
  */
@@ -363,8 +456,13 @@ export async function renderContent(
   tokens: readonly DynamicToken[],
   people: ReadonlyMap<string, readonly Reactor[]>,
   roster?: RosterData,
+  links?: LinkData,
 ): Promise<string> {
   let rendered = template;
+  // Links first: they are plain text, so nothing another tag writes can be mistaken for one.
+  for (const token of links?.tokens ?? []) {
+    rendered = rendered.split(token.raw).join(linkText(token, links?.urls.get(linkKey(token))));
+  }
   for (const token of tokens) {
     const text = await tagText(token, people.get(trackingKey(token)) ?? []);
     rendered = rendered.split(token.raw).join(text);

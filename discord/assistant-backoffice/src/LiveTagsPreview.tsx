@@ -5,7 +5,8 @@ import { Drawer } from './Drawer';
 import { AlertTriangleIcon, TagIcon } from './Icons';
 import { InlineSpinner } from './Loading';
 import { MAX_PART_LENGTH } from './postParts';
-import type { LiveTagsData, LiveTagsPreview as Preview } from './types';
+import { showToast } from './toast';
+import type { LinkTarget, LiveTagsData, LiveTagsPreview as Preview } from './types';
 
 /** What the box starts with when the post has no tag yet. */
 const STARTER =
@@ -92,7 +93,17 @@ function TryTags({
       setBusy(true);
       setFailed(null);
       try {
-        setPreview(await previewLiveTags(guildId, what));
+        const result = await previewLiveTags(guildId, what);
+        setPreview(result);
+        // Over the page, so the notes below keep their place.
+        if (result.missingLinks > 0) {
+          showToast(
+            result.missingLinks === 1
+              ? 'One link points at no post or event in Discord, so it is left out.'
+              : `${result.missingLinks} links point at no post or event in Discord, so they are left out.`,
+            5000,
+          );
+        }
       } catch (error) {
         setFailed(error instanceof Error ? error.message : 'Could not fill the tags in.');
       } finally {
@@ -131,12 +142,17 @@ function TryTags({
   const problem = failed ?? preview?.error ?? null;
   const rendered = preview?.text ?? null;
 
+  const tryTag = (tag: string) => {
+    setText(tag);
+    void run(tag);
+  };
+
   return (
     <div className="syntax-help live-tags-try">
       <p>
         The text is filled in the way the post would be: <code>{'{{roster …}}'}</code> from your
-        guild's own roster, <code>{'{{reactions …}}'}</code> from made-up people. Nothing is saved
-        or posted.
+        guild's own roster, <code>{'{{link …}}'}</code> from its own posts and events,{' '}
+        <code>{'{{reactions …}}'}</code> from made-up people. Nothing is saved or posted.
       </p>
       <textarea
         className="live-tags-text"
@@ -172,7 +188,7 @@ function TryTags({
         )}
       </div>
 
-      {/* Both lines are always here, whatever the text uses: the one in use is the brighter one. */}
+      {/* Every line is always here, whatever the text uses: the ones in use are the brighter ones. */}
       <div className="live-tags-notes">
         <p className={preview?.usedRoster ? undefined : 'muted'}>
           <strong>Roster:</strong> your guild's own
@@ -182,20 +198,17 @@ function TryTags({
           <strong>Reactions:</strong> {data ? `${data.sampleReactions.length} ` : ''}made-up people.
           Real reactions are never read: the post they belong to usually has not been sent yet.
         </p>
+        <p className={preview && preview.links > 0 ? undefined : 'muted'}>
+          <strong>Links:</strong> your guild's own posts and events, as they are in Discord now. A
+          link to one that is not there is left out.
+        </p>
       </div>
 
       <h5>Examples</h5>
       <ul className="live-tags-examples">
         {EXAMPLES.map((example) => (
           <li key={example.tag}>
-            <button
-              type="button"
-              className="live-tags-example"
-              onClick={() => {
-                setText(example.tag);
-                void run(example.tag);
-              }}
-            >
+            <button type="button" className="live-tags-example" onClick={() => tryTag(example.tag)}>
               <code>{example.tag}</code>
               <span className="muted">{example.what}</span>
             </button>
@@ -214,10 +227,54 @@ function TryTags({
             <InlineSpinner label="Reading your roster…" />
           </p>
         ) : (
-          <RosterData data={data} />
+          <>
+            <LinkTargets targets={data.linkTargets} onPick={tryTag} />
+            <RosterData data={data} />
+          </>
         )}
       </div>
     </div>
+  );
+}
+
+/** `{{link …}}` to one of the guild's posts or events, saying its name (`\"` for a quote in it). */
+const linkTag = (target: LinkTarget): string =>
+  `{{link id=${target.id} text="${target.name.replace(/"/g, '\\"')}"}}`;
+
+/** The guild's latest posts and events: a click puts a link to one in the box and fills it in. */
+function LinkTargets({
+  targets,
+  onPick,
+}: {
+  targets: LinkTarget[];
+  onPick: (tag: string) => void;
+}) {
+  return (
+    <>
+      <h5>Posts and events to link to</h5>
+      {targets.length === 0 ? (
+        <p className="muted">No posts or events yet.</p>
+      ) : (
+        <ul className="live-tags-examples">
+          {targets.map((target) => {
+            const tag = linkTag(target);
+            return (
+              <li key={target.id}>
+                <button type="button" className="live-tags-example" onClick={() => onPick(tag)}>
+                  <code>{tag}</code>
+                  <span className="muted">
+                    {target.kind === 'post' ? 'Post' : 'Event'}: {target.name} ·{' '}
+                    {target.inDiscord
+                      ? 'in Discord'
+                      : 'not in Discord yet, so its link is left out until it is'}
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </>
   );
 }
 

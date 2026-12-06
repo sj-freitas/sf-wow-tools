@@ -29,6 +29,7 @@ import { PostImagesService } from './post-images.service';
 import {
   checkExpressions,
   hasRosterTokens,
+  parseAllLinkTokens,
   parseAllRosterTokens,
   parseAllTokens,
   parseDynamicTokens,
@@ -36,6 +37,7 @@ import {
   type Reactor,
 } from './dynamic-content';
 import {
+  LINK_TARGETS_EACH,
   liveTagsData,
   previewLiveTags,
   type LiveTagsDataDto,
@@ -291,6 +293,7 @@ export class TasksService {
     const config = await this.parsePostConfig(guildId, input, undefined);
     const tokens = parseAllTokens(config.parts);
     await checkExpressions(tokens, parseAllRosterTokens(config.parts));
+    parseAllLinkTokens(config.parts);
     await this.tracking.resolveSources(guildId, tokens);
     await this.images.assertUsable(guildId, undefined, imageIdsOf(config));
     const enabled = postNow || input.enabled !== false;
@@ -350,6 +353,7 @@ export class TasksService {
     this.assertOrderKept(oldConfig, config, state);
     const tokens = parseAllTokens(config.parts);
     await checkExpressions(tokens, parseAllRosterTokens(config.parts));
+    parseAllLinkTokens(config.parts);
     const sources = await this.tracking.resolveSources(task.guildId, tokens, taskId);
     await this.images.assertUsable(task.guildId, taskId, imageIdsOf(config));
     const enabled = input.enabled === undefined ? task.enabled : input.enabled === true;
@@ -475,7 +479,8 @@ export class TasksService {
 
       const tokens = parseDynamicTokens(part.content, index + 1);
       const roster = await this.tracking.rosterOf(task.guildId, part.content);
-      const dynamic = tokens.length > 0 || roster !== undefined;
+      const links = await this.tracking.linksOf(task.guildId, [part.content]);
+      const dynamic = tokens.length > 0 || roster !== undefined || links !== undefined;
       let rendered = part.content;
       if (dynamic) {
         try {
@@ -484,7 +489,7 @@ export class TasksService {
               ? await this.tracking.fetchPeople(task.guildId, tokens, sources)
               : new Map();
           people = new Map([...(people ?? []), ...fetched]);
-          rendered = await renderContent(part.content, tokens, fetched, roster);
+          rendered = await renderContent(part.content, tokens, fetched, roster, links);
         } catch (error) {
           return {
             ...done(),
@@ -672,9 +677,40 @@ export class TasksService {
   }
 
   /** The guild a task belongs to, for permission checks. */
-  /** What the editor's tag preview works with: the guild's own roster, and the made-up people. */
+  /**
+   * What the editor's tag preview works with: the guild's own roster, the made-up people, and its
+   * latest posts and events to link to.
+   */
   async liveTagsData(guildId: string): Promise<LiveTagsDataDto> {
-    return liveTagsData(await this.tracking.loadRoster(guildId));
+    const [entries, posts, events] = await Promise.all([
+      this.tracking.loadRoster(guildId),
+      this.prisma.scheduledTask.findMany({
+        where: { guildId, type: 'POST' },
+        orderBy: { createdAt: 'desc' },
+        take: LINK_TARGETS_EACH,
+        select: { id: true, name: true, state: true },
+      }),
+      this.prisma.signupEvent.findMany({
+        where: { guildId, archivedAt: null },
+        orderBy: { startsAt: 'desc' },
+        take: LINK_TARGETS_EACH,
+        select: { id: true, title: true, messageId: true },
+      }),
+    ]);
+    return liveTagsData(entries, [
+      ...posts.map((post) => ({
+        id: post.id,
+        kind: 'post' as const,
+        name: post.name,
+        inDiscord: isLive(post.state as PostState),
+      })),
+      ...events.map((event) => ({
+        id: event.id,
+        kind: 'event' as const,
+        name: event.title,
+        inDiscord: event.messageId !== null,
+      })),
+    ]);
   }
 
   /** One message's text with its tags filled in, without saving or posting anything. */
@@ -682,7 +718,10 @@ export class TasksService {
     if (typeof content !== 'string') throw new BadRequestException('Send the text to preview.');
     // The roster is only read when a roster tag asks for it.
     const entries = hasRosterTokens(content) ? await this.tracking.loadRoster(guildId) : [];
-    return previewLiveTags(content, entries);
+    // Links are looked up among the guild's own posts and events, only when the text has some.
+    return previewLiveTags(content, entries, (tokens) =>
+      this.tracking.resolveLinks(guildId, tokens),
+    );
   }
 
   async guildIdOf(taskId: string): Promise<string> {

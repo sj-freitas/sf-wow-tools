@@ -2169,9 +2169,9 @@ label.btn.disabled {
   margin-top: 0.15em;
   color: var(--danger);
 }
-/* Both lines are always shown, so neither appearing nor the counts arriving moves anything. */
+/* Every line is always shown, so neither appearing nor the counts arriving moves anything. */
 .live-tags-notes {
-  min-height: 5.5rem;
+  min-height: 8rem;
   margin-top: 0.6rem;
 }
 .live-tags-notes > p {

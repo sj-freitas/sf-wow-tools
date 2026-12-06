@@ -3,8 +3,9 @@ import { Drawer } from './Drawer';
 import { HelpCircleIcon } from './Icons';
 
 /**
- * The help about `{{reactions …}}` tags in a message's text: a link that opens it in a drawer, over
- * the form (opening it in the form would push the messages down).
+ * The help about live tags in a message's text (`{{reactions …}}`, `{{roster …}}`, `{{link …}}`): a
+ * link that opens it in a drawer, over the form (opening it in the form would push the messages
+ * down).
  */
 export function LiveTagsHelp() {
   const [open, setOpen] = useState(false);
@@ -336,14 +337,76 @@ function LiveTagsText() {
           </tr>
         </tbody>
       </table>
+      <h5>A link to another post or event</h5>
+      <p>
+        <code>{'{{link id=… text="…"}}'}</code> becomes a link to the Discord message of one of your
+        guild's posts or events. Use it to point people at the sign-up, the rules or the raid guide
+        from another post.
+      </p>
+      <table className="syntax-table">
+        <tbody>
+          <tr>
+            <th>
+              <code>id</code>
+            </th>
+            <td>
+              The post's or event's id. It is the last part of its address here (
+              <code>…/posts/edit/&lt;id&gt;</code> or <code>…/signup/&lt;id&gt;</code>), and{' '}
+              <strong>Try the tags</strong> lists your latest posts and events to pick from.
+            </td>
+          </tr>
+          <tr>
+            <th>
+              <code>text</code>
+            </th>
+            <td>
+              What the link says, in quotes when it has spaces. Left out, the bare link is posted,
+              which Discord shows as the message it opens.
+            </td>
+          </tr>
+          <tr>
+            <th>
+              <code>part</code>
+            </th>
+            <td>
+              For a post with several messages: which one to open, counting from 1 (
+              <code>part=2</code>). Left out, the first. An event has one: its sign-up post.
+            </td>
+          </tr>
+        </tbody>
+      </table>
+      <p>
+        Only your own guild's posts and events are linked. While the post or event is not in Discord
+        (not posted yet, deleted, or the event archived), or the id is wrong, the tag is left out of
+        the message entirely, text included: nobody gets a broken link. Once it is posted, the link
+        appears by itself within a minute, and goes away again if it is deleted.
+      </p>
+      <table className="syntax-table">
+        <tbody>
+          <tr>
+            <td>
+              <code>{'Sign up {{link id=3f2a… text="here"}}'}</code>
+            </td>
+            <td>Sign up here (linked to the event's sign-up post)</td>
+          </tr>
+          <tr>
+            <td>
+              <code>{'{{link id=3f2a… part=2}}'}</code>
+            </td>
+            <td>The second message of a post, as Discord shows a message link</td>
+          </tr>
+        </tbody>
+      </table>
+
       <p className="muted">
         The expression runs in a safe sandbox (no files or network) and is checked when you save. If
         you need a double quote inside it, write <code>\"</code>, or use single quotes.
       </p>
       <p className="muted">
-        <strong>Try the tags</strong>, beside this help, fills a tag in from your own roster and
-        shows what the post would say, without saving or posting anything. It also lists the labels
-        and Discord roles your expressions can match.
+        <strong>Try the tags</strong>, beside this help, fills a tag in from your own roster, posts
+        and events and shows what the post would say, without saving or posting anything. It also
+        lists the labels and Discord roles your expressions can match, and the posts and events you
+        can link to.
       </p>
     </div>
   );

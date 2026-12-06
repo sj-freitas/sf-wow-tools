@@ -111,6 +111,7 @@ describe('TaskRunnerService', () => {
     const tracking = {
       sourceMap: async () => new Map([[`name:raid signup#1`, { taskId: SOURCE, part: 1 }]]),
       rosterOf: async () => undefined,
+      linksOf: async () => undefined,
       fetchPeople: async () => new Map([[`name:raid signup#1|👍`, [{ id: '1', name: 'Ana' }]]]),
     } as unknown as TrackingService;
     const images = {
@@ -145,6 +146,29 @@ describe('TaskRunnerService', () => {
       });
       await runner.run(task, NOW);
       assert.equal(posted[0].content, 'Members: 3');
+    });
+  });
+
+  describe('links to other posts and events', () => {
+    it('fills in {{link …}} tags when the message goes out, leaving out one that goes nowhere', async () => {
+      const id = '0f8e7d6c-5b4a-4321-9abc-def012345678';
+      const task = baseTask();
+      task.config.parts[0].content = `Sign up {{link id=${id} text="here"}}{{link id=${id} part=2}}`;
+      const asked: string[][] = [];
+      (runner as any).sender.tracking.linksOf = async (_guild: string, contents: string[]) => {
+        asked.push(contents);
+        return {
+          tokens: [
+            { raw: `{{link id=${id} text="here"}}`, id, part: 1, text: 'here' },
+            { raw: `{{link id=${id} part=2}}`, id, part: 2, text: '' },
+          ],
+          urls: new Map([[`${id}#1`, 'https://discord.com/channels/s/c/m']]),
+          hash: 'h',
+        };
+      };
+      await runner.run(task, NOW);
+      assert.deepEqual(asked, [[task.config.parts[0].content]]);
+      assert.equal(posted[0].content, 'Sign up [here](https://discord.com/channels/s/c/m)');
     });
   });
 

@@ -46,7 +46,7 @@ export class PostSenderService {
     return current;
   }
 
-  /** Renders one part (who reacted filled in), sends it with its images, and seeds its reactions. */
+  /** Renders one part (who reacted and links filled in), sends it with its images, and seeds its reactions. */
   async sendPart(task: ScheduledTask, config: PostConfig, index: number): Promise<PostedPart> {
     const part = config.parts[index];
     // Dynamic parts (who reacted to which post) are filled in as they are right now.
@@ -54,7 +54,8 @@ export class PostSenderService {
     const sources = await this.tracking.sourceMap(task.id, task.guildId, tokens);
     const people = await this.tracking.fetchPeople(task.guildId, tokens, sources);
     const roster = await this.tracking.rosterOf(task.guildId, part.content);
-    const rendered = await renderContent(part.content, tokens, people, roster);
+    const links = await this.tracking.linksOf(task.guildId, [part.content]);
+    const rendered = await renderContent(part.content, tokens, people, roster, links);
     const files = await this.images.files(part.imageIds);
     const messageId = await this.bot.postMessage(config.channelId, rendered, {
       suppressEmbeds: !part.embedLinks,

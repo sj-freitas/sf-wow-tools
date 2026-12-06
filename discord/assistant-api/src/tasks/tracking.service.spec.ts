@@ -3,7 +3,7 @@ import { beforeEach, describe, it } from 'node:test';
 import { DiscordAPIError } from '@discordjs/rest';
 import type { PrismaService } from '../database/prisma.service';
 import type { DiscordBotService } from '../discord/discord-bot.service';
-import { hashReactors, parseDynamicTokens } from './dynamic-content';
+import { hashReactors, parseDynamicTokens, parseLinkTokens } from './dynamic-content';
 import type { ClassEmojiService } from '../discord/class-emojis.service';
 import { TrackingService } from './tracking.service';
 
@@ -80,6 +80,8 @@ describe('TrackingService', () => {
   let taskUpdates: any[];
   let roster: Record<string, ReturnType<typeof character>[]>;
   let rosterTaskIds: string[];
+  let linkTaskIds: string[];
+  let events: any[];
   let serverRoles: { id: string; name: string }[];
   let members: { id: string; nick: string | null; name: string; roles: string[] }[];
   let membersIntentOff: boolean;
@@ -107,6 +109,8 @@ describe('TrackingService', () => {
     taskUpdates = [];
     roster = {};
     rosterTaskIds = [];
+    linkTaskIds = [];
+    events = [];
     serverRoles = [];
     members = [];
     membersIntentOff = false;
@@ -122,17 +126,31 @@ describe('TrackingService', () => {
     messageLives = {};
     probed = [];
     const prisma = {
-      $queryRaw: async () => rosterTaskIds.map((id) => ({ id })),
+      // The posts with roster tags, or with link tags, that are in Discord.
+      $queryRaw: async (sql: TemplateStringsArray) =>
+        (sql.join('').includes('link') ? linkTaskIds : rosterTaskIds).map((id) => ({ id })),
       guild: { findUnique: async () => ({ gameVersion: 'Forever', region: 'EU', realm: 'PVE' }) },
       scheduledTask: {
         findMany: async (args: any) =>
           Object.values(tasks).filter(
             (t: any) =>
               t.guildId === args.where.guildId &&
+              (!args.where.id || args.where.id.in.includes(t.id)) &&
               (!args.where.name || t.name.toLowerCase() === args.where.name.equals.toLowerCase()),
           ),
         findUnique: async (args: any) => tasks[args.where.id] ?? null,
         update: async (args: any) => void taskUpdates.push(args.data),
+      },
+      // Events, as the query asks for them: the guild's, by id, not archived, in Discord.
+      signupEvent: {
+        findMany: async ({ where }: any) =>
+          events.filter(
+            (e) =>
+              e.guildId === where.guildId &&
+              where.id.in.includes(e.id) &&
+              (where.archivedAt !== null || e.archivedAt === null) &&
+              (where.messageId?.not !== null || e.messageId !== null),
+          ),
       },
       discordServer: {
         findMany: async () => servers.map((discordId) => ({ discordId })),
@@ -923,6 +941,161 @@ describe('TrackingService', () => {
       rows = [trackingRow({ postRef: 'self#1', sourceTaskId: POST })];
       await service.refreshDue();
       assert.equal(edits[0][2], 'Going 2 of 2');
+    });
+  });
+
+  describe('links to posts and events ({{link …}})', () => {
+    const GUIDE = '22222222-3333-4444-8555-666666666666';
+    const EVENT = '33333333-4444-4555-8666-777777777777';
+    const ELSEWHERE = '44444444-5555-4666-8777-888888888888';
+    const PART2 = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+    const partOf = (id: string) => ({
+      id,
+      content: 'Read me',
+      seedReactions: [],
+      embedLinks: true,
+      delaySeconds: 0,
+      imageIds: [],
+    });
+    /** A post of two messages, in channel c2: both in Discord unless said otherwise. */
+    const guide = (over: Record<string, unknown> = {}) =>
+      post({
+        id: GUIDE,
+        name: 'Guide',
+        config: { serverId: 's1', channelId: 'c2', parts: [partOf(PART), partOf(PART2)] },
+        state: {
+          messages: [
+            liveMessage({ messageId: 'g1', channelId: 'c2' }),
+            liveMessage({ partId: PART2, messageId: 'g2', channelId: 'c2' }),
+          ],
+        },
+        ...over,
+      });
+    const event = (over: Record<string, unknown> = {}) => ({
+      id: EVENT,
+      guildId: 'g1',
+      serverId: 's1',
+      channelId: 'c3',
+      messageId: 'e1',
+      archivedAt: null,
+      ...over,
+    });
+    const resolve = async (text: string) =>
+      Object.fromEntries(await service.resolveLinks('g1', parseLinkTokens(text)));
+
+    beforeEach(() => {
+      tasks[GUIDE] = guide();
+      events = [event()];
+    });
+
+    it("links a post to its first message, or the one part names, in the post's own server", async () => {
+      assert.deepEqual(await resolve(`{{link id=${GUIDE}}} {{link id=${GUIDE} part=2}}`), {
+        [`${GUIDE}#1`]: 'https://discord.com/channels/s1/c2/g1',
+        [`${GUIDE}#2`]: 'https://discord.com/channels/s1/c2/g2',
+      });
+    });
+
+    it('links an event to its sign-up post, which is its only message', async () => {
+      assert.deepEqual(await resolve(`{{link id=${EVENT}}} {{link id=${EVENT} part=2}}`), {
+        [`${EVENT}#1`]: 'https://discord.com/channels/s1/c3/e1',
+      });
+    });
+
+    it('finds nothing for an id that is neither a post nor an event', async () => {
+      assert.deepEqual(await resolve(`{{link id=${ELSEWHERE}}}`), {});
+    });
+
+    it('finds nothing for a post or event that is not in Discord (yet, or any more)', async () => {
+      tasks[GUIDE] = guide({ state: {} });
+      events = [event({ messageId: null })];
+      assert.deepEqual(await resolve(`{{link id=${GUIDE}}} {{link id=${EVENT}}}`), {});
+      // A message deleted in Discord, a part that has none, and an archived event.
+      tasks[GUIDE] = guide({
+        state: { messages: [liveMessage({ messageId: 'g1', channelId: 'c2', deleted: true })] },
+      });
+      events = [event({ archivedAt: new Date() })];
+      assert.deepEqual(
+        await resolve(`{{link id=${GUIDE}}} {{link id=${GUIDE} part=2}} {{link id=${EVENT}}}`),
+        {},
+      );
+    });
+
+    it("finds nothing for another guild's post or event, even when it is in Discord", async () => {
+      tasks[GUIDE] = guide({ guildId: 'g2' });
+      events = [event({ guildId: 'g2' })];
+      assert.deepEqual(await resolve(`{{link id=${GUIDE}}} {{link id=${EVENT}}}`), {});
+    });
+
+    it('does not ask the database anything for a text without link tags', async () => {
+      assert.equal(await service.linksOf('g1', ['Plain text', '{{roster}}']), undefined);
+    });
+
+    it('leaves a tag written wrongly as it is, rather than stop the post', async () => {
+      // Saving refuses it; text saved before link tags existed may still have one.
+      const links = await service.linksOf('g1', ['{{link id=nope}}', `{{link id=${GUIDE}}}`]);
+      assert.deepEqual(
+        links?.tokens.map((token) => token.id),
+        [GUIDE],
+      );
+    });
+
+    describe('kept up to date by the worker', () => {
+      beforeEach(() => {
+        linkTaskIds = [POST];
+        tasks[GUIDE] = guide({ state: {} });
+        tasks[POST].config.parts[0].content = `Read {{link id=${GUIDE} text="the guide"}} first`;
+        tasks[POST].state.messages[0].renderedContent = 'Read  first';
+      });
+
+      it('remembers where the links point without editing while that changes nothing', async () => {
+        assert.equal(await service.refreshDue(), 0);
+        assert.deepEqual(edits, []);
+        assert.match(taskUpdates.at(-1).state.linksHash, /^[0-9a-f]{64}$/);
+        tasks[POST].state = taskUpdates.at(-1).state;
+        taskUpdates.length = 0;
+        assert.equal(await service.refreshDue(), 0);
+        assert.deepEqual(taskUpdates, [], 'the same links: nothing written');
+      });
+
+      it('puts the link in once the post it points at is sent, and takes it out when deleted', async () => {
+        await service.refreshDue();
+        tasks[POST].state = taskUpdates.at(-1).state;
+        tasks[GUIDE] = guide();
+        assert.equal(await service.refreshDue(), 1);
+        assert.deepEqual(edits, [
+          [
+            'c1',
+            'm1',
+            'Read [the guide](https://discord.com/channels/s1/c2/g1) first',
+            { suppressEmbeds: false, quiet: true },
+          ],
+        ]);
+        tasks[POST].state = taskUpdates.at(-1).state;
+        assert.equal(
+          tasks[POST].state.messages[0].renderedContent,
+          'Read [the guide](https://discord.com/channels/s1/c2/g1) first',
+        );
+        tasks[GUIDE] = guide({ state: {} });
+        assert.equal(await service.refreshDue(), 1);
+        assert.equal(edits.at(-1)?.[2], 'Read  first');
+      });
+
+      it('skips posts that are not in Discord', async () => {
+        tasks[POST].state = { messages: [liveMessage({ deleted: true })] };
+        tasks[GUIDE] = guide();
+        assert.equal(await service.refreshDue(), 0);
+        assert.deepEqual(edits, []);
+      });
+
+      it('fills links in when reactions change too', async () => {
+        tasks[GUIDE] = guide();
+        tasks[POST].config.parts[0].content =
+          `{{reactions emoji=👍 show="reactions.length"}} read {{link id=${GUIDE}}}`;
+        rows = [trackingRow({ postRef: 'self#1', sourceTaskId: POST })];
+        linkTaskIds = [];
+        await service.refreshDue();
+        assert.equal(edits[0][2], '2 read https://discord.com/channels/s1/c2/g1');
+      });
     });
   });
 

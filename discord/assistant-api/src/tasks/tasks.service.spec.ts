@@ -6,7 +6,12 @@ import type { PrismaService } from '../database/prisma.service';
 import type { DiscordBotService } from '../discord/discord-bot.service';
 import type { PostImagesService } from './post-images.service';
 import type { TrackingService } from './tracking.service';
+import { parseLinkTokens } from './dynamic-content';
 import { REACTIONS_FRESH_MS, TasksService } from './tasks.service';
+
+/** A post of the guild that is in Discord, as `{{link …}}` tags find it. */
+const LINKED = '0f8e7d6c-5b4a-4321-9abc-def012345678';
+const LINKED_URL = 'https://discord.com/channels/s/c/42';
 
 const CHANNEL = '333333333333333333';
 const SERVER = '222222222222222222';
@@ -178,6 +183,11 @@ describe('TasksService', () => {
         content.includes('{{roster')
           ? { tokens: [{ raw: content, expression: 'roster.length' }], entries: rosterEntries }
           : undefined,
+      linksOf: async (_guild: string, contents: string[]) => {
+        const tokens = contents.flatMap(parseLinkTokens);
+        if (tokens.length === 0) return undefined;
+        return { tokens, urls: new Map([[`${LINKED}#1`, LINKED_URL]]), hash: 'h' };
+      },
       syncTracking: async (_id: string, tokens: unknown[]) => {
         trackingCalls.push(['sync', tokens.length]);
       },
@@ -469,6 +479,31 @@ describe('TasksService', () => {
       assert.deepEqual(await service.reactionUsers('t1', '👍', 2), [{ id: '1', name: 'Ana' }]);
       await assert.rejects(service.reactionUsers('t1', 'abc'), BadRequestException);
       await assert.rejects(service.reactionUsers('t1', undefined), BadRequestException);
+    });
+  });
+
+  describe('links to other posts and events in the text', () => {
+    it('refuses a link tag that is written wrongly, on create and on save', async () => {
+      const bad = input('Read {{link id="the guide"}}');
+      await assert.rejects(
+        service.create('g', 'u', { ...validInput, parts: [bad] }),
+        /is not the id of a post or event/,
+      );
+      assert.equal(created, null);
+      await assert.rejects(
+        service.update('t1', { parts: [input('{{link text=Go}}', { id: P1 })] }),
+        /needs the id of a post or event/,
+      );
+      assert.deepEqual(edits, []);
+    });
+
+    it('edits a live message with its links filled in, leaving out one that goes nowhere', async () => {
+      const text = `Read {{link id=${LINKED} text="the guide"}}{{link id=${LINKED} part=2}}`;
+      await service.update('t1', { parts: [input(text, { id: P1 })] });
+      assert.deepEqual(edits, [
+        [CHANNEL, 'm1', `Read [the guide](${LINKED_URL})`, { suppressEmbeds: false, quiet: true }],
+      ]);
+      assert.equal(updated.config.parts[0].content, text);
     });
   });
 

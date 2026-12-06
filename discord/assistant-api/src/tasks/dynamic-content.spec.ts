@@ -3,10 +3,16 @@ import { describe, it } from 'node:test';
 import { BadRequestException } from '@nestjs/common';
 import {
   DEFAULT_SHOW,
+  hashLinks,
   hashReactors,
   hashRoster,
+  hasLinkTokens,
   hasRosterTokens,
+  linkKey,
+  MAX_LINK_TOKENS,
+  parseAllLinkTokens,
   parseAllRosterTokens,
+  parseLinkTokens,
   parseAllTokens,
   parseRosterTokens,
   parseDynamicTokens,
@@ -354,6 +360,96 @@ describe('{{roster …}} tags', () => {
     assert.notEqual(
       same,
       hashRoster([{ ...base, discordUser: { ...base.discordUser, name: 'Anna' } }]),
+    );
+  });
+});
+
+describe('{{link …}} tags', () => {
+  const ID = '0f8e7d6c-5b4a-4321-9abc-def012345678';
+  const URL = 'https://discord.com/channels/1/2/3';
+
+  it('reads the id, which message and the text, in any order', () => {
+    const [bare, full] = parseLinkTokens(
+      `See {{link id=${ID}}} or {{link text="the second message" part=2 id=${ID.toUpperCase()}}}.`,
+    );
+    assert.deepEqual(bare, { raw: `{{link id=${ID}}}`, id: ID, part: 1, text: '' });
+    assert.deepEqual(
+      [full.id, full.part, full.text],
+      [ID, 2, 'the second message'],
+      'the id is kept in lower case, as the database has it',
+    );
+  });
+
+  it('tells link tags apart from the others, and knows quickly whether a text has any', () => {
+    const text = `{{link id=${ID}}} {{roster}} {{reactions emoji=👍}} {{linked}}`;
+    assert.equal(parseLinkTokens(text).length, 1);
+    assert.equal(parseRosterTokens(text).length, 1);
+    assert.equal(parseDynamicTokens(text).length, 1);
+    assert.equal(hasLinkTokens(text), true);
+    assert.equal(hasLinkTokens('{{linked}} {{roster}}'), false);
+    assert.equal(
+      parseAllLinkTokens([{ content: text }, { content: `{{ link id=${ID} }}` }]).length,
+      2,
+    );
+  });
+
+  it('refuses a missing or wrong id, a wrong part, other options, and too many tags', () => {
+    for (const bad of [
+      '{{link}}',
+      '{{link id=}}',
+      '{{link id=123456789012345678}}',
+      '{{link id="Raid signup"}}',
+      `{{link id=${ID} part=0}}`,
+      `{{link id=${ID} part=two}}`,
+      `{{link id=${ID} emoji=👍}}`,
+      `{{link id=${ID} text="unclosed}}`,
+    ]) {
+      assert.throws(() => parseLinkTokens(bad), BadRequestException, bad);
+    }
+    const many = Array(MAX_LINK_TOKENS + 1)
+      .fill(`{{link id=${ID}}}`)
+      .join(' ');
+    assert.throws(() => parseLinkTokens(many), /at most 20 link tags/);
+  });
+
+  it('becomes the message link, or the text linked to it', async () => {
+    const text = `Go {{link id=${ID}}} / {{link id=${ID} text="Sign [here]"}} / {{link id=${ID}}}`;
+    const tokens = parseLinkTokens(text);
+    const out = await renderContent(text, [], new Map(), undefined, {
+      tokens,
+      urls: new Map([[linkKey(tokens[0]), URL]]),
+    });
+    assert.equal(out, `Go ${URL} / [Sign \\[here\\]](${URL}) / ${URL}`);
+  });
+
+  it('leaves nothing behind, not even its text, when it points at no message', async () => {
+    const text = `Sign up{{link id=${ID} text=" here"}}! {{link id=${ID} part=2}}`;
+    const tokens = parseLinkTokens(text);
+    const out = await renderContent(text, [], new Map(), undefined, {
+      tokens,
+      urls: new Map([[`${ID}#3`, URL]]),
+    });
+    assert.equal(out, 'Sign up! ');
+  });
+
+  it('has a hash that changes when a link starts or stops pointing somewhere', () => {
+    const one = hashLinks(new Map([[`${ID}#1`, URL]]));
+    assert.equal(one, hashLinks(new Map([[`${ID}#1`, URL]])));
+    assert.notEqual(one, hashLinks(new Map()));
+    assert.notEqual(one, hashLinks(new Map([[`${ID}#1`, `${URL}4`]])));
+    assert.equal(
+      hashLinks(
+        new Map([
+          ['a#1', URL],
+          ['b#1', URL],
+        ]),
+      ),
+      hashLinks(
+        new Map([
+          ['b#1', URL],
+          ['a#1', URL],
+        ]),
+      ),
     );
   });
 });
