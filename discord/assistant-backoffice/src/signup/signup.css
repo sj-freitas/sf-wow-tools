@@ -721,7 +721,7 @@
   gap: 0.35rem;
 }
 
-/* A setup name and its raid-roles menu (Make leader, Set assist, Set master looter). */
+/* A setup name and its menu (Make leader, Set assist, Set master looter, Check armory). */
 .setup-chip-wrap {
   position: relative;
   display: flex;

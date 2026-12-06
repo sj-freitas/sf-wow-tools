@@ -1,4 +1,5 @@
 import { formatCharacterName } from '../characters/character-name';
+import { characterArmoryLink } from '../game/games';
 import type { EntryRow } from './signup-events.service';
 
 /**
@@ -22,6 +23,9 @@ export const toEntryDto = (
     ? [entry.character.firstName, entry.character.lastName].filter(Boolean).join('-')
     : null,
   characterClass: entry.character?.class ?? null,
+  // Its page in Blizzard's armory ("Check armory" in the raid setup); null without a character,
+  // or when its version has no armory.
+  armoryLink: entry.character ? characterArmoryLink(entry.character) : null,
   role: entry.role,
   status: entry.status,
   note: withNote ? entry.note : null,

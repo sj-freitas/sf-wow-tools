@@ -3,7 +3,7 @@ import type { Prisma } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
 import { sniffImageType } from '../guilds/banner';
 import { MAX_IMAGE_BYTES } from '../officer-requests/attachments';
-import { armoryLinkFor, getGame, resolveServer, supportsBios } from '../game/games';
+import { characterArmoryLink, resolveServer, supportsBios } from '../game/games';
 import { guildPath } from '../guilds/guild-path';
 import { formatCharacterName } from './character-name';
 import { ROLE_LABELS } from './role-labels';
@@ -262,14 +262,11 @@ export class CharacterBioService {
       roles: character.roles.map((role) => ROLE_LABELS[role]),
       isOwner,
       verified: Boolean(character.verifiedAt),
-      armoryLink: getGame(server.gameVersion)?.armoryPending
-        ? null
-        : armoryLinkFor(server.gameVersion, {
-            name: character.firstName,
-            lastName: character.lastName,
-            region: server.region,
-            server: server.realm,
-          }),
+      armoryLink: characterArmoryLink({
+        ...server,
+        firstName: character.firstName,
+        lastName: character.lastName,
+      }),
       bioSupported: bioOffered,
       bioVisible: bioOffered && character.bioVisible,
       bio: bioOffered && visible ? character.bio : null,

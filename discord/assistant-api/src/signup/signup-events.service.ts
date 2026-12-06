@@ -62,6 +62,10 @@ export const ENTRY_INCLUDE = {
     select: {
       firstName: true,
       lastName: true,
+      // Its server, for its armory page (`characterArmoryLink`).
+      gameVersion: true,
+      region: true,
+      realm: true,
       class: true,
       // For the event's sign-up criteria (signup-criteria.ts), judged as they are now.
       level: true,

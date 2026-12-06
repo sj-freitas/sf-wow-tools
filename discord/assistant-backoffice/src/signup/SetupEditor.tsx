@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react';
 import { Help } from '../Help';
+import { ExternalIcon } from '../Icons';
 import type { Guild } from '../types';
 import { useConfirm } from '../useConfirm';
 import { InlineSpinner } from '../Loading';
@@ -69,7 +70,7 @@ export function SetupEditor({
   const latest = useRef(0);
   const [saving, setSaving] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
-  // Whose raid-roles menu is open (opened by clicking their name).
+  // Whose menu is open (opened by clicking their name): raid roles, and Check armory.
   const [menuFor, setMenuFor] = useState<string | null>(null);
   const menu = useRef<HTMLDivElement>(null);
   // The menu closes on a click outside it or Escape; who was selected stays, to move them.
@@ -292,6 +293,8 @@ export function SetupEditor({
         {label}
       </button>
     );
+    // Raid roles only on a raid (a members event has none).
+    const roles = event.layout.hasRaidRoles;
     return (
       <div
         className="dropdown-menu setup-chip-menu"
@@ -299,7 +302,8 @@ export function SetupEditor({
         ref={menu}
         onClick={(e) => e.stopPropagation()}
       >
-        {!isLeader &&
+        {roles &&
+          !isLeader &&
           item(
             <>
               <RoleMark gameVersion={guild.gameVersion} role="LEADER" /> Make leader
@@ -307,7 +311,8 @@ export function SetupEditor({
             () => pickRole(() => chooseLeader(entry.discordUserId)),
           )}
         {/* The leader already leads: no assist for them. */}
-        {!isLeader &&
+        {roles &&
+          !isLeader &&
           item(
             <>
               <RoleMark gameVersion={guild.gameVersion} role="ASSIST" />{' '}
@@ -320,12 +325,30 @@ export function SetupEditor({
                 ),
               ),
           )}
-        {item(
-          <>
-            <RoleMark gameVersion={guild.gameVersion} role="MASTER_LOOTER" />{' '}
-            {isLooter ? 'Remove master looter' : 'Set master looter'}
-          </>,
-          () => pickRole(() => setMasterLooter(isLooter ? null : entry.discordUserId)),
+        {roles &&
+          item(
+            <>
+              <RoleMark gameVersion={guild.gameVersion} role="MASTER_LOOTER" />{' '}
+              {isLooter ? 'Remove master looter' : 'Set master looter'}
+            </>,
+            () => pickRole(() => setMasterLooter(isLooter ? null : entry.discordUserId)),
+          )}
+        {/* Their character's armory page, in a new tab; the setup stays as it is. */}
+        {entry.armoryLink && (
+          <a
+            role="menuitem"
+            className="dropdown-item dropdown-option"
+            href={entry.armoryLink}
+            target="_blank"
+            rel="noreferrer"
+            onClick={(e) => {
+              e.stopPropagation();
+              setMenuFor(null);
+              setSelected(null);
+            }}
+          >
+            <ExternalIcon /> Check armory
+          </a>
         )}
         <small className="muted dropdown-hint">Or tap a place to move them.</small>
       </div>
@@ -339,6 +362,8 @@ export function SetupEditor({
     </div>
   );
 
+  // A name has a menu when there is something in it: raid roles, or its armory page.
+  const hasMenu = (entry: Entry) => event.layout.hasRaidRoles || entry.armoryLink !== null;
   const chipButton = (entry: Entry) => (
     <button
       type="button"
@@ -351,13 +376,13 @@ export function SetupEditor({
         e.stopPropagation();
         const deselect = selected === entry.id;
         setSelected(deselect ? null : entry.id);
-        // Raid roles from a menu on the name (members events have none).
-        setMenuFor(deselect || !event.layout.hasRaidRoles ? null : entry.id);
+        // Raid roles and Check armory from a menu on the name.
+        setMenuFor(deselect || !hasMenu(entry) ? null : entry.id);
       }}
       className={selected === entry.id ? 'setup-chip setup-chip-selected' : 'setup-chip'}
       title={entry.note ?? undefined}
-      aria-haspopup={event.layout.hasRaidRoles ? 'menu' : undefined}
-      aria-expanded={event.layout.hasRaidRoles ? menuFor === entry.id : undefined}
+      aria-haspopup={hasMenu(entry) ? 'menu' : undefined}
+      aria-expanded={hasMenu(entry) ? menuFor === entry.id : undefined}
     >
       {entry.role && <RoleMark gameVersion={guild.gameVersion} role={entry.role} />}
       <ClassMark gameVersion={guild.gameVersion} className={entry.characterClass} />

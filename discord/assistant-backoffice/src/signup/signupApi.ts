@@ -85,6 +85,8 @@ export interface Entry {
   /** For the link to the character's page: `Name-Lastname` (or `Name`). */
   characterPath: string | null;
   characterClass: string | null;
+  /** Its character's page in Blizzard's armory ("Check armory"); null without one. */
+  armoryLink: string | null;
   role: Role | null;
   status: SignupStatus;
   /** Only for organisers and the person themselves (null otherwise). */

@@ -9,6 +9,7 @@ import {
   armoryLinkFor,
   armoryNamespaceFor,
   armoryRulesetOf,
+  characterArmoryLink,
   classesOf,
   gameVersions,
   games,
@@ -281,6 +282,28 @@ describe('the armory link of a character', () => {
     assert.equal(armoryCharacterSlug('Merric', ''), 'merric', 'no last name: no dash');
     assert.equal(armoryCharacterSlug('Merric', '  '), 'merric');
     assert.ok(link('Zoë', 'Kéres')!.endsWith(`/${armoryCharacterSlug('Zoë', 'Kéres')}`));
+  });
+
+  it('links a stored character by its own version, region and name; none while pending', () => {
+    const zoe = {
+      gameVersion: 'Forever',
+      region: 'US',
+      realm: 'RP-PVP',
+      firstName: 'Zoë',
+      lastName: 'Kéres',
+    };
+    assert.equal(
+      characterArmoryLink(zoe),
+      'https://worldofwarcraft.blizzard.com/forever/us/armory/character/zo%C3%AB-k%C3%A9res',
+    );
+    assert.equal(characterArmoryLink({ ...zoe, gameVersion: 'Retail' }), null);
+    const game = getGame('Forever')!;
+    try {
+      (game as { armoryPending?: boolean }).armoryPending = true;
+      assert.equal(characterArmoryLink(zoe), null, 'the armory does not exist yet');
+    } finally {
+      delete (game as { armoryPending?: boolean }).armoryPending;
+    }
   });
 
   it('gives the armory namespace of a version for a region, null without one', () => {

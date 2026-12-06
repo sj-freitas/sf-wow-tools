@@ -305,5 +305,25 @@ export function armoryLinkFor(gameVersion: string, values: ArmoryLinkValues): st
   );
 }
 
+/**
+ * A stored character's armory page: from its own version, region, server and name
+ * (`armoryLinkFor`). Null when its version has no armory, or not yet (`armoryPending`).
+ */
+export function characterArmoryLink(character: {
+  gameVersion: string;
+  region: string;
+  realm: string;
+  firstName: string;
+  lastName: string;
+}): string | null {
+  if (getGame(character.gameVersion)?.armoryPending) return null;
+  return armoryLinkFor(character.gameVersion, {
+    name: character.firstName,
+    lastName: character.lastName,
+    region: character.region,
+    server: character.realm,
+  });
+}
+
 export const lastNameRequiredMessage = (gameVersion: string): string =>
   `Characters in ${gameVersion} need a last name: use Name-Lastname (a dash between first and last name).`;
