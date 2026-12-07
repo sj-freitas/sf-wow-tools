@@ -183,16 +183,21 @@ function CharacterView({
         <div>
           <h2>
             {profile.name}{' '}
-            {/* Ownership: claimed by its player, or verified by them on Battle.net. */}
+            {/* Ownership: claimed by its player, or verified by them on Battle.net. None for an
+                unclaimed character: the player line says so. */}
             {/* What it means: on hover, or a tap (a phone has no hover). */}
-            <button
-              type="button"
-              className={profile.verified ? 'badge badge-main badge-button' : 'badge badge-button'}
-              title={ownership}
-              onClick={() => showToast(ownership, 6000)}
-            >
-              {profile.verified ? 'Battle.net verified' : 'Claimed'}
-            </button>
+            {profile.claimed && (
+              <button
+                type="button"
+                className={
+                  profile.verified ? 'badge badge-main badge-button' : 'badge badge-button'
+                }
+                title={ownership}
+                onClick={() => showToast(ownership, 6000)}
+              >
+                {profile.verified ? 'Battle.net verified' : 'Claimed'}
+              </button>
+            )}
           </h2>
           <div className="card-meta">
             <ClassMark gameVersion={gameVersion} className={profile.class} />
