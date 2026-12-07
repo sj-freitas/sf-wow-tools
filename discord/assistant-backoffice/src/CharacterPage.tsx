@@ -8,7 +8,8 @@ import {
   updateCharacterBio,
   uploadBioImage,
 } from './api';
-import { characterPagePath } from './guildPath';
+import { CharacterGear } from './CharacterGear';
+import { characterPagePath, professionSlug } from './guildPath';
 import { InlineSpinner, Spinner } from './Loading';
 import { FormStatus } from './OneLine';
 import { showToast } from './toast';
@@ -18,6 +19,7 @@ import { MarkdownView } from './MarkdownView';
 import { CharacterAttunements } from './professions/CharacterAttunements';
 import { CharacterProfessions } from './professions/CharacterProfessions';
 import type { CharacterProfile, Guild } from './types';
+import { usePageMeta } from './usePageMeta';
 import { useReturnTo } from './useReturnTo';
 
 const MAX_BIO_LENGTH = 20_000;
@@ -28,17 +30,19 @@ interface Props {
   editMode: boolean;
   /** The page's tab: its bio (the page's own address) or `/professions`. */
   tab?: 'bio' | 'professions';
-  /** The viewer's guilds: the character's guilds among them link to their roster. */
-  guilds: Guild[];
+  /** The viewer's guilds: the character's guilds among them link to their roster. Null: a
+   *  logged-out viewer (the page is for anyone with its link). */
+  guilds: Guild[] | null;
 }
 
 /**
  * A character's own page, guild-agnostic: `/<version>/<region>/<server>/characters/<name>`, the
  * same address regardless of which guild it is in (or none), with `/bio` appended for its editor
- * and `/professions` for its Professions tab (Bio is the page's own address).
+ * and `/professions` for its Professions tab (Bio is the page's own address), `/professions/<one>`
+ * at one of them. Anyone with the link can see it, logged in or not.
  */
 export function CharacterPage({ editMode, tab = 'bio', guilds }: Props) {
-  const { version = '', region = '', realm = '', namePath = '' } = useParams();
+  const { version = '', region = '', realm = '', namePath = '', profession } = useParams();
   const navigate = useNavigate();
   const back = useReturnTo('/overview');
   const [profile, setProfile] = useState<CharacterProfile | null>(null);
@@ -61,11 +65,17 @@ export function CharacterPage({ editMode, tab = 'bio', guilds }: Props) {
   const viewUrl = characterPagePath(server, namePath);
   const editUrl = characterPagePath(server, namePath, 'bio');
 
+  const signedIn = guilds !== null;
+  usePageMeta({ title: profile?.name, index: false });
+
   return (
     <div className="tasks">
-      <Link className="back-link" to={back}>
-        ← Back
-      </Link>
+      {/* Back into the site; a logged-out viewer came from a link, with nowhere to go back to. */}
+      {signedIn && (
+        <Link className="back-link" to={back}>
+          ← Back
+        </Link>
+      )}
       {error ? (
         <p className="status-error">{error}</p>
       ) : !profile ? (
@@ -83,10 +93,17 @@ export function CharacterPage({ editMode, tab = 'bio', guilds }: Props) {
         <CharacterView
           profile={profile}
           tab={tab}
-          viewerGuildPaths={new Set(guilds.map((guild) => guild.path))}
-          viewerOfficerGuildPaths={guilds
+          signedIn={signedIn}
+          viewerGuildPaths={new Set((guilds ?? []).map((guild) => guild.path))}
+          viewerOfficerGuildPaths={(guilds ?? [])
             .filter((guild) => guild.isOfficer)
             .map((guild) => guild.path)}
+          linkedProfession={profession}
+          onLinkProfession={(name) =>
+            navigate(`${viewUrl}/professions${name ? `/${professionSlug(name)}` : ''}`, {
+              replace: true,
+            })
+          }
           viewUrl={viewUrl}
           editUrl={editUrl}
           gameVersion={version}
@@ -100,8 +117,11 @@ export function CharacterPage({ editMode, tab = 'bio', guilds }: Props) {
 function CharacterView({
   profile,
   tab,
+  signedIn,
   viewerGuildPaths,
   viewerOfficerGuildPaths,
+  linkedProfession,
+  onLinkProfession,
   viewUrl,
   editUrl,
   gameVersion,
@@ -109,10 +129,15 @@ function CharacterView({
 }: {
   profile: CharacterProfile;
   tab: 'bio' | 'professions';
+  /** False for a logged-out viewer: no Battle.net check, no guild rosters. */
+  signedIn: boolean;
   /** The guilds the viewer is in (their addresses): only those link to their roster. */
   viewerGuildPaths: Set<string>;
   /** Those where the viewer is an Officer: they can drop its professions. */
   viewerOfficerGuildPaths: string[];
+  /** The profession in the address (`/professions/blacksmithing`): open, and scrolled to. */
+  linkedProfession: string | undefined;
+  onLinkProfession: (profession: string | null) => void;
   /** The page's address (its Bio tab); `/professions` is appended for the other. */
   viewUrl: string;
   editUrl: string;
@@ -124,6 +149,12 @@ function CharacterView({
     ? 'Its player proved on Battle.net that it is theirs: only they can change it.'
     : 'Claimed by its player; Officers can change it too.';
   const comingSoon = () => showToast('Coming soon');
+  // Why a guild of the character's isn't a link to its roster.
+  const otherGuildNote = signedIn
+    ? 'You’re not in this guild'
+    : 'Log in with Discord to open its roster';
+  // Its gear, from the armory: on its Bio tab under the bio, or first on a page without one.
+  const gear = profile.armoryLink ? <CharacterGear characterId={profile.characterId} /> : null;
   return (
     <>
       <div className="tasks-head">
@@ -160,8 +191,8 @@ function CharacterView({
           </Link>
         )}
         {/* A Battle.net login, then a page with what it found; a pass marks it verified.
-            A full page load: the API sends the browser to Battle.net. */}
-        {!profile.verified && (
+            A full page load: the API sends the browser to Battle.net. Logged in only. */}
+        {signedIn && !profile.verified && (
           <a
             className="btn btn-sm"
             href={`/api/battlenet/login?characterId=${encodeURIComponent(profile.characterId)}`}
@@ -212,8 +243,8 @@ function CharacterView({
               <span
                 key={guild.path}
                 className="character-guild character-guild-other"
-                title="You’re not in this guild"
-                onClick={() => showToast('You’re not in this guild')}
+                title={otherGuildNote}
+                onClick={() => showToast(otherGuildNote)}
               >
                 <GuildIcon guild={guild} />
                 <span>{guild.name}</span>
@@ -277,6 +308,8 @@ function CharacterView({
         </nav>
       )}
 
+      {!profile.bioSupported && gear}
+
       {/* What the GuildAssistant Professions addon knows of it: which raids it is attuned to, then
           what it can craft. */}
       {(!profile.bioSupported || tab === 'professions') && (
@@ -292,6 +325,8 @@ function CharacterView({
             profile.isOwner ||
             viewerOfficerGuildPaths.some((path) => profile.guilds.some((g) => g.path === path))
           }
+          linked={linkedProfession?.toLowerCase()}
+          onLink={onLinkProfession}
         />
       )}
 
@@ -317,6 +352,8 @@ function CharacterView({
           )}
         </div>
       )}
+
+      {profile.bioSupported && tab === 'bio' && gear}
     </>
   );
 }

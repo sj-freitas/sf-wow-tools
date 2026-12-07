@@ -5,6 +5,7 @@ import type {
   GuildAttribute,
   OfficerNote,
   Character,
+  CharacterEquipment,
   CharacterProfile,
   OwnCharacters,
   OwnServer,
@@ -266,6 +267,10 @@ export const deleteBioImage = (characterId: string, imageId: string): Promise<vo
   request('DELETE', `/api/characters/${characterId}/bio/images/${imageId}`);
 
 export const bioImageUrl = (imageId: string): string => `/api/characters/bio/images/${imageId}`;
+
+/** What a character is wearing, from Blizzard's armory (anyone may ask, logged in or not). */
+export const fetchCharacterEquipment = (characterId: string): Promise<CharacterEquipment> =>
+  request('GET', `/api/characters/${characterId}/equipment`, undefined, { redirectOn401: false });
 
 export const fetchOfficerRequests = (
   guildId: string,

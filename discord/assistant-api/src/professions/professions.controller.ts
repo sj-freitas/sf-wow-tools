@@ -59,17 +59,16 @@ export class ProfessionsController {
 
 /** A character's professions on its own page, which belongs to no guild. */
 @Controller('characters')
-@UseGuards(AuthGuard)
 export class CharacterProfessionsController {
   constructor(private readonly professions: ProfessionsService) {}
 
-  /** Any logged-in user, like the character's page. */
+  /** Anyone, logged in or not, like the character's page. */
   @Get(':characterId/professions')
   list(@Param('characterId', ParseUUIDPipe) characterId: string): Promise<ProfessionDto[]> {
     return this.professions.forCharacter(characterId);
   }
 
-  /** Which raids it is attuned to (GuildAssistant Professions 1.6.0), for its page. */
+  /** Which raids it is attuned to (GuildAssistant Professions 1.6.0), for its page: anyone. */
   @Get(':characterId/attunements')
   attunements(
     @Param('characterId', ParseUUIDPipe) characterId: string,
@@ -79,6 +78,7 @@ export class CharacterProfessionsController {
 
   /** "Drop this profession": its player, or an Officer of a guild it is in. Main ones only. */
   @Delete(':characterId/professions/:name')
+  @UseGuards(AuthGuard)
   @HttpCode(HttpStatus.NO_CONTENT)
   drop(
     @Req() req: AuthenticatedRequest,

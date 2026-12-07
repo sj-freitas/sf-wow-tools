@@ -21,6 +21,7 @@ import { FileInterceptor } from '@nestjs/platform-express';
 import type { Response } from 'express';
 import { AuthGuard } from '../auth/auth.guard';
 import type { AuthenticatedRequest } from '../auth/auth.types';
+import { OptionalAuthGuard, type MaybeAuthenticatedRequest } from '../auth/optional-auth.guard';
 import { MAX_IMAGE_BYTES } from '../officer-requests/attachments';
 import {
   CharacterBioService,
@@ -35,20 +36,23 @@ import {
  * A character's own page (guild-agnostic: the same one address regardless of which guild it is
  * in, or none) and its bio: free text, personal to its own player, shown to others only when they
  * choose (and only at all on a roleplay server: rule set 'RP' or 'RP-PVP'). See `CharacterBioService`.
+ * The page itself (and its bio's images) is for anyone with its link, logged in or not; everything
+ * else needs a login.
  */
 @Controller()
-@UseGuards(AuthGuard)
 export class CharacterBioController {
   constructor(private readonly bioService: CharacterBioService) {}
 
   /** All the logged-in user's characters, on every server, by server (`/characters`). */
   @Get('characters/mine')
+  @UseGuards(AuthGuard)
   listAllOwn(@Req() req: AuthenticatedRequest): Promise<OwnServer[]> {
     return this.bioService.listAllOwn(req.user.discordId);
   }
 
   /** The logged-in user's own characters on a server (their characters page). */
   @Get('game/:gameVersion/:region/:realm/characters')
+  @UseGuards(AuthGuard)
   async listOwn(
     @Req() req: AuthenticatedRequest,
     @Param('gameVersion') gameVersion: string,
@@ -60,10 +64,12 @@ export class CharacterBioController {
     return result;
   }
 
-  /** Any logged-in user; the bio text and images only if the viewer may see them. */
+  /** Anyone, logged in or not; the bio text and images only if the viewer may see them (a
+   * logged-out viewer is never its player). */
   @Get('game/:gameVersion/:region/:realm/characters/:namePath')
+  @UseGuards(OptionalAuthGuard)
   async find(
-    @Req() req: AuthenticatedRequest,
+    @Req() req: MaybeAuthenticatedRequest,
     @Param('gameVersion') gameVersion: string,
     @Param('region') region: string,
     @Param('realm') realm: string,
@@ -74,7 +80,7 @@ export class CharacterBioController {
       region,
       realm,
       namePath,
-      req.user.discordId,
+      req.user?.discordId,
     );
     if (result === 'not-found') throw new NotFoundException('Character not found');
     return result;
@@ -82,6 +88,7 @@ export class CharacterBioController {
 
   /** Only the character's own player: not even an Officer may write someone else's bio. */
   @Patch('characters/:id/bio')
+  @UseGuards(AuthGuard)
   @HttpCode(HttpStatus.NO_CONTENT)
   async update(
     @Req() req: AuthenticatedRequest,
@@ -112,6 +119,7 @@ export class CharacterBioController {
 
   /** Only the character's own player; up to `MAX_BIO_IMAGES`. */
   @Post('characters/:id/bio/images')
+  @UseGuards(AuthGuard)
   @HttpCode(HttpStatus.CREATED)
   @UseInterceptors(FileInterceptor('image', { limits: { fileSize: MAX_IMAGE_BYTES, files: 1 } }))
   async addImage(
@@ -136,6 +144,7 @@ export class CharacterBioController {
 
   /** Only the character's own player. */
   @Delete('characters/:id/bio/images/:imageId')
+  @UseGuards(AuthGuard)
   @HttpCode(HttpStatus.NO_CONTENT)
   async removeImage(
     @Req() req: AuthenticatedRequest,
@@ -149,8 +158,8 @@ export class CharacterBioController {
     }
   }
 
-  /** A bio image's bytes, for display. Any logged-in user: the id is only ever handed out
-   * through `find`, which already applies the bio's visibility rule. */
+  /** A bio image's bytes, for display. Anyone: the id is only ever handed out through `find`,
+   * which already applies the bio's visibility rule. */
   @Get('characters/bio/images/:imageId')
   async image(@Param('imageId') imageId: string, @Res() res: Response): Promise<void> {
     const image = await this.bioService.getImage(imageId);

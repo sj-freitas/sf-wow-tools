@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { characterPath } from '../format';
 import { fuzzyWordsScore } from '../fuzzy';
-import { characterPagePath, guildPath } from '../guildPath';
+import { characterPagePath, guildPath, professionSlug } from '../guildPath';
 import type { Guild } from '../types';
 import { ChevronIcon, HammerIcon } from '../Icons';
 import { SkeletonLines } from '../Loading';
@@ -314,7 +314,12 @@ function RecipeRow({
           {crafters.map((character) => (
             <li key={character.id}>
               <Link
-                to={characterPagePath(guild, characterPath(character))}
+                // At the profession on the character's page.
+                to={characterPagePath(
+                  guild,
+                  characterPath(character),
+                  `professions/${professionSlug(recipe.profession)}`,
+                )}
                 onClick={(event) => event.stopPropagation()}
               >
                 {character.name}

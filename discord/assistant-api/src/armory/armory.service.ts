@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { armoryCharacterSlug } from '../game/games';
+import { parseEquipment, type EquipmentResponse, type EquippedItemDto } from './armory-equipment';
 import type { TalentBuild } from './spec-roles';
 
 /** What the armory says about a character, reduced to what the character form fills in. */
@@ -229,6 +230,58 @@ export class ArmoryService {
       realm: profile.realm?.name ?? profile.ruleset?.name ?? '',
       talents: options.talents === false ? null : await this.talents(url),
     };
+  }
+
+  /**
+   * What a character is wearing, from `<character>/equipment`: each item with its tooltip
+   * (`parseEquipment`). Icons are a request each (`itemIcon`).
+   */
+  async equipment(query: ArmoryQuery): Promise<EquippedItemDto[]> {
+    if (!this.configured) {
+      throw new ArmoryError('not-configured', 'The armory is not set up on this server.');
+    }
+    const region = this.regionOf(query);
+    const parts = [query.name.trim(), query.lastName.trim()].filter((part, i) => i === 0 || part);
+    if (!parts.every((part) => CHARACTER_NAME.test(part))) {
+      throw new ArmoryError('not-found', 'The armory has no character by that name.');
+    }
+    const slug = armoryCharacterSlug(query.name, query.lastName);
+    const response = await this.authorizedGet(
+      `https://${region}.api.blizzard.com/profile/wow/character/${slug}/equipment` +
+        `?namespace=${query.namespace}&locale=${localeOf(region)}`,
+    );
+    if (response.status === 404) {
+      throw new ArmoryError('not-found', `${parts.join(' ')} is not in the armory.`);
+    }
+    if (!response.ok) {
+      this.logger.warn(`The armory answered ${response.status} for a character's equipment`);
+      throw new ArmoryError('unavailable', `The armory answered ${response.status}.`);
+    }
+    return parseEquipment((await response.json()) as EquipmentResponse);
+  }
+
+  /**
+   * An item's icon (`https://render.worldofwarcraft.com/forever-eu/icons/56/133070.jpg`), from the
+   * version's game data (`static-…`); null when the armory has none or can't be reached.
+   */
+  async itemIcon(
+    query: { region: string; namespace: string },
+    itemId: number,
+  ): Promise<string | null> {
+    const region = this.regionOf(query);
+    const staticNamespace = query.namespace.replace(/^profile-/, 'static-');
+    try {
+      const response = await this.authorizedGet(
+        `https://${region}.api.blizzard.com/data/wow/media/item/${itemId}` +
+          `?namespace=${staticNamespace}&locale=${localeOf(region)}`,
+      );
+      if (!response.ok) return null;
+      const body = (await response.json()) as { assets?: { key?: string; value?: string }[] };
+      const icon = body.assets?.find((asset) => asset.key === 'icon')?.value;
+      return icon && icon.startsWith('https://') ? icon : null;
+    } catch {
+      return null;
+    }
   }
 
   /**

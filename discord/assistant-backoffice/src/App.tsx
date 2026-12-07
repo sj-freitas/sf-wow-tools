@@ -4,7 +4,7 @@ import { fetchCurrentUser, fetchGuilds, fetchSetupInfo, logout, takeReturnPath }
 import { accessSummary } from './guildAccess';
 import { UserMenu } from './UserMenu';
 import { useCurrentGuild } from './useCurrentGuild';
-import { PrivacyPage, PublicHome } from './PublicPages';
+import { PrivacyPage, PublicFrame, PublicHome } from './PublicPages';
 import { Spinner } from './Loading';
 import { OneLine } from './OneLine';
 import { Toasts } from './Toasts';
@@ -13,6 +13,10 @@ import type { Guild, SetupInfo, User } from './types';
 
 // Everything behind the login, loaded once someone is logged in: the public pages don't need it.
 const GuildShell = lazy(() => import('./GuildShell').then((m) => ({ default: m.GuildShell })));
+// A character's page, which anyone with its link can open, logged in or not.
+const CharacterPage = lazy(() =>
+  import('./CharacterPage').then((m) => ({ default: m.CharacterPage })),
+);
 
 const ROLE_REFRESH_MS = 60_000;
 
@@ -76,10 +80,28 @@ export function App() {
   // the public pages, as to someone logged out, rather than only an error.
   if (auth.status === 'error' || !auth.user) {
     // Logged out: the public landing page for any address (so deep links still explain the site
-    // and offer to log in), plus the privacy policy.
+    // and offer to log in), plus the privacy policy and characters' pages (to anyone with a link;
+    // writing a bio still needs a login, so `/bio` is the landing page).
+    const character = (tab: 'bio' | 'professions') => (
+      <PublicFrame>
+        <Toasts />
+        <Suspense fallback={<Spinner />}>
+          <CharacterPage editMode={false} tab={tab} guilds={null} />
+        </Suspense>
+      </PublicFrame>
+    );
     return (
       <Routes>
         <Route path="privacy" element={<PrivacyPage />} />
+        <Route path=":version/:region/:realm/characters/:namePath" element={character('bio')} />
+        <Route
+          path=":version/:region/:realm/characters/:namePath/professions"
+          element={character('professions')}
+        />
+        <Route
+          path=":version/:region/:realm/characters/:namePath/professions/:profession"
+          element={character('professions')}
+        />
         <Route path="*" element={<PublicHome />} />
       </Routes>
     );

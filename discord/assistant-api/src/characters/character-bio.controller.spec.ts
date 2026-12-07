@@ -50,9 +50,16 @@ describe('CharacterBioController', () => {
   });
 
   describe('find', () => {
-    it('returns the character’s page for any logged-in user', async () => {
+    it('returns the character’s page for a logged-in user', async () => {
       assert.deepEqual(
         await controller.find(req, 'forever', 'eu', 'rp', 'Merric-Stone'),
+        findResult,
+      );
+    });
+
+    it('returns it to a logged-out viewer too', async () => {
+      assert.deepEqual(
+        await controller.find({} as AuthenticatedRequest, 'forever', 'eu', 'rp', 'Merric-Stone'),
         findResult,
       );
     });

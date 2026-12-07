@@ -25,7 +25,7 @@ function LoginLink({ className }: { className: string }) {
 }
 
 /** The frame every public page shares: our own name up top, the privacy link and disclaimer below. */
-function PublicFrame({ children }: { children: ReactNode }) {
+export function PublicFrame({ children }: { children: ReactNode }) {
   return (
     <div className="public">
       <header className="public-bar">

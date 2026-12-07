@@ -18,3 +18,10 @@ export const characterPagePath = (
   sub = '',
 ): string =>
   `/${[server.gameVersion, server.region, server.realm].map((s) => s.toLowerCase()).join('/')}/characters/${namePath}${sub ? `/${sub}` : ''}`;
+
+/**
+ * A profession in a character page's address, so it can be linked to: `First Aid` is `first-aid`
+ * (`…/characters/<name>/professions/first-aid` opens the page at it).
+ */
+export const professionSlug = (name: string): string =>
+  name.trim().toLowerCase().replace(/\s+/g, '-');

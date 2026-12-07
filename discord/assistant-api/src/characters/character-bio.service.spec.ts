@@ -21,7 +21,8 @@ describe('CharacterBioService', () => {
     bio: string;
     bioVisible: boolean;
     verifiedAt: Date | null;
-    discordUserId: string;
+    /** Null: unclaimed, no player. */
+    discordUserId: string | null;
     gameVersion: string;
     region: string;
     realm: string;
@@ -83,7 +84,7 @@ describe('CharacterBioService', () => {
                 },
               },
             ],
-            player: {
+            player: character.discordUserId && {
               discordUserId: character.discordUserId,
               discordUsername: 'merric_s',
               discordDisplayName: 'Merric',
@@ -202,6 +203,26 @@ describe('CharacterBioService', () => {
         bio: 'A quiet blacksmith.',
         images: [],
       });
+    });
+
+    it('shows a logged-out viewer only a visible bio, never as its player', async () => {
+      const hidden = await service.findProfile('forever', 'eu', 'rp', 'Merric-Stone', undefined);
+      assert.deepEqual(page(hidden), {
+        ...base,
+        isOwner: false,
+        bioVisible: false,
+        bio: null,
+        images: [],
+      });
+      character!.bioVisible = true;
+      const shown = await service.findProfile('forever', 'eu', 'rp', 'Merric-Stone', undefined);
+      assert.equal(shown !== 'not-found' && shown.bio, 'A quiet blacksmith.');
+    });
+
+    it('never takes a logged-out viewer for an unclaimed character’s player', async () => {
+      character!.discordUserId = null;
+      const result = await service.findProfile('forever', 'eu', 'rp', 'Merric-Stone', undefined);
+      assert.equal(result !== 'not-found' && result.isOwner, false);
     });
 
     it('is "not-found" for a character that does not exist', async () => {

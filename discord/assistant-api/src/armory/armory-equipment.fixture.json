@@ -1,0 +1,487 @@
+{
+  "equipped_items": [
+    {
+      "item": {
+        "id": 226869
+      },
+      "enchantments": [
+        {
+          "display_string": "Enchanted: Strength +8",
+          "enchantment_slot": {
+            "id": 0,
+            "type": "PERMANENT"
+          }
+        }
+      ],
+      "slot": {
+        "type": "HEAD",
+        "name": "Head"
+      },
+      "quality": {
+        "type": "EPIC",
+        "name": "Epic"
+      },
+      "name": "Faceguard of Heroism",
+      "item_subclass": {
+        "name": "Plate",
+        "id": 4
+      },
+      "inventory_type": {
+        "type": "HEAD",
+        "name": "Head"
+      },
+      "binding": {
+        "type": "ON_ACQUIRE",
+        "name": "Binds when picked up"
+      },
+      "armor": {
+        "display": {
+          "display_string": "556 Armor",
+          "color": {
+            "r": 255,
+            "g": 255,
+            "b": 255,
+            "a": 1
+          }
+        }
+      },
+      "stats": [
+        {
+          "type": {
+            "type": "STRENGTH",
+            "name": "Strength"
+          },
+          "display": {
+            "display_string": "+18 Strength",
+            "color": {
+              "r": 255,
+              "g": 255,
+              "b": 255,
+              "a": 1
+            }
+          }
+        },
+        {
+          "type": {
+            "type": "STAMINA",
+            "name": "Stamina"
+          },
+          "display": {
+            "display_string": "+33 Stamina",
+            "color": {
+              "r": 255,
+              "g": 255,
+              "b": 255,
+              "a": 1
+            }
+          }
+        },
+        {
+          "type": {
+            "type": "DEFENSE_SKILL_RATING",
+            "name": "Defense"
+          },
+          "is_equip_bonus": true,
+          "display": {
+            "display_string": "+9 Defense",
+            "color": {
+              "r": 0,
+              "g": 255,
+              "b": 0,
+              "a": 1
+            }
+          }
+        }
+      ],
+      "requirements": {
+        "playable_classes": {
+          "display_string": "Classes: Warrior"
+        }
+      },
+      "set": {
+        "item_set": {
+          "name": "Battlegear of Heroism",
+          "id": 1778
+        },
+        "items": [
+          {
+            "item": {
+              "name": "Sabatons of Heroism",
+              "id": 226871
+            },
+            "is_equipped": true
+          },
+          {
+            "item": {
+              "name": "Chestguard of Heroism",
+              "id": 226872
+            },
+            "is_equipped": true
+          },
+          {
+            "item": {
+              "name": "Handguards of Heroism",
+              "id": 226870
+            },
+            "is_equipped": true
+          },
+          {
+            "item": {
+              "name": "Faceguard of Heroism",
+              "id": 226869
+            },
+            "is_equipped": true
+          },
+          {
+            "item": {
+              "name": "Legs of Heroism",
+              "id": 226876
+            }
+          },
+          {
+            "item": {
+              "name": "Pauldrons of Heroism",
+              "id": 226867
+            },
+            "is_equipped": true
+          },
+          {
+            "item": {
+              "name": "Waistguard of Heroism",
+              "id": 226866
+            },
+            "is_equipped": true
+          },
+          {
+            "item": {
+              "name": "Wristguards of Heroism",
+              "id": 226865
+            },
+            "is_equipped": true
+          }
+        ],
+        "effects": [
+          {
+            "display_string": "Set: +8 All Resistances.",
+            "required_count": 2,
+            "is_active": true
+          },
+          {
+            "display_string": "Set: Restores 15 health per 5 sec.",
+            "required_count": 3,
+            "is_active": true
+          },
+          {
+            "display_string": "Set: Chance on melee attack to heal for 88 to 132 and generate 10 Rage",
+            "required_count": 4,
+            "is_active": true
+          },
+          {
+            "display_string": "Set: When struck in combat, has a 10% chance to remove a Disarm effect from yourself. Can only occur once every 60 sec.",
+            "required_count": 5,
+            "is_active": true
+          },
+          {
+            "display_string": "Set: +20 Strength.",
+            "required_count": 6,
+            "is_active": true
+          }
+        ],
+        "display_string": "Battlegear of Heroism (7/8)"
+      },
+      "transmog": {
+        "item": {
+          "name": "Hidden Helm",
+          "id": 134110
+        },
+        "display_string": "Transmogrified to:\nHidden Helm"
+      },
+      "durability": {
+        "display_string": "Durability 100 / 100"
+      }
+    },
+    {
+      "item": {
+        "id": 272409
+      },
+      "slot": {
+        "type": "FINGER_1",
+        "name": "Ring 1"
+      },
+      "quality": {
+        "type": "RARE",
+        "name": "Rare"
+      },
+      "name": "Ring of Awareness",
+      "item_subclass": {
+        "name": "Miscellaneous",
+        "id": 0
+      },
+      "inventory_type": {
+        "type": "FINGER",
+        "name": "Finger"
+      },
+      "binding": {
+        "type": "ON_ACQUIRE",
+        "name": "Binds when picked up"
+      },
+      "unique_equipped": "Unique",
+      "stats": [
+        {
+          "type": {
+            "type": "STRENGTH",
+            "name": "Strength"
+          },
+          "display": {
+            "display_string": "+8 Strength",
+            "color": {
+              "r": 255,
+              "g": 255,
+              "b": 255,
+              "a": 1
+            }
+          }
+        },
+        {
+          "type": {
+            "type": "STAMINA",
+            "name": "Stamina"
+          },
+          "display": {
+            "display_string": "+10 Stamina",
+            "color": {
+              "r": 255,
+              "g": 255,
+              "b": 255,
+              "a": 1
+            }
+          }
+        },
+        {
+          "type": {
+            "type": "DEFENSE_SKILL_RATING",
+            "name": "Defense"
+          },
+          "is_equip_bonus": true,
+          "display": {
+            "display_string": "+9 Defense",
+            "color": {
+              "r": 0,
+              "g": 255,
+              "b": 0,
+              "a": 1
+            }
+          }
+        }
+      ],
+      "requirements": {
+        "level": {
+          "display_string": "Requires Level 60"
+        }
+      },
+      "is_subclass_hidden": true
+    },
+    {
+      "item": {
+        "id": 272440
+      },
+      "slot": {
+        "type": "TRINKET_1",
+        "name": "Trinket 1"
+      },
+      "quality": {
+        "type": "RARE",
+        "name": "Rare"
+      },
+      "name": "Defender's Grip Stabilizer",
+      "item_subclass": {
+        "name": "Miscellaneous",
+        "id": 0
+      },
+      "inventory_type": {
+        "type": "TRINKET",
+        "name": "Trinket"
+      },
+      "binding": {
+        "type": "ON_ACQUIRE",
+        "name": "Binds when picked up"
+      },
+      "limit_category": "Unique-Equipped: Undermine Trinkets (1)",
+      "stats": [
+        {
+          "type": {
+            "type": "DEFENSE_SKILL_RATING",
+            "name": "Defense"
+          },
+          "is_equip_bonus": true,
+          "display": {
+            "display_string": "+13 Defense",
+            "color": {
+              "r": 0,
+              "g": 255,
+              "b": 0,
+              "a": 1
+            }
+          }
+        }
+      ],
+      "spells": [
+        {
+          "spell": {
+            "name": "Stabilized",
+            "id": 1291105
+          },
+          "description": "Use: Increases your Block chance by 8% for 15 sec. This effect is doubled in Strongholds and Cities. (6 Min Cooldown)"
+        }
+      ],
+      "requirements": {
+        "level": {
+          "display_string": "Requires Level 60"
+        }
+      },
+      "is_subclass_hidden": true
+    },
+    {
+      "item": {
+        "id": 280022
+      },
+      "enchantments": [
+        {
+          "display_string": "Enchanted: Crusader",
+          "enchantment_slot": {
+            "id": 0,
+            "type": "PERMANENT"
+          }
+        }
+      ],
+      "slot": {
+        "type": "MAIN_HAND",
+        "name": "Main Hand"
+      },
+      "quality": {
+        "type": "RARE",
+        "name": "Rare"
+      },
+      "name": "Scaleguard Scimitar",
+      "item_subclass": {
+        "name": "Sword",
+        "id": 7
+      },
+      "inventory_type": {
+        "type": "WEAPON",
+        "name": "One-Hand"
+      },
+      "binding": {
+        "type": "ON_ACQUIRE",
+        "name": "Binds when picked up"
+      },
+      "weapon": {
+        "damage": {
+          "display_string": "63 - 119 Damage"
+        },
+        "attack_speed": {
+          "display_string": "Speed 2.20"
+        },
+        "dps": {
+          "display_string": "(41.4 damage per second)"
+        }
+      },
+      "stats": [
+        {
+          "type": {
+            "type": "STAMINA",
+            "name": "Stamina"
+          },
+          "display": {
+            "display_string": "+8 Stamina",
+            "color": {
+              "r": 255,
+              "g": 255,
+              "b": 255,
+              "a": 1
+            }
+          }
+        },
+        {
+          "type": {
+            "type": "ATTACK_POWER",
+            "name": "Attack Power"
+          },
+          "is_equip_bonus": true,
+          "display": {
+            "display_string": "+14 Attack Power",
+            "color": {
+              "r": 0,
+              "g": 255,
+              "b": 0,
+              "a": 1
+            }
+          }
+        },
+        {
+          "type": {
+            "type": "BLOCK_VALUE",
+            "name": "Block Value"
+          },
+          "is_equip_bonus": true,
+          "display": {
+            "display_string": "+12 Block Value",
+            "color": {
+              "r": 0,
+              "g": 255,
+              "b": 0,
+              "a": 1
+            }
+          }
+        }
+      ],
+      "requirements": {
+        "level": {
+          "display_string": "Requires Level 58"
+        }
+      },
+      "transmog": {
+        "item": {
+          "name": "Skeletal Longsword",
+          "id": 2018
+        },
+        "display_string": "Transmogrified to:\nSkeletal Longsword"
+      },
+      "durability": {
+        "display_string": "Durability 90 / 90"
+      }
+    },
+    {
+      "item": {
+        "id": 11285
+      },
+      "slot": {
+        "type": "AMMO",
+        "name": "Ammo"
+      },
+      "quality": {
+        "type": "COMMON",
+        "name": "Common"
+      },
+      "name": "Jagged Arrow",
+      "item_subclass": {
+        "name": "Arrow",
+        "id": 2
+      },
+      "inventory_type": {
+        "type": "AMMO",
+        "name": "Ammo"
+      },
+      "weapon": {
+        "damage": {
+          "display_string": "Adds 13 damage per second"
+        }
+      },
+      "requirements": {
+        "level": {
+          "display_string": "Requires Level 40"
+        }
+      }
+    }
+  ]
+}

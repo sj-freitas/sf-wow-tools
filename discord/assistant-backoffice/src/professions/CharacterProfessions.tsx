@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { fuzzyWordsScore } from '../fuzzy';
+import { professionSlug } from '../guildPath';
 import { SkeletonLines } from '../Loading';
 import { timeAgo } from '../time';
 import { showToast } from '../toast';
@@ -21,18 +22,26 @@ const iconUrl = (icon: string) => `https://wow.zamimg.com/images/wow/icons/small
 
 /**
  * What a character can craft, on its page: its professions, collapsed until opened (or while
- * searching), each with its recipes linking to Wowhead, and a search over them.
+ * searching), each with its recipes linking to Wowhead, and a search over them. Each profession
+ * has its own address (`…/professions/blacksmithing`): opening one puts it in the address bar, and
+ * the address opens it (and scrolls to it), so it can be linked to.
  */
 export function CharacterProfessions({
   characterId,
   importGuilds,
   canDrop = false,
+  linked,
+  onLink,
 }: {
   characterId: string;
   /** Its own player: the guilds to import professions in (a link to each one's import panel). */
   importGuilds?: { name: string; path: string }[];
   /** Its player, or an Officer of a guild it is in: "Drop this profession" on main professions. */
   canDrop?: boolean;
+  /** The profession in the address (`blacksmithing`, see `professionSlug`): open. */
+  linked?: string;
+  /** Puts a profession in the address as it is opened, or takes it out (null) as it is closed. */
+  onLink?: (profession: string | null) => void;
 }) {
   const { confirm, dialog } = useConfirm();
   const [professions, setProfessions] = useState<Profession[] | null>(null);
@@ -42,6 +51,20 @@ export function CharacterProfessions({
   const searching = query.trim() !== '';
   const [toggled, setToggled] = useState<Set<string>>(new Set());
   useEffect(() => setToggled(new Set()), [searching]);
+  const linkedName = professions?.find((p) => professionSlug(p.name) === linked)?.name;
+  // The profession in the address is open (not while searching: the search decides then).
+  useEffect(() => {
+    if (!linkedName || searching) return;
+    setToggled((current) => (current.has(linkedName) ? current : new Set(current).add(linkedName)));
+  }, [linkedName, searching]);
+  // Scrolled to once, when the page was opened at it (opening one by hand doesn't scroll).
+  const scrollTo = useRef(linked);
+  const sections = useRef(new Map<string, HTMLElement>());
+  useEffect(() => {
+    if (!linkedName || scrollTo.current !== linked) return;
+    scrollTo.current = undefined;
+    sections.current.get(linkedName)?.scrollIntoView({ block: 'start' });
+  }, [linkedName, linked]);
 
   // Loading again (after a drop) keeps the list on screen until the new one arrives: only another
   // character starts from the placeholder.
@@ -140,7 +163,14 @@ export function CharacterProfessions({
             {section.items.map((profession) => {
               const open = searching !== toggled.has(profession.name);
               return (
-                <section key={profession.name} className="guild-profession">
+                <section
+                  key={profession.name}
+                  className="guild-profession"
+                  ref={(element) => {
+                    if (element) sections.current.set(profession.name, element);
+                    else sections.current.delete(profession.name);
+                  }}
+                >
                   {/* The heading opens and closes it; "Drop this profession" sits on its line,
                     open or not (a button can't hold another, so they are side by side). */}
                   <div className="guild-profession-line">
@@ -148,13 +178,17 @@ export function CharacterProfessions({
                       type="button"
                       className="guild-profession-head"
                       aria-expanded={open}
-                      onClick={() =>
+                      onClick={() => {
                         setToggled((current) => {
                           const next = new Set(current);
                           if (!next.delete(profession.name)) next.add(profession.name);
                           return next;
-                        })
-                      }
+                        });
+                        // Opening one puts it in the address; closing the one there takes it out.
+                        if (searching || !onLink) return;
+                        if (!open) onLink(profession.name);
+                        else if (profession.name === linkedName) onLink(null);
+                      }}
                     >
                       <span className="guild-profession-chevron" aria-hidden="true">
                         <ChevronIcon />

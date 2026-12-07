@@ -103,10 +103,13 @@ interface Props {
  *   /<version>/<region>/<server>/characters         your characters on that server
  *   /<version>/<region>/<server>/characters/<name>  a character's own page (guild-agnostic: the
  *                                                    same one regardless of which guild it is in,
- *                                                    or none); basic info to everyone, its bio too
- *                                                    once its player shares it (RP servers only)
+ *                                                    or none); basic info and its gear to everyone,
+ *                                                    logged in or not (App.tsx), its bio too once
+ *                                                    its player shares it (RP servers only)
  *   /<version>/<region>/<server>/characters/<name>/bio   writing that bio; its own player only
  *   /<version>/<region>/<server>/characters/<name>/professions   its Professions tab
+ *   /<version>/<region>/<server>/characters/<name>/professions/<profession>   that tab at one
+ *                                                    profession (`blacksmithing`, `first-aid`)
  *   /<version>/<region>/<server>/guilds/<guild>      a guild, e.g. /forever/eu/firemaw/guilds/relic-hunters
  *                                                    (the literal "guilds" keeps this from
  *                                                    colliding with a character's address above),
@@ -168,6 +171,10 @@ export function GuildShell({ guilds, setup, currentUser, onGuildsChanged }: Prop
             />
             <Route
               path=":version/:region/:realm/characters/:namePath/professions"
+              element={<CharacterPage editMode={false} tab="professions" guilds={guilds} />}
+            />
+            <Route
+              path=":version/:region/:realm/characters/:namePath/professions/:profession"
               element={<CharacterPage editMode={false} tab="professions" guilds={guilds} />}
             />
             <Route

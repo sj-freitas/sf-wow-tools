@@ -949,16 +949,20 @@ the roster and comes back, and goes when the guild or the character is deleted.
 
 Every character has one page, **guild-agnostic**: `/<version>/<region>/<server>/characters/<name>`
 in the backoffice, the same address no matter which guild(s) it is in, or none — clicking a
-character's name anywhere in a guild's roster goes there. It shows the character's class, race,
-level and roles, placeholder links for an armory and logs (wired up for real later), and — on a
-server whose **rule set is `'RP'`** only (`allowedServers.<region>.<server>.ruleSet`, above) — its
-bio: free text and a few images, written by its own player. `CharacterBioService` and
+character's name anywhere in a guild's roster goes there. **Anyone with its link can open it,
+logged in or not** (the backoffice's `App.tsx` routes it outside the login): only writing a bio,
+dropping a profession and Verify with Battle.net need a login. It shows the character's class,
+race, level and roles, a link to its armory page (logs: a placeholder), its **gear** from the
+armory (below), and — on a server whose **rule set is `'RP'`** only
+(`allowedServers.<region>.<server>.ruleSet`, above) — its bio: free text and a few images, written
+by its own player. `CharacterBioService` and
 `CharacterBioController` (`src/characters/character-bio.*`) hold all of this; it does not go through
 `CharactersService`, because the page is reached by server + name instead of by a guild, and the
 bio's permission model is different from the rest of the character.
 
-- **`GET /api/game/:gameVersion/:region/:realm/characters/:namePath`** (any logged-in user — no guild
-  membership check at all) returns the whole page: class/race/level/roles plus the bio as this viewer
+- **`GET /api/game/:gameVersion/:region/:realm/characters/:namePath`** (anyone, logged in or not —
+  `OptionalAuthGuard` only tells its player apart; no guild membership check at all) returns the
+  whole page: class/race/level/roles plus the bio as this viewer
   may see it, and `armoryLink`, its page in Blizzard's armory (`armoryLinkFor` with its own version,
   region, server and name; null when the version has no armory, or `armoryPending`). The URL segments are case-insensitive (`resolveServer`, `src/game/games.ts`, matches
   them to the exact stored casing); `namePath` is `Name-Lastname` for a version with last names,
@@ -989,15 +993,26 @@ bio's permission model is different from the rest of the character.
   not just the text, when the bio isn't visible and the viewer isn't the owner).
 - **Up to `MAX_BIO_IMAGES` (4) images:** `POST /api/characters/:id/bio/images` (multipart, field `image`,
   PNG/JPEG/GIF/WebP, same `MAX_IMAGE_BYTES` limit as post images), `DELETE .../images/:imageId`, both
-  owner-only like the text; `GET /api/characters/bio/images/:imageId` serves the bytes to any logged-in
-  user (the id is only ever handed out through the page fetch above, which already applies the
+  owner-only like the text; `GET /api/characters/bio/images/:imageId` serves the bytes to anyone
+  (the id is only ever handed out through the page fetch above, which already applies the
   visibility rule — not rechecked on every byte fetch, the same trade-off as a Discord CDN link).
   Saving the editor sends the player back to the character's own (view) page.
 - `characters.bio` (default `''`) and `characters.bio_visible` (default `false`) are plain columns on the
   character; `character_images` is a separate table (mirrors `post_images`), one row per image.
+- **Gear:** `GET /api/characters/:characterId/equipment` (anyone) asks the character's version's
+  armory for what it is wearing (`<character>/equipment` in its `armoryNamespace`,
+  `ArmoryEquipmentService`): each item's name, quality, slot, permanent enchantment and tooltip,
+  line by line as the armory writes it (`parseEquipment`, `src/armory/armory-equipment.ts`), its
+  icon (`/data/wow/media/item/<id>` in the version's `static-…` namespace) and its Wowhead page
+  (`wowheadPath`). `status` is `not-found` when the armory doesn't know the character, `no-armory`
+  when its version has none (or the armory isn't set up). The answer is cached 10 minutes per
+  character and each icon a month (`CacheService`), so a page opened often asks Blizzard once in a
+  while. The page shows the armory's slots without the character (left column, right column,
+  weapons), on its Bio tab under the bio, or first on a server without bios.
 
-"Visible globally" is still **behind login**: the whole backoffice sits behind Discord OAuth, so
-viewing a character's page needs a backoffice account, just not membership of any particular guild.
+"Visible globally" means **public**: the page (and its professions, attunements and gear) needs
+neither a backoffice account nor membership of any guild. It is `noindex`, though: shared by link,
+not listed in search engines.
 
 ## Event sign-ups (`src/signup/`)
 
@@ -1230,8 +1245,11 @@ on logout). Blizzard's Classic Era / SoD API has no professions, hence the addon
   to the Professions page when recipes match.
 - **One character's** (`GET /api/guilds/:guildId/characters/:characterId/professions`): Roster, any
   character's menu, **Professions**. On the character's own page (guild-agnostic,
-  `GET /api/characters/:characterId/professions`, any logged-in user): its **Professions** tab
-  (`…/characters/<name>/professions`), collapsed professions with a search over the recipes.
+  `GET /api/characters/:characterId/professions`, anyone, logged in or not): its **Professions** tab
+  (`…/characters/<name>/professions`), collapsed professions with a search over the recipes. Each
+  profession has its own address, `…/professions/<profession>` (`blacksmithing`, `first-aid`):
+  opening one puts it in the address bar, and the address opens it and scrolls to it. The
+  Professions page's crafter links go there.
 - **Dropping one** (`DELETE /api/characters/:characterId/professions/:name`): its player, or an
   Officer of a guild it is in (even for a character verified on Battle.net); main professions only
   (`SECONDARY_PROFESSIONS`: Cooking, First Aid, Fishing can't be). Deletes it and its recipes, and

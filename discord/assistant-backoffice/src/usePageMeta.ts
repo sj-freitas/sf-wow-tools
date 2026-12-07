@@ -38,5 +38,9 @@ export function usePageMeta({
     const canonical = headElement('link', 'rel', 'canonical');
     if (index && path) canonical.setAttribute('href', `${SITE}${path}`);
     else canonical.remove();
+    // A page's own title (a character's name) goes with it: the next page sets its own, if any.
+    return () => {
+      document.title = DEFAULT_TITLE;
+    };
   }, [title, path, index]);
 }

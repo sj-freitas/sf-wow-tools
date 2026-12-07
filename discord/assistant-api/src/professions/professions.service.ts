@@ -537,8 +537,8 @@ export class ProfessionsService {
   }
 
   /**
-   * A character's professions on its own page (guild-agnostic): any logged-in user may see them,
-   * like the rest of the page.
+   * A character's professions on its own page (guild-agnostic): anyone may see them, logged in or
+   * not, like the rest of the page.
    */
   async forCharacter(characterId: string): Promise<ProfessionDto[]> {
     const character = await this.prisma.character.findUnique({

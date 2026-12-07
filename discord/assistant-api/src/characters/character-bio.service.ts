@@ -250,7 +250,9 @@ export class CharacterBioService {
     });
     if (!character) return 'not-found';
 
-    const isOwner = character.player?.discordUserId === viewerDiscordUserId;
+    // A logged-out viewer (no id) is no one's player, even an unclaimed character's.
+    const isOwner =
+      viewerDiscordUserId !== undefined && character.player?.discordUserId === viewerDiscordUserId;
     const visible = isOwner || character.bioVisible;
     const bioOffered = supportsBios(server.gameVersion, server.region, server.realm);
     return {
