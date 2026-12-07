@@ -1,5 +1,4 @@
-import { useEffect, useState } from 'react';
-import { fetchCharacterEquipment } from './api';
+import { useState } from 'react';
 import { GameTooltip, TooltipLines } from './GameTooltip';
 import { useGameTooltip, type TooltipAnchor } from './useGameTooltip';
 import { ChevronIcon, ExternalIcon } from './Icons';
@@ -7,7 +6,7 @@ import { InlineSpinner } from './Loading';
 import type { CharacterEquipment, CharacterStat, CharacterStatGroup } from './types';
 import './gear.css';
 
-/** The armory's paper doll, without the character: its left column, its right one, then weapons. */
+/** The armory's paper doll: its left column, the character, its right column, then weapons. */
 const LEFT = ['HEAD', 'NECK', 'SHOULDER', 'BACK', 'CHEST', 'SHIRT', 'TABARD', 'WRIST'];
 const RIGHT = ['HANDS', 'WAIST', 'LEGS', 'FEET', 'FINGER_1', 'FINGER_2', 'TRINKET_1', 'TRINKET_2'];
 const WEAPONS = ['MAIN_HAND', 'OFF_HAND', 'RANGED', 'AMMO'];
@@ -37,31 +36,34 @@ const SLOT_NAMES: Record<string, string> = {
 };
 
 /**
- * What a character is wearing, from Blizzard's armory: each slot with its item's icon and name in
- * its quality's colour (its enchantment under it), linking to Wowhead, then its stats as the
+ * What a character is wearing, from Blizzard's armory (`useCharacterEquipment`, which the page
+ * asks): each slot with its item's icon and name in its quality's colour (its enchantment under
+ * it), linking to Wowhead, the character itself between the two columns, then its stats as the
  * game's character sheet groups them, folded until opened, each group folding too. Items and stats
  * have the game's tooltips: on hover or keyboard focus, or a first tap on a phone (a second tap on
  * an item follows its link, which the tooltip also has). Every slot is always there, empty or
  * loading, and so is the Stats heading, so nothing moves when the answer arrives.
  */
-export function CharacterGear({ characterId }: { characterId: string }) {
-  const [equipment, setEquipment] = useState<CharacterEquipment | null>(null);
-  const [error, setError] = useState<string | null>(null);
+export function CharacterGear({
+  characterId,
+  name,
+  equipment,
+  error,
+}: {
+  characterId: string;
+  name: string;
+  /** The armory's answer: null while it loads, or when it failed (`error`). */
+  equipment: CharacterEquipment | null;
+  error: string | null;
+}) {
   const tooltipId = `game-tooltip-${characterId}`;
   const tooltip = useGameTooltip(tooltipId);
-
-  useEffect(() => {
-    setEquipment(null);
-    setError(null);
-    fetchCharacterEquipment(characterId)
-      .then(setEquipment)
-      .catch((err: unknown) => setError(err instanceof Error ? err.message : String(err)));
-  }, [characterId]);
 
   const items = new Map(
     (equipment?.status === 'ok' ? equipment.items : []).map((item) => [item.slot, item]),
   );
   const stats = equipment?.status === 'ok' ? equipment.stats : null;
+  const render = equipment?.status === 'ok' ? equipment.media.render : null;
   const loading = !equipment && !error;
 
   // One line, always there: what the armory said when it isn't the gear itself.
@@ -143,6 +145,7 @@ export function CharacterGear({ characterId }: { characterId: string }) {
       </div>
       <div className="gear" aria-busy={loading}>
         <ul className="gear-column">{LEFT.map(slot)}</ul>
+        <CharacterRender key={render ?? ''} name={name} src={render} />
         <ul className="gear-column">{RIGHT.map(slot)}</ul>
         <ul className="gear-weapons">{WEAPONS.map(slot)}</ul>
       </div>
@@ -206,6 +209,19 @@ export function CharacterGear({ characterId }: { characterId: string }) {
         </GameTooltip>
       )}
     </section>
+  );
+}
+
+/**
+ * The character's whole body (Blizzard's render, in the original models) in a box that is always
+ * there, empty while it loads or when there is none, so nothing moves when it arrives.
+ */
+function CharacterRender({ name, src }: { name: string; src: string | null }) {
+  const [failed, setFailed] = useState(false);
+  return (
+    <div className="gear-render">
+      {src && !failed && <img src={src} alt={name} onError={() => setFailed(true)} />}
+    </div>
   );
 }
 

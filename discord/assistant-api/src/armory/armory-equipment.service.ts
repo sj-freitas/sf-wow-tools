@@ -2,7 +2,7 @@ import { BadGatewayException, Injectable, NotFoundException } from '@nestjs/comm
 import { CacheService } from '../cache/cache.service';
 import { PrismaService } from '../database/prisma.service';
 import { armoryNamespaceFor, getGame } from '../game/games';
-import type { EquippedItemDto } from './armory-equipment';
+import type { CharacterMediaDto, EquippedItemDto } from './armory-equipment';
 import { statGroups, type StatGroupDto } from './armory-statistics';
 import { ArmoryError, ArmoryService } from './armory.service';
 
@@ -15,13 +15,18 @@ export type CharacterItemDto = EquippedItemDto & {
 };
 
 /**
- * What a character is wearing, and its stats, for its page. `stats` is null when the armory gave
- * the gear but not the stats. `no-armory`: its version has no armory (or it isn't set up on this
+ * What a character is wearing, its stats and its pictures, for its page. `stats` is null when the
+ * armory gave the gear but not the stats, and `media`'s pictures null when it didn't give those. `no-armory`: its version has no armory (or it isn't set up on this
  * server), so the page shows nothing. `not-found`: the armory doesn't know it (new, renamed, or not
  * played since it reached the armory).
  */
 export type CharacterEquipmentDto =
-  | { status: 'ok'; items: CharacterItemDto[]; stats: StatGroupDto[] | null }
+  | {
+      status: 'ok';
+      items: CharacterItemDto[];
+      stats: StatGroupDto[] | null;
+      media: CharacterMediaDto;
+    }
   | { status: 'not-found' }
   | { status: 'no-armory' };
 
@@ -67,10 +72,11 @@ export class ArmoryEquipmentService {
         EQUIPMENT_TTL_MS,
         async () => {
           try {
-            const [items, statistics] = await Promise.all([
+            const [items, statistics, media] = await Promise.all([
               this.armory.equipment(query),
-              // The stats are extra: without them the gear is still shown.
+              // The stats and pictures are extra: without them the gear is still shown.
               this.armory.statistics(query).catch(() => null),
+              this.armory.characterMedia(query).catch(() => null),
             ]);
             const icons = await Promise.all(items.map((item) => this.iconOf(query, item.id)));
             const hasShield = items.some((item) => item.inventoryType === 'SHIELD');
@@ -84,6 +90,7 @@ export class ArmoryEquipmentService {
               stats: statistics
                 ? statGroups(statistics, { level: character.level, hasShield })
                 : null,
+              media: media ?? { portrait: null, render: null },
             };
           } catch (error) {
             // Not in the armory: kept like an answer, so it isn't asked again on every view.

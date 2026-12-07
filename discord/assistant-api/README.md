@@ -1013,8 +1013,13 @@ bio's permission model is different from the rest of the character.
   (`wowheadPath`). `status` is `not-found` when the armory doesn't know the character, `no-armory`
   when its version has none (or the armory isn't set up). The answer is cached 10 minutes per
   character and each icon a month (`CacheService`), so a page opened often asks Blizzard once in a
-  while. The page shows the armory's slots without the character (left column, right column,
-  weapons), on its Bio tab under the bio, or first on a server without bios.
+  while. The page shows the armory's slots with the character between them (left column, the
+  character, right column, weapons), on its Bio tab under the bio, or first on a server without bios.
+- **Pictures**, in the same answer (`media`, each null when the armory doesn't give it):
+  `<character>/character-media`, in the original (SD) models only, not the updated (HD) ones: the
+  84×84 portrait (`avatar-sd`), beside the name in the page's header, and the 1600×1200 whole body
+  (`main-sd-raw`), cut around the body between the gear's columns (every race stands on the same
+  line in it). The backoffice asks the answer once for both (`useCharacterEquipment`).
 - **Stats**, in the same answer (`stats`, null when the armory gave the gear but not them):
   `<character>/statistics`, grouped and written like the game's own character sheet
   (`statGroups`, `src/armory/armory-statistics.ts`: Forever's groups from its client's

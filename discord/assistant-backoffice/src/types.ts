@@ -161,7 +161,13 @@ export interface CharacterStatGroup {
  * `stats` is null when the armory gave the gear but not the stats.
  */
 export type CharacterEquipment =
-  | { status: 'ok'; items: EquippedItem[]; stats: CharacterStatGroup[] | null }
+  | {
+      status: 'ok';
+      items: EquippedItem[];
+      stats: CharacterStatGroup[] | null;
+      /** Its pictures in the original (SD) models: portrait and whole body; null when none. */
+      media: { portrait: string | null; render: string | null };
+    }
   | { status: 'not-found' }
   | { status: 'no-armory' };
 

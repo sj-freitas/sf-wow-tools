@@ -5,7 +5,7 @@ import type { ConfigService } from '@nestjs/config';
 import { CacheService } from '../cache/cache.service';
 import { MemoryCacheStore } from '../cache/cache-store';
 import type { PrismaService } from '../database/prisma.service';
-import { parseEquipment, type EquipmentResponse } from './armory-equipment';
+import { parseEquipment, type CharacterMediaDto, type EquipmentResponse } from './armory-equipment';
 import FIXTURE from './armory-equipment.fixture.json';
 import { ArmoryEquipmentService } from './armory-equipment.service';
 import STATISTICS from './armory-statistics.fixture.json';
@@ -220,6 +220,28 @@ describe('ArmoryService equipment and icons', () => {
     ]);
   });
 
+  it('gives the character’s original-model (SD) portrait and whole body, not the HD ones', async () => {
+    const render = 'https://render.worldofwarcraft.com/forever-eu/character/6944/253/1476093';
+    answer = () =>
+      json({
+        assets: [
+          { key: 'main-raw', value: `${render}-main-raw.png` },
+          { key: 'main-sd-raw', value: `${render}-main-sd-raw.png` },
+          { key: 'avatar', value: `${render}-avatar.jpg` },
+          { key: 'avatar-sd', value: `${render}-avatar-sd.jpg` },
+        ],
+      });
+    assert.deepEqual(await service.characterMedia(QUERY), {
+      portrait: `${render}-avatar-sd.jpg`,
+      render: `${render}-main-sd-raw.png`,
+    });
+    assert.deepEqual(calls, [
+      'https://eu.api.blizzard.com/profile/wow/character/shivan-darkwhisp/character-media?namespace=profile-forever-eu&locale=en_GB',
+    ]);
+    answer = () => json({ assets: [{ key: 'avatar', value: `${render}-avatar.jpg` }] });
+    assert.deepEqual(await service.characterMedia(QUERY), { portrait: null, render: null });
+  });
+
   it('is "not-found" when the armory doesn’t know the character, "unavailable" when it fails', async () => {
     answer = () => json({}, 404);
     await assert.rejects(
@@ -257,6 +279,7 @@ describe('ArmoryEquipmentService', () => {
   let configured: boolean;
   let equipment: () => Promise<ReturnType<typeof parseEquipment>>;
   let statistics: () => Promise<StatisticsResponse>;
+  let media: () => Promise<CharacterMediaDto>;
   let lookups: number;
   let iconLookups: number[];
   let service: ArmoryEquipmentService;
@@ -274,6 +297,10 @@ describe('ArmoryEquipmentService', () => {
     iconLookups = [];
     equipment = async () => parseEquipment(BODY).slice(0, 2);
     statistics = async () => STATISTICS;
+    media = async () => ({
+      portrait: 'https://r/avatar-sd.jpg',
+      render: 'https://r/main-sd-raw.png',
+    });
     const armory = {
       get configured() {
         return configured;
@@ -283,6 +310,7 @@ describe('ArmoryEquipmentService', () => {
         return equipment();
       },
       statistics: () => statistics(),
+      characterMedia: () => media(),
       itemIcon: async (_query: unknown, id: number) => {
         iconLookups.push(id);
         return id === 226869
@@ -333,13 +361,25 @@ describe('ArmoryEquipmentService', () => {
     assert.deepEqual(defense(withShield.stats), ['Defense', 'Dodge', 'Block', 'Parry', 'Armor']);
   });
 
-  it('still shows the gear when the stats can’t be had', async () => {
+  it('still shows the gear when the stats or pictures can’t be had', async () => {
     statistics = () => Promise.reject(new ArmoryError('unavailable', 'down'));
+    media = () => Promise.reject(new ArmoryError('unavailable', 'down'));
     const result = await service.forCharacter('c1');
     assert.equal(result.status, 'ok');
     if (result.status !== 'ok') return;
     assert.equal(result.items.length, 2);
     assert.equal(result.stats, null);
+    assert.deepEqual(result.media, { portrait: null, render: null });
+  });
+
+  it('adds its portrait and whole-body pictures', async () => {
+    const result = await service.forCharacter('c1');
+    assert.equal(result.status, 'ok');
+    if (result.status !== 'ok') return;
+    assert.deepEqual(result.media, {
+      portrait: 'https://r/avatar-sd.jpg',
+      render: 'https://r/main-sd-raw.png',
+    });
   });
 
   it('asks the armory once for a while, and keeps found icons only', async () => {

@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useState, type DragEvent, type FormEvent } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useState,
+  type DragEvent,
+  type FormEvent,
+  type ReactNode,
+} from 'react';
 import { Link, NavLink, useNavigate, useParams } from 'react-router-dom';
 import { ClassMark } from './ClassMark';
 import {
@@ -19,6 +26,7 @@ import { MarkdownView } from './MarkdownView';
 import { CharacterAttunements } from './professions/CharacterAttunements';
 import { CharacterProfessions } from './professions/CharacterProfessions';
 import type { CharacterProfile, Guild } from './types';
+import { useCharacterEquipment } from './useCharacterEquipment';
 import { usePageMeta } from './usePageMeta';
 import { useReturnTo } from './useReturnTo';
 
@@ -114,6 +122,12 @@ export function CharacterPage({ editMode, tab = 'bio', guilds }: Props) {
   );
 }
 
+/** The armory's portrait; what's inside (the class icon) shows if the picture doesn't load. */
+function CharacterPortrait({ src, children }: { src: string; children: ReactNode }) {
+  const [failed, setFailed] = useState(false);
+  return failed ? children : <img src={src} alt="" onError={() => setFailed(true)} />;
+}
+
 function CharacterView({
   profile,
   tab,
@@ -155,7 +169,18 @@ function CharacterView({
     : 'Log in with Discord to open its roster';
   // Its gear and stats, from the armory: on its Bio tab under the bio, or first on a page without
   // one. The stats start folded, so their arrival pushes nothing down.
-  const gear = profile.armoryLink ? <CharacterGear characterId={profile.characterId} /> : null;
+  // Asked once, for the portrait here and the gear below; not at all without an armory.
+  const armory = useCharacterEquipment(profile.armoryLink ? profile.characterId : null);
+  const gear = profile.armoryLink ? (
+    <CharacterGear
+      characterId={profile.characterId}
+      name={profile.name}
+      equipment={armory.equipment}
+      error={armory.error}
+    />
+  ) : null;
+  const portrait = armory.equipment?.status === 'ok' ? armory.equipment.media.portrait : null;
+  const portraitSettled = armory.equipment !== null || armory.error !== null;
   // Who plays it: their Discord account only to themselves and to someone in a guild with them,
   // their other characters only to someone logged in (the API leaves out the rest), else nothing.
   const playerLine = profile.player ? (
@@ -179,79 +204,98 @@ function CharacterView({
   ) : null;
   return (
     <>
-      <div className="tasks-head">
-        <div>
-          <h2>
-            {profile.name}{' '}
-            {/* Ownership: claimed by its player, or verified by them on Battle.net. None for an
+      {/* Its portrait (from the armory, in the original models), then its name, what it is and
+          its links beside it. The portrait's box is there from the start, so nothing moves when it
+          arrives; without one, the class icon stands in. */}
+      <div className="character-header">
+        {profile.armoryLink && (
+          <div className="character-portrait">
+            {portrait ? (
+              <CharacterPortrait key={portrait} src={portrait}>
+                <ClassMark gameVersion={gameVersion} className={profile.class} />
+              </CharacterPortrait>
+            ) : (
+              portraitSettled && <ClassMark gameVersion={gameVersion} className={profile.class} />
+            )}
+          </div>
+        )}
+        <div className="character-header-main">
+          <div className="tasks-head">
+            <div>
+              <h2>
+                {profile.name}{' '}
+                {/* Ownership: claimed by its player, or verified by them on Battle.net. None for an
                 unclaimed character: the player line says so. */}
-            {/* What it means: on hover, or a tap (a phone has no hover). */}
-            {profile.claimed && (
+                {/* What it means: on hover, or a tap (a phone has no hover). */}
+                {profile.claimed && (
+                  <button
+                    type="button"
+                    className={
+                      profile.verified ? 'badge badge-main badge-button' : 'badge badge-button'
+                    }
+                    title={ownership}
+                    onClick={() => showToast(ownership, 6000)}
+                  >
+                    {profile.verified ? 'Battle.net verified' : 'Claimed'}
+                  </button>
+                )}
+              </h2>
+              <div className="card-meta">
+                <ClassMark gameVersion={gameVersion} className={profile.class} />
+                {profile.class} · {profile.race} · Level {profile.level} ·{' '}
+                {profile.roles.join(', ')}
+              </div>
+            </div>
+            {profile.isOwner && profile.bioSupported && (
+              <Link className="btn btn-sm" to={editUrl}>
+                {profile.bio === null && !profile.bioVisible ? 'Write a bio' : 'Edit bio'}
+              </Link>
+            )}
+          </div>
+
+          <div className="character-links">
+            {profile.isOwner && (
+              <Link className="btn btn-sm" to="/characters">
+                All your characters
+              </Link>
+            )}
+            {/* A Battle.net login, then a page with what it found; a pass marks it verified.
+            A full page load: the API sends the browser to Battle.net. Logged in only. */}
+            {signedIn && !profile.verified && (
+              <a
+                className="btn btn-sm"
+                href={`/api/battlenet/login?characterId=${encodeURIComponent(profile.characterId)}`}
+                title="Log in on Battle.net to show this is your character"
+              >
+                Verify with Battle.net
+              </a>
+            )}
+            {/* Its page in Blizzard's armory, in a new tab (the API builds the link from its version,
+            region, server and name); "Coming soon" for a version without an armory. */}
+            {profile.armoryLink ? (
+              <a className="btn btn-sm" href={profile.armoryLink} target="_blank" rel="noreferrer">
+                <ExternalIcon /> Armory
+              </a>
+            ) : (
               <button
                 type="button"
-                className={
-                  profile.verified ? 'badge badge-main badge-button' : 'badge badge-button'
-                }
-                title={ownership}
-                onClick={() => showToast(ownership, 6000)}
+                className="btn btn-sm disabled"
+                title="Coming soon"
+                onClick={comingSoon}
               >
-                {profile.verified ? 'Battle.net verified' : 'Claimed'}
+                Armory
               </button>
             )}
-          </h2>
-          <div className="card-meta">
-            <ClassMark gameVersion={gameVersion} className={profile.class} />
-            {profile.class} · {profile.race} · Level {profile.level} · {profile.roles.join(', ')}
+            <button
+              type="button"
+              className="btn btn-sm disabled"
+              title="Coming soon"
+              onClick={comingSoon}
+            >
+              Logs
+            </button>
           </div>
         </div>
-        {profile.isOwner && profile.bioSupported && (
-          <Link className="btn btn-sm" to={editUrl}>
-            {profile.bio === null && !profile.bioVisible ? 'Write a bio' : 'Edit bio'}
-          </Link>
-        )}
-      </div>
-
-      <div className="character-links">
-        {profile.isOwner && (
-          <Link className="btn btn-sm" to="/characters">
-            All your characters
-          </Link>
-        )}
-        {/* A Battle.net login, then a page with what it found; a pass marks it verified.
-            A full page load: the API sends the browser to Battle.net. Logged in only. */}
-        {signedIn && !profile.verified && (
-          <a
-            className="btn btn-sm"
-            href={`/api/battlenet/login?characterId=${encodeURIComponent(profile.characterId)}`}
-            title="Log in on Battle.net to show this is your character"
-          >
-            Verify with Battle.net
-          </a>
-        )}
-        {/* Its page in Blizzard's armory, in a new tab (the API builds the link from its version,
-            region, server and name); "Coming soon" for a version without an armory. */}
-        {profile.armoryLink ? (
-          <a className="btn btn-sm" href={profile.armoryLink} target="_blank" rel="noreferrer">
-            <ExternalIcon /> Armory
-          </a>
-        ) : (
-          <button
-            type="button"
-            className="btn btn-sm disabled"
-            title="Coming soon"
-            onClick={comingSoon}
-          >
-            Armory
-          </button>
-        )}
-        <button
-          type="button"
-          className="btn btn-sm disabled"
-          title="Coming soon"
-          onClick={comingSoon}
-        >
-          Logs
-        </button>
       </div>
 
       {/* The guilds it is in: each a small card with its logo, to the guild's roster when the

@@ -1,4 +1,4 @@
-/* ---- A character's gear (CharacterGear): the armory's slots, without the character ---- */
+/* ---- A character's gear (CharacterGear): the armory's slots, the character between them ---- */
 
 .character-gear {
   /* Item qualities in the page's colours: the game's, darker on the light theme to be read. */
@@ -36,7 +36,7 @@
 
 .gear {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr) min(16rem, 28%) minmax(0, 1fr);
   gap: 0 1rem;
 }
 .gear-column,
@@ -60,6 +60,40 @@
   .gear,
   .gear-weapons {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/*
+ * The character's whole body, as tall as the columns beside it: Blizzard's 1600×1200 render, cut
+ * around the body. Every race stands on the same line in it (feet near row 978), heads start
+ * between row 349 (a night elf) and row 532 (a gnome), the body centred near column 790; rows
+ * 240–1010 fill the box's height, centred on that column. A wide weapon may be cut at the sides.
+ */
+.gear-render {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--radius);
+  background: radial-gradient(
+    ellipse at 50% 65%,
+    color-mix(in srgb, var(--accent) 14%, transparent),
+    transparent 70%
+  );
+}
+.gear-render img {
+  position: absolute;
+  top: -31.17%;
+  left: 50%;
+  width: auto;
+  max-width: none;
+  height: 155.84%;
+  transform: translateX(-49.375%);
+}
+/* On a phone: above the slots, a fixed height. */
+@media (max-width: 720px) {
+  .gear-render {
+    order: -1;
+    height: 18rem;
+    margin-bottom: 0.5rem;
   }
 }
 

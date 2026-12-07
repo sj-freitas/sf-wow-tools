@@ -30,6 +30,21 @@ export interface TooltipLine {
   tone?: TooltipTone;
 }
 
+/**
+ * A character's pictures from the armory, in the original (SD) models: its portrait (84×84, with a
+ * background) and its whole body (1600×1200, see-through, standing on the same line for every
+ * race). Null for one the armory doesn't give.
+ */
+export interface CharacterMediaDto {
+  portrait: string | null;
+  render: string | null;
+}
+
+/** `<character>/character-media`: the pictures Blizzard rendered of it, by key. */
+export interface CharacterMediaResponse {
+  assets?: { key: string; value: string }[];
+}
+
 export interface EquippedItemDto {
   /** The slot, as the armory types it: `HEAD`, `FINGER_1`, `MAIN_HAND`, `AMMO`… */
   slot: string;

@@ -3,6 +3,8 @@ import { ConfigService } from '@nestjs/config';
 import { armoryCharacterSlug } from '../game/games';
 import {
   parseEquipment,
+  type CharacterMediaDto,
+  type CharacterMediaResponse,
   type EquipmentItemResponse,
   type EquipmentResponse,
   type EquippedItemDto,
@@ -250,6 +252,19 @@ export class ArmoryService {
   /** A character's stats, from `<character>/statistics`, as Blizzard answers them (`statGroups`). */
   async statistics(query: ArmoryQuery): Promise<StatisticsResponse> {
     return this.characterPart<StatisticsResponse>(query, 'statistics');
+  }
+
+  /**
+   * A character's pictures, from `<character>/character-media`: the original (SD) models' portrait
+   * (`avatar-sd`) and whole body (`main-sd-raw`), not the updated (HD) ones.
+   */
+  async characterMedia(query: ArmoryQuery): Promise<CharacterMediaDto> {
+    const body = await this.characterPart<CharacterMediaResponse>(query, 'character-media');
+    const asset = (key: string) => {
+      const url = body.assets?.find((one) => one.key === key)?.value;
+      return url?.startsWith('https://') ? url : null;
+    };
+    return { portrait: asset('avatar-sd'), render: asset('main-sd-raw') };
   }
 
   /** One part of a character's profile (`<character>/<part>`); 404 is `not-found`. */
