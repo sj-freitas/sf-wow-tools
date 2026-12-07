@@ -5,6 +5,9 @@ import { CharacterBioService, MAX_BIO_LENGTH } from './character-bio.service';
 
 const OWNER = 'owner-1';
 const OTHER = 'other-1';
+// The same two, logged in: the site's user and their Discord account.
+const AS_OWNER = { userId: 'u-owner', discordUserId: OWNER };
+const AS_OTHER = { userId: 'u-other', discordUserId: OTHER };
 
 describe('CharacterBioService', () => {
   let gameVersion: string;
@@ -28,6 +31,8 @@ describe('CharacterBioService', () => {
     realm: string;
   } | null;
   let updates: Record<string, unknown>[];
+  /** The guilds each site user is in (shares a Discord server with). */
+  let guildAccess: Record<string, string[]>;
   let service: CharacterBioService;
 
   beforeEach(() => {
@@ -51,7 +56,14 @@ describe('CharacterBioService', () => {
       realm,
     };
     updates = [];
+    guildAccess = { 'u-owner': ['g1'], 'u-other': [] };
     const prisma = {
+      guildAccess: {
+        count: async (args: any) =>
+          (guildAccess[args.where.userId] ?? []).filter((id) =>
+            (args.where.guildId.in as string[]).includes(id),
+          ).length,
+      },
       character: {
         findFirst: async (args: any) => {
           if (!character) return null;
@@ -89,7 +101,7 @@ describe('CharacterBioService', () => {
               discordUsername: 'merric_s',
               discordDisplayName: 'Merric',
               characters: [
-                character,
+                { ...character, guilds: [{ guildId: 'g1' }] },
                 {
                   id: 'c2',
                   firstName: 'Tilda',
@@ -99,6 +111,7 @@ describe('CharacterBioService', () => {
                   gameVersion: 'Forever',
                   region: 'EU',
                   realm: 'RP',
+                  guilds: [{ guildId: 'g2' }],
                 },
               ],
             },
@@ -149,6 +162,7 @@ describe('CharacterBioService', () => {
     const page = (result: Awaited<ReturnType<CharacterBioService['findProfile']>>) => {
       if (result === 'not-found') return result;
       const rest: Partial<typeof result> = { ...result };
+      delete rest.claimed;
       delete rest.player;
       delete rest.otherCharacters;
       delete rest.guilds;
@@ -167,7 +181,7 @@ describe('CharacterBioService', () => {
     };
 
     it('finds a character by server and Name-Lastname, splitting on the first dash', async () => {
-      const result = await service.findProfile('forever', 'eu', 'rp', 'Merric-Stone', OTHER);
+      const result = await service.findProfile('forever', 'eu', 'rp', 'Merric-Stone', AS_OTHER);
       assert.deepEqual(page(result), {
         ...base,
         isOwner: false,
@@ -178,12 +192,12 @@ describe('CharacterBioService', () => {
     });
 
     it('resolves the server case-insensitively', async () => {
-      const result = await service.findProfile('FOREVER', 'EU', 'RP', 'merric-STONE', OTHER);
+      const result = await service.findProfile('FOREVER', 'EU', 'RP', 'merric-STONE', AS_OTHER);
       assert.notEqual(result, 'not-found');
     });
 
     it('shows the bio to its own player even when not visible', async () => {
-      const result = await service.findProfile('forever', 'eu', 'rp', 'Merric-Stone', OWNER);
+      const result = await service.findProfile('forever', 'eu', 'rp', 'Merric-Stone', AS_OWNER);
       assert.deepEqual(page(result), {
         ...base,
         isOwner: true,
@@ -195,7 +209,7 @@ describe('CharacterBioService', () => {
 
     it('shows the bio to anyone once it is visible', async () => {
       character!.bioVisible = true;
-      const result = await service.findProfile('forever', 'eu', 'rp', 'Merric-Stone', OTHER);
+      const result = await service.findProfile('forever', 'eu', 'rp', 'Merric-Stone', AS_OTHER);
       assert.deepEqual(page(result), {
         ...base,
         isOwner: false,
@@ -226,12 +240,15 @@ describe('CharacterBioService', () => {
     });
 
     it('is "not-found" for a character that does not exist', async () => {
-      assert.equal(await service.findProfile('forever', 'eu', 'rp', 'Nobody', OTHER), 'not-found');
+      assert.equal(
+        await service.findProfile('forever', 'eu', 'rp', 'Nobody', AS_OTHER),
+        'not-found',
+      );
     });
 
     it('is "not-found" for a server that does not exist', async () => {
       assert.equal(
-        await service.findProfile('retail', 'eu', 'rp', 'Merric-Stone', OWNER),
+        await service.findProfile('retail', 'eu', 'rp', 'Merric-Stone', AS_OWNER),
         'not-found',
       );
     });
@@ -240,7 +257,7 @@ describe('CharacterBioService', () => {
       realm = 'PVE';
       character!.realm = 'PVE';
       character!.bioVisible = true;
-      const result = await service.findProfile('forever', 'eu', 'pve', 'Merric-Stone', OWNER);
+      const result = await service.findProfile('forever', 'eu', 'pve', 'Merric-Stone', AS_OWNER);
       assert.deepEqual(page(result), {
         ...base,
         bioSupported: false,
@@ -257,7 +274,7 @@ describe('CharacterBioService', () => {
       for (const server of ['RP', 'PVE', 'RP-PVP']) {
         realm = server;
         character!.realm = server;
-        const result = await service.findProfile('forever', 'eu', server, 'Merric-Stone', OTHER);
+        const result = await service.findProfile('forever', 'eu', server, 'Merric-Stone', AS_OTHER);
         assert.equal(
           result !== 'not-found' && result.armoryLink,
           'https://worldofwarcraft.blizzard.com/forever/eu/armory/character/merric-stone',
@@ -265,7 +282,7 @@ describe('CharacterBioService', () => {
       }
       region = 'US';
       character!.region = 'US';
-      const us = await service.findProfile('forever', 'us', 'rp-pvp', 'Merric-Stone', OTHER);
+      const us = await service.findProfile('forever', 'us', 'rp-pvp', 'Merric-Stone', AS_OTHER);
       assert.equal(
         us !== 'not-found' && us.armoryLink,
         'https://worldofwarcraft.blizzard.com/forever/us/armory/character/merric-stone',
@@ -275,7 +292,7 @@ describe('CharacterBioService', () => {
     it('links a name with accents as the armory writes it', async () => {
       character!.firstName = 'Zoë';
       character!.lastName = 'Kéres';
-      const result = await service.findProfile('forever', 'eu', 'rp', 'Zoë-Kéres', OTHER);
+      const result = await service.findProfile('forever', 'eu', 'rp', 'Zoë-Kéres', AS_OTHER);
       assert.equal(
         result !== 'not-found' && result.armoryLink,
         'https://worldofwarcraft.blizzard.com/forever/eu/armory/character/zo%C3%AB-k%C3%A9res',
@@ -284,15 +301,17 @@ describe('CharacterBioService', () => {
 
     it('splits only on the first dash (a last name never has one, but just in case)', async () => {
       character!.lastName = 'Von-Stone';
-      const result = await service.findProfile('forever', 'eu', 'rp', 'Merric-Von-Stone', OWNER);
+      const result = await service.findProfile('forever', 'eu', 'rp', 'Merric-Von-Stone', AS_OWNER);
       assert.notEqual(result, 'not-found');
     });
   });
 
   it('shows its guilds, who plays it on Discord, and their other characters', async () => {
-    const profile = await service.findProfile('forever', 'eu', 'rp', 'Merric-Stone', OTHER);
+    guildAccess['u-other'] = ['g1'];
+    const profile = await service.findProfile('forever', 'eu', 'rp', 'Merric-Stone', AS_OTHER);
     assert.notEqual(profile, 'not-found');
     if (profile === 'not-found') return;
+    assert.equal(profile.claimed, true);
     assert.deepEqual(profile.player, { discordUserId: OWNER, name: 'Merric' });
     assert.deepEqual(profile.guilds, [
       {
@@ -312,6 +331,51 @@ describe('CharacterBioService', () => {
         realm: 'RP',
       },
     ]);
+  });
+
+  describe('who plays it, by who is looking', () => {
+    const find = async (viewer: typeof AS_OTHER | undefined) => {
+      const profile = await service.findProfile('forever', 'eu', 'rp', 'Merric-Stone', viewer);
+      assert.notEqual(profile, 'not-found');
+      if (profile === 'not-found') throw new Error('not found');
+      return profile;
+    };
+    const alts = (profile: Awaited<ReturnType<typeof find>>) =>
+      profile.otherCharacters.map((other) => other.name);
+
+    it('tells a logged-out viewer only that someone plays it: no Discord, no other characters', async () => {
+      const profile = await find(undefined);
+      assert.equal(profile.claimed, true);
+      assert.equal(profile.player, null);
+      assert.deepEqual(profile.otherCharacters, []);
+    });
+
+    it('shows someone logged in the other characters, but not the Discord account outside a guild', async () => {
+      const profile = await find(AS_OTHER);
+      assert.equal(profile.player, null);
+      assert.deepEqual(alts(profile), ['Tilda Stone']);
+    });
+
+    it('shows the Discord account to someone in a guild of any of the player’s characters', async () => {
+      // Tilda's guild, not this character's.
+      guildAccess['u-other'] = ['g9', 'g2'];
+      assert.deepEqual((await find(AS_OTHER)).player, { discordUserId: OWNER, name: 'Merric' });
+    });
+
+    it('shows its own player their Discord account, in a guild or not', async () => {
+      guildAccess['u-owner'] = [];
+      assert.deepEqual((await find(AS_OWNER)).player, { discordUserId: OWNER, name: 'Merric' });
+    });
+
+    it('says an unclaimed character is unclaimed, to anyone', async () => {
+      character!.discordUserId = null;
+      for (const viewer of [undefined, AS_OTHER]) {
+        const profile = await find(viewer);
+        assert.equal(profile.claimed, false);
+        assert.equal(profile.player, null);
+        assert.deepEqual(profile.otherCharacters, []);
+      }
+    });
   });
 
   describe('writing a bio', () => {

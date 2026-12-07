@@ -78,10 +78,14 @@ export interface CharacterProfile {
     /** Its main Discord server, whose picture is the guild's logo. */
     servers: Pick<GuildServer, 'discordId' | 'icon' | 'isMain'>[];
   }[];
-  /** Who plays it: their Discord account (name null until the bot has seen them). */
-  /** Null for an unclaimed character: no one has said they play it yet. */
+  /** Someone has said they play it (on the roster, or by verifying it). */
+  claimed: boolean;
+  /**
+   * Who plays it: their Discord account (name null until the bot has seen them). Only for its own
+   * player and for someone in a guild with them; null otherwise, and when unclaimed.
+   */
   player: { discordUserId: string; name: string | null } | null;
-  /** That player's other characters, on any server, by name. */
+  /** That player's other characters, on any server, by name. Empty when logged out. */
   otherCharacters: {
     name: string;
     namePath: string;

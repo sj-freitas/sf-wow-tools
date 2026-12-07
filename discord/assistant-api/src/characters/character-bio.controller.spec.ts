@@ -16,6 +16,7 @@ describe('CharacterBioController', () => {
   let findResult: FindProfileResult;
   let updateResult: UpdateBioResult;
   let updates: { id: string; discordUserId: string; patch: unknown }[];
+  let viewers: unknown[];
   let controller: CharacterBioController;
 
   beforeEach(() => {
@@ -34,13 +35,18 @@ describe('CharacterBioController', () => {
       images: [],
       guilds: [],
       verified: false,
+      claimed: true,
       player: { discordUserId: 'owner-1', name: 'Merric' },
       otherCharacters: [],
     };
     updateResult = 'updated';
     updates = [];
+    viewers = [];
     const bioService = {
-      findProfile: async () => findResult,
+      findProfile: async (...args: unknown[]) => {
+        viewers.push(args[4]);
+        return findResult;
+      },
       updateBio: async (id: string, discordUserId: string, patch: unknown) => {
         updates.push({ id, discordUserId, patch });
         return updateResult;
@@ -55,13 +61,15 @@ describe('CharacterBioController', () => {
         await controller.find(req, 'forever', 'eu', 'rp', 'Merric-Stone'),
         findResult,
       );
+      assert.deepEqual(viewers, [{ userId: 'user-1', discordUserId: ME }]);
     });
 
-    it('returns it to a logged-out viewer too', async () => {
+    it('returns it to a logged-out viewer too, as no one', async () => {
       assert.deepEqual(
         await controller.find({} as AuthenticatedRequest, 'forever', 'eu', 'rp', 'Merric-Stone'),
         findResult,
       );
+      assert.deepEqual(viewers, [undefined]);
     });
 
     it('is a 404 when the service says "not-found"', async () => {

@@ -969,6 +969,12 @@ bio's permission model is different from the rest of the character.
   `Name` otherwise, split on the first dash, matched case-insensitively among **all** characters of
   that server — not scoped to any one guild, since the page isn't either. Character names are unique
   per server, so it is that one.
+- **Who plays it, by who is looking.** `claimed` says whether anyone does. `player` (their Discord
+  id and name, linked to their Discord profile) is only for the player themselves and for a viewer
+  in one of the guilds the player's characters are in (a `guild_access` row: they share a Discord
+  server); null for anyone else. `otherCharacters` (the player's other characters, on any server)
+  is only for someone logged in, empty for a logged-out viewer. Left out of the answer, not just
+  hidden on the page.
 - **Your characters:** `GET /api/game/:gameVersion/:region/:realm/characters` lists the
   logged-in player's on one server (`/<version>/<region>/<server>/characters`).
   `GET /api/characters/mine` lists all of them, on every server, by server (`/characters`, **Characters** in the

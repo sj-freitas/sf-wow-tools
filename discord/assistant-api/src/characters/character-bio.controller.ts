@@ -80,7 +80,7 @@ export class CharacterBioController {
       region,
       realm,
       namePath,
-      req.user?.discordId,
+      req.user && { userId: req.user.id, discordUserId: req.user.discordId },
     );
     if (result === 'not-found') throw new NotFoundException('Character not found');
     return result;

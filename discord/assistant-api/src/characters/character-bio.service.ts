@@ -61,10 +61,15 @@ export interface CharacterProfile {
     path: string;
     servers: { discordId: string; icon: string | null; isMain: boolean }[];
   }[];
-  /** Who plays it: their Discord account (name null until the bot has seen them). */
-  /** Null for an unclaimed character: no one has said they play it yet. */
+  /** Someone has said they play it (on the roster, or by verifying it). */
+  claimed: boolean;
+  /**
+   * Who plays it: their Discord account (name null until the bot has seen them). Only for its own
+   * player, or a viewer in one of the guilds the player's characters are in (they share a Discord
+   * server); null otherwise, and for an unclaimed character.
+   */
   player: { discordUserId: string; name: string | null } | null;
-  /** That player's other characters, on any server: by name. */
+  /** That player's other characters, on any server: by name. Empty for a logged-out viewer. */
   otherCharacters: {
     name: string;
     /** Its page's address part: `Name` or `Name-Lastname`. */
@@ -78,6 +83,12 @@ export interface CharacterProfile {
 }
 
 export type FindProfileResult = CharacterProfile | 'not-found';
+
+/** Who is looking at a character's page, when logged in. */
+export interface ProfileViewer {
+  userId: string;
+  discordUserId: string;
+}
 
 /** One of the viewer's own characters on a server, for their characters page. */
 export interface OwnCharacter {
@@ -174,7 +185,8 @@ export class CharacterBioService {
    * Looks a character up by its server (from a URL, any case) and name (`Name-Lastname` split on
    * the first dash, only for versions that have last names, case-insensitive), and returns its
    * page: bio text and images only as this viewer may see them (always to its own player,
-   * otherwise only when `bioVisible` is set).
+   * otherwise only when `bioVisible` is set). Who plays it on Discord only to its player and to
+   * someone in a guild with them; their other characters only to someone logged in.
    *
    * Character names are unique per player and server, not globally, so two different players
    * could in principle share a name; this returns whichever matches first.
@@ -184,7 +196,7 @@ export class CharacterBioService {
     urlRegion: string,
     urlRealm: string,
     namePath: string,
-    viewerDiscordUserId: string | undefined,
+    viewer: ProfileViewer | undefined,
   ): Promise<FindProfileResult> {
     const server = resolveServer(urlVersion, urlRegion, urlRealm);
     if (!server) return 'not-found';
@@ -241,6 +253,7 @@ export class CharacterBioService {
                 gameVersion: true,
                 region: true,
                 realm: true,
+                guilds: { select: { guildId: true } },
               },
               orderBy: [{ firstName: 'asc' }, { lastName: 'asc' }],
             },
@@ -252,7 +265,23 @@ export class CharacterBioService {
 
     // A logged-out viewer (no id) is no one's player, even an unclaimed character's.
     const isOwner =
-      viewerDiscordUserId !== undefined && character.player?.discordUserId === viewerDiscordUserId;
+      viewer !== undefined && character.player?.discordUserId === viewer.discordUserId;
+    // Its player's Discord account: to themselves, and to someone in one of the guilds their
+    // characters are in (a Discord server they share).
+    const playerGuildIds = [
+      ...new Set(
+        (character.player?.characters ?? []).flatMap((own) =>
+          (own.guilds ?? []).map((membership) => membership.guildId),
+        ),
+      ),
+    ];
+    const sharesGuild =
+      viewer !== undefined &&
+      !isOwner &&
+      playerGuildIds.length > 0 &&
+      (await this.prisma.guildAccess.count({
+        where: { userId: viewer.userId, guildId: { in: playerGuildIds } },
+      })) > 0;
     const visible = isOwner || character.bioVisible;
     const bioOffered = supportsBios(server.gameVersion, server.region, server.realm);
     return {
@@ -280,11 +309,15 @@ export class CharacterBioService {
           servers: guild.servers ?? [],
         }))
         .sort((a, b) => a.name.localeCompare(b.name)),
-      player: character.player && {
-        discordUserId: character.player.discordUserId,
-        name: character.player.discordDisplayName ?? character.player.discordUsername ?? null,
-      },
-      otherCharacters: (character.player?.characters ?? [])
+      claimed: character.player !== null,
+      player:
+        character.player && (isOwner || sharesGuild)
+          ? {
+              discordUserId: character.player.discordUserId,
+              name: character.player.discordDisplayName ?? character.player.discordUsername ?? null,
+            }
+          : null,
+      otherCharacters: (viewer ? (character.player?.characters ?? []) : [])
         .filter((other) => other.id !== character.id)
         .map((other) => ({
           name: formatCharacterName(other),

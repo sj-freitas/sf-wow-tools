@@ -156,6 +156,27 @@ function CharacterView({
   // Its gear and stats, from the armory: on its Bio tab under the bio, or first on a page without
   // one. The stats start folded, so their arrival pushes nothing down.
   const gear = profile.armoryLink ? <CharacterGear characterId={profile.characterId} /> : null;
+  // Who plays it: their Discord account only to themselves and to someone in a guild with them,
+  // their other characters only to someone logged in (the API leaves out the rest), else nothing.
+  const playerLine = profile.player ? (
+    <>
+      <span className="muted">Played by </span>
+      {/* Their Discord profile (fine here: only messages the bot posts showed a card). */}
+      <a
+        href={`https://discord.com/users/${profile.player.discordUserId}`}
+        target="_blank"
+        rel="noreferrer"
+      >
+        @{profile.player.name ?? profile.player.discordUserId}
+      </a>
+    </>
+  ) : !profile.claimed ? (
+    <span className="muted">
+      Unclaimed: no one has said they play it yet. Its player can claim it on the roster.
+    </span>
+  ) : profile.otherCharacters.length > 0 ? (
+    <span className="muted">Its player also plays</span>
+  ) : null;
   return (
     <>
       <div className="tasks-head">
@@ -255,48 +276,32 @@ function CharacterView({
         </div>
       )}
 
-      <div className="character-player">
-        <div>
-          {profile.player ? (
-            <>
-              <span className="muted">Played by </span>
-              {/* Their Discord profile (fine here: only messages the bot posts showed a card). */}
-              <a
-                href={`https://discord.com/users/${profile.player.discordUserId}`}
-                target="_blank"
-                rel="noreferrer"
-              >
-                @{profile.player.name ?? profile.player.discordUserId}
-              </a>
-            </>
-          ) : (
-            <span className="muted">
-              Unclaimed: no one has said they play it yet. Its player can claim it on the roster.
-            </span>
+      {playerLine && (
+        <div className="character-player">
+          <div>{playerLine}</div>
+          {profile.otherCharacters.length > 0 && (
+            <ul className="character-player-list">
+              {profile.otherCharacters.map((other) => {
+                const elsewhere =
+                  other.gameVersion.toLowerCase() !== gameVersion.toLowerCase() ||
+                  other.realm.toLowerCase() !== realm.toLowerCase();
+                return (
+                  <li key={`${other.gameVersion}/${other.region}/${other.realm}/${other.namePath}`}>
+                    <Link to={characterPagePath(other, other.namePath)}>
+                      <ClassMark gameVersion={other.gameVersion} className={other.class} />
+                      {other.name}
+                    </Link>
+                    <span className="muted">
+                      Level {other.level} {other.class}
+                      {elsewhere && ` · ${other.realm} (${other.gameVersion})`}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
           )}
         </div>
-        {profile.otherCharacters.length > 0 && (
-          <ul className="character-player-list">
-            {profile.otherCharacters.map((other) => {
-              const elsewhere =
-                other.gameVersion.toLowerCase() !== gameVersion.toLowerCase() ||
-                other.realm.toLowerCase() !== realm.toLowerCase();
-              return (
-                <li key={`${other.gameVersion}/${other.region}/${other.realm}/${other.namePath}`}>
-                  <Link to={characterPagePath(other, other.namePath)}>
-                    <ClassMark gameVersion={other.gameVersion} className={other.class} />
-                    {other.name}
-                  </Link>
-                  <span className="muted">
-                    Level {other.level} {other.class}
-                    {elsewhere && ` · ${other.realm} (${other.gameVersion})`}
-                  </span>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </div>
+      )}
 
       {/* Tabs with their own addresses, so either can be linked to. Off an RP server there is no
           bio, so the page is its professions. */}
