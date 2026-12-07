@@ -68,7 +68,8 @@ export class ArmoryEquipmentService {
     const wowheadPath = game?.wowheadPath ?? 'classic';
     try {
       return await this.cache.getOrLoad<CharacterEquipmentDto>(
-        `armory:equipment:${characterId}`,
+        // v2: with `media`; an answer cached before it had none.
+        `armory:equipment:v2:${characterId}`,
         EQUIPMENT_TTL_MS,
         async () => {
           try {
