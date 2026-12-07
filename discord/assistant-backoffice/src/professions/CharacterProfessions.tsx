@@ -6,7 +6,9 @@ import { SkeletonLines } from '../Loading';
 import { timeAgo } from '../time';
 import { showToast } from '../toast';
 import { ADDON_URL } from './ImportProfessionsDrawer';
+import { GameTooltip } from '../GameTooltip';
 import { ChevronIcon } from '../Icons';
+import { useGameTooltip } from '../useGameTooltip';
 import { useConfirm } from '../useConfirm';
 import {
   dropProfession,
@@ -14,7 +16,9 @@ import {
   professionSections,
   SECONDARY_PROFESSIONS,
   type Profession,
+  type Recipe,
 } from './professionsApi';
+import { RecipeTooltipBody } from './RecipeTooltipBody';
 import './professions.css';
 
 /** Wowhead's small icon for a spell or item. */
@@ -44,6 +48,9 @@ export function CharacterProfessions({
   onLink?: (profession: string | null) => void;
 }) {
   const { confirm, dialog } = useConfirm();
+  // Each recipe's tooltip (what it makes, its stats, its reagents): on hover, focus or a tap.
+  const tooltipId = `recipe-tooltip-${characterId}`;
+  const tooltip = useGameTooltip(tooltipId);
   const [professions, setProfessions] = useState<Profession[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState('');
@@ -109,6 +116,12 @@ export function CharacterProfessions({
         .filter((profession) => !searching || profession.recipes.length > 0),
     [professions, query, searching],
   );
+
+  const tooltipRecipe: Recipe | undefined = tooltip.shown
+    ? professions
+        ?.flatMap((profession) => profession.recipes)
+        .find((recipe) => `${recipe.kind}:${recipe.id}` === tooltip.shown?.key)
+    : undefined;
 
   // "Import professions" in the character's guild(s): its Professions page with the panel open.
   const importLinks =
@@ -219,7 +232,12 @@ export function CharacterProfessions({
                       {profession.recipes.map((recipe) => (
                         <li key={`${recipe.kind}:${recipe.id}`}>
                           <div className="guild-recipe">
-                            <a href={recipe.url} target="_blank" rel="noreferrer">
+                            <a
+                              href={recipe.url}
+                              target="_blank"
+                              rel="noreferrer"
+                              {...tooltip.anchor(`${recipe.kind}:${recipe.id}`, 'link')}
+                            >
                               {recipe.icon && (
                                 <img src={iconUrl(recipe.icon)} alt="" loading="lazy" />
                               )}
@@ -236,6 +254,20 @@ export function CharacterProfessions({
             })}
           </div>
         ))
+      )}
+      {tooltipRecipe && tooltip.shown && (
+        <GameTooltip
+          id={tooltipId}
+          anchor={tooltip.shown.anchor}
+          pinned={tooltip.shown.pinned}
+          contentKey={tooltip.shown.key}
+        >
+          <RecipeTooltipBody
+            characterId={characterId}
+            recipe={tooltipRecipe}
+            pinned={tooltip.shown.pinned}
+          />
+        </GameTooltip>
       )}
     </div>
   );

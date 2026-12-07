@@ -1,4 +1,5 @@
 import { request } from '../api';
+import type { TooltipLine } from '../types';
 
 /** Professions from the GuildAssistant Professions addon (API: src/professions). */
 
@@ -9,6 +10,36 @@ export interface Recipe {
   name: string | null;
   icon: string | null;
   url: string;
+}
+
+/** A recipe's tooltip: its name in its item's quality, the item's stats, then what it takes. */
+export interface RecipeTooltip {
+  name: string;
+  quality: string;
+  lines: TooltipLine[];
+}
+
+const recipeTooltips = new Map<string, Promise<RecipeTooltip>>();
+
+/** A character's recipe's tooltip (anyone may ask), asked once while the page is open. */
+export function fetchRecipeTooltip(
+  characterId: string,
+  recipe: Pick<Recipe, 'kind' | 'id'>,
+): Promise<RecipeTooltip> {
+  const key = `${characterId}:${recipe.kind}:${recipe.id}`;
+  let tooltip = recipeTooltips.get(key);
+  if (!tooltip) {
+    tooltip = request<RecipeTooltip>(
+      'GET',
+      `/api/characters/${characterId}/recipes/${recipe.kind}/${recipe.id}`,
+      undefined,
+      { redirectOn401: false },
+    );
+    // A failure is asked again next time.
+    tooltip.catch(() => recipeTooltips.delete(key));
+    recipeTooltips.set(key, tooltip);
+  }
+  return tooltip;
 }
 
 export interface Profession {

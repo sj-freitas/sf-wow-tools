@@ -1019,6 +1019,13 @@ bio's permission model is different from the rest of the character.
   tooltip lines (base and gear bonus, each part of a best-of). The page folds each group, and all of
   them on a page without bios, where more follows. Retail-only stats in Blizzard's answer (mastery,
   versatility, its Avoidance rating) are left out.
+- **Recipe tooltips:** `GET /api/characters/:characterId/recipes/:kind/:id` (anyone; `kind` `spell`,
+  or `item` when the addon only gave the item made) is what the page shows on hovering (or tapping)
+  one of its recipes (`RecipeTooltipService`): Wowhead's tooltip for the recipe's spell gives its
+  tools, reagents with their counts, description and the item it makes with how many
+  (`parseWowheadRecipe`, `src/armory/recipe-tooltip.ts`; Blizzard's recipes aren't keyed by spell),
+  and the version's game data gives that item's tooltip in the gear's format
+  (`/data/wow/item/<id>`'s `preview_item`, `tooltipLines`). Cached a week per recipe and version.
 
 "Visible globally" means **public**: the page (and its professions, attunements and gear) needs
 neither a backoffice account nor membership of any guild. It is `noindex`, though: shared by link,

@@ -1,7 +1,12 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { armoryCharacterSlug } from '../game/games';
-import { parseEquipment, type EquipmentResponse, type EquippedItemDto } from './armory-equipment';
+import {
+  parseEquipment,
+  type EquipmentItemResponse,
+  type EquipmentResponse,
+  type EquippedItemDto,
+} from './armory-equipment';
 import type { StatisticsResponse } from './armory-statistics';
 import type { TalentBuild } from './spec-roles';
 
@@ -270,6 +275,32 @@ export class ArmoryService {
       throw new ArmoryError('unavailable', `The armory answered ${response.status}.`);
     }
     return (await response.json()) as T;
+  }
+
+  /**
+   * An item from the version's game data (`/data/wow/item/<id>`, `static-…`): its `preview_item`,
+   * which is written like an equipped item (`tooltipLines`). Null when the armory doesn't have it.
+   */
+  async item(
+    query: { region: string; namespace: string },
+    itemId: number,
+  ): Promise<EquipmentItemResponse | null> {
+    if (!this.configured) {
+      throw new ArmoryError('not-configured', 'The armory is not set up on this server.');
+    }
+    const region = this.regionOf(query);
+    const staticNamespace = query.namespace.replace(/^profile-/, 'static-');
+    const response = await this.authorizedGet(
+      `https://${region}.api.blizzard.com/data/wow/item/${itemId}` +
+        `?namespace=${staticNamespace}&locale=${localeOf(region)}`,
+    );
+    if (response.status === 404) return null;
+    if (!response.ok) {
+      this.logger.warn(`The armory answered ${response.status} for an item`);
+      throw new ArmoryError('unavailable', `The armory answered ${response.status}.`);
+    }
+    const body = (await response.json()) as { preview_item?: EquipmentItemResponse };
+    return body.preview_item ?? null;
   }
 
   /**

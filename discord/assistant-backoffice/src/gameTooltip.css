@@ -98,3 +98,8 @@
 .tone-red {
   color: #ff2020;
 }
+/* A recipe's reagent, under "Reagents", its count at the right. */
+.tone-reagent {
+  padding-left: 0.75rem;
+  color: #ffffff;
+}

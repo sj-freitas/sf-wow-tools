@@ -8,11 +8,18 @@ import { ArmoryMcpTools } from './armory-mcp-tools';
 import { ArmoryRosterService } from './armory-roster.service';
 import { ArmoryController } from './armory.controller';
 import { CharacterEquipmentController } from './character-equipment.controller';
+import { RecipeTooltipService } from './recipe-tooltip.service';
 
 @Module({
   imports: [AuthModule, ArmoryCoreModule, McpToolRegistryModule],
   controllers: [ArmoryController, CharacterEquipmentController],
-  providers: [ArmoryLookupService, ArmoryRosterService, ArmoryMcpTools, ArmoryEquipmentService],
+  providers: [
+    ArmoryLookupService,
+    ArmoryRosterService,
+    ArmoryMcpTools,
+    ArmoryEquipmentService,
+    RecipeTooltipService,
+  ],
   exports: [ArmoryCoreModule],
 })
 export class ArmoryModule {}

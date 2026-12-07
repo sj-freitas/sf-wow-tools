@@ -1,0 +1,106 @@
+{
+  "wowheadSpells": {
+    "10001": {
+      "name": "Big Black Mace",
+      "quality": 2,
+      "tooltip": "<table><tr><td><a class=\"whtt-name q2\" href=\"/forever/spell=10001/big-black-mace\"><b class=\"whtt-name q2\">Big Black Mace</b></a><br />1 min cast</td></tr></table><table><tr><td>Tools:<br /><div class=\"indent q1\"><a href=\"/forever/items?filter=91;162;0\">Blacksmith Hammer</a></div>Reagents:<br /><div class=\"indent q1\"><a href=\"/forever/item=3860/mithril-bar\">Mithril Bar</a>&nbsp;(16), <a href=\"/forever/item=7971/black-pearl\">Black Pearl</a>, <a href=\"/forever/item=1210/shadowgem\">Shadowgem</a>&nbsp;(4), <a href=\"/forever/item=7966/solid-grinding-stone\">Solid Grinding Stone</a>, <a href=\"/forever/item=4304/thick-leather\">Thick Leather</a>&nbsp;(2)</div><br /><span class=\"q2\"><a href=\"/forever/item=7945/big-black-mace\">Big Black Mace</a></span><!--ndstart--><!--ndend--><span class=\"q\"><br>Item Level <!--ilvl-->46</span><!--bo--><br>Binds when equipped<!--ue--><!--ue--><table width=\"100%\"><tr><td>One-Hand</td><th><!--scstart2:4--><span class=\"q1\">Mace</span><!--scend--></th></tr></table><!--rf--><table width=\"100%\"><tr>\n    <td><span><!--dmg-->49 - 93 Damage</span></td>\n    <th>Speed <!--spd-->2.60</th>\n</tr></table><!--dps-->(27.31 damage per second)<br><span><!--stat4-->+8 Strength</span><!--ebstats--><!--egstats--><!--eistats--><!--nameDescStats--><!--rs--><!--e--><!--ps--><br>Durability 75 / 75<br>Requires Level <!--rlvl-->41<br><!--rr--><!--itemEffects:0--><!--pvpEquip--><!--pvpEquip--><div class=\"whtt-sellprice\">Sell Price: <span class=\"moneygold\">1</span> <span class=\"moneysilver\">72</span> <span class=\"moneycopper\">91</span></div></td></tr></table>"
+    },
+    "2659": {
+      "name": "Smelt Bronze",
+      "quality": 1,
+      "tooltip": "<table><tr><td><a class=\"whtt-name q1\" href=\"/forever/spell=2659/smelt-bronze\"><b class=\"whtt-name q1\">Smelt Bronze</b></a><br />3 sec cast</td></tr></table><table><tr><td>Reagents:<br /><div class=\"indent q1\"><a href=\"/forever/item=2840/copper-bar\">Copper Bar</a>, <a href=\"/forever/item=3576/tin-bar\">Tin Bar</a></div><div class=\"q\">Allows the miner to smelt a tin bar and a copper bar together into two bronze bars. &nbsp;Smelting bronze requires a forge.</div><br /><span class=\"q1\"><a href=\"/forever/item=2841/bronze-bar\">Bronze Bar</a></span> (2)<!--ndstart--><!--ndend--><span class=\"q whtt-extra whtt-ilvl\"><br>Item Level <!--ilvl-->20</span><!--bo--><!--ue--><!--ue--><!--ebstats--><!--egstats--><!--eistats--><!--nameDescStats--><!--itemEffects:1--><br><span class=\"toycolor\">Crafting Reagent</span><br><!--pvpEquip--><!--pvpEquip--><div class=\"whtt-extra whtt-maxstack\">Max Stack: 20</div><div class=\"whtt-sellprice\">Sell Price: <span class=\"moneycopper\">50</span></div><div class=\"whtt-extra whtt-droppedby\">Dropped by: Target Dummy</div><div class=\"whtt-extra whtt-dropchance\">Drop Chance: 50.00%</div></td></tr></table>"
+    },
+    "13419": {
+      "name": "Enchant Cloak - Minor Agility",
+      "quality": -1,
+      "tooltip": "<table><tr><td><a class=\"whtt-name\" href=\"/forever/spell=13419/enchant-cloak-minor-agility\"><b class=\"whtt-name\">Enchant Cloak - Minor Agility</b></a><br />5 sec cast</td></tr></table><table><tr><td><span class=\"wowhead-tooltip-requirements\">Requires Cloak</span><br />Tools:<br /><div class=\"indent q1\"><a href=\"/forever/items?filter=91;374;0\">Runed Silver Rod</a></div>Reagents:<br /><div class=\"indent q1\"><a href=\"/forever/item=10998/lesser-astral-essence\">Lesser Astral Essence</a></div><div class=\"q\">Permanently enchant a cloak to grant +3 Agility.</div></td></tr></table>"
+    },
+    "1213552": {
+      "name": "Flask of Madness",
+      "quality": -1,
+      "tooltip": "<table><tr><td><a class=\"whtt-name\" href=\"/forever/spell=1213552/flask-of-madness\"><b class=\"whtt-name\">Flask of Madness</b></a><br />25 sec cast</td></tr></table><table><tr><td>Tools:<br /><div class=\"indent q1\"><a href=\"/forever/items?filter=91;12;0\">Philosopher's Stone</a></div>Reagents:<br /><div class=\"indent q1\"><a href=\"/forever/item=16203/greater-eternal-essence\">Greater Eternal Essence</a>, Item #234010, <a href=\"/forever/item=13513/flask-of-chromatic-resistance\">Flask of Chromatic Resistance</a>, <a href=\"/forever/item=8925/crystal-vial\">Crystal Vial</a></div></td></tr></table>"
+    }
+  },
+  "blizzardItem7945": {
+    "item": {
+      "id": 7945
+    },
+    "quality": {
+      "type": "UNCOMMON",
+      "name": "Uncommon"
+    },
+    "name": "Big Black Mace",
+    "item_class": {
+      "name": "Weapon",
+      "id": 2
+    },
+    "item_subclass": {
+      "name": "Mace",
+      "id": 4
+    },
+    "inventory_type": {
+      "type": "WEAPON",
+      "name": "One-Hand"
+    },
+    "binding": {
+      "type": "ON_EQUIP",
+      "name": "Binds when equipped"
+    },
+    "weapon": {
+      "damage": {
+        "min_value": 49,
+        "max_value": 93,
+        "display_string": "49 - 93 Damage",
+        "damage_class": {
+          "type": "PHYSICAL",
+          "name": "Physical"
+        }
+      },
+      "attack_speed": {
+        "value": 2600,
+        "display_string": "Speed 2.60"
+      },
+      "dps": {
+        "value": 27.307692,
+        "display_string": "(27.3 damage per second)"
+      }
+    },
+    "stats": [
+      {
+        "type": {
+          "type": "STRENGTH",
+          "name": "Strength"
+        },
+        "value": 8,
+        "display": {
+          "display_string": "+8 Strength",
+          "color": {
+            "r": 255,
+            "g": 255,
+            "b": 255,
+            "a": 1.0
+          }
+        }
+      }
+    ],
+    "sell_price": {
+      "value": 17291,
+      "display_strings": {
+        "header": "Sell Price:",
+        "gold": "1",
+        "silver": "72",
+        "copper": "91"
+      }
+    },
+    "requirements": {
+      "level": {
+        "value": 41,
+        "display_string": "Requires Level 41"
+      }
+    },
+    "durability": {
+      "value": 75,
+      "display_string": "Durability 75 / 75"
+    }
+  }
+}

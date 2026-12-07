@@ -11,7 +11,16 @@
  *  pieces, worn or not, indented), transmog (pink), flavor (the item's own description), red (a
  *  malus). */
 export type TooltipTone =
-  'white' | 'green' | 'gold' | 'gray' | 'set' | 'set-missing' | 'transmog' | 'flavor' | 'red';
+  | 'white'
+  | 'green'
+  | 'gold'
+  | 'gray'
+  | 'set'
+  | 'set-missing'
+  | 'transmog'
+  | 'flavor'
+  | 'red'
+  | 'reagent';
 
 /** One line of an item's tooltip; `right` is the right-aligned text on the same line ("Plate",
  *  "Speed 2.20"). An empty `text` is a gap. */
@@ -83,7 +92,8 @@ export interface EquipmentResponse {
   equipped_items?: EquipmentItemResponse[];
 }
 
-const QUALITIES = [
+/** Item qualities by the game's number (0 poor … 7 heirloom), as the page names them. */
+export const QUALITIES = [
   'poor',
   'common',
   'uncommon',
@@ -123,7 +133,7 @@ function requirementLines(requirements: EquipmentItemResponse['requirements']): 
 }
 
 /** The tooltip after the name, as the armory draws it. */
-function tooltipLines(item: EquipmentItemResponse): TooltipLine[] {
+export function tooltipLines(item: EquipmentItemResponse): TooltipLine[] {
   const lines: TooltipLine[] = [];
   const add = (line: string | undefined, tone?: TooltipTone, right?: string) => {
     const value = text(line);

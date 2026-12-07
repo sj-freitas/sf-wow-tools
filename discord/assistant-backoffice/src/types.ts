@@ -95,7 +95,16 @@ export interface CharacterProfile {
 
 /** A tooltip line's colour, as in the game (see the API's `armory-equipment.ts`). */
 export type TooltipTone =
-  'white' | 'green' | 'gold' | 'gray' | 'set' | 'set-missing' | 'transmog' | 'flavor' | 'red';
+  | 'white'
+  | 'green'
+  | 'gold'
+  | 'gray'
+  | 'set'
+  | 'set-missing'
+  | 'transmog'
+  | 'flavor'
+  | 'red'
+  | 'reagent';
 
 /** A tooltip's line: an empty `text` is a gap, `right` is right-aligned. */
 export interface TooltipLine {
