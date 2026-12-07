@@ -432,6 +432,52 @@ describe('{{link …}} tags', () => {
     assert.equal(out, 'Sign up! ');
   });
 
+  describe('written as a Discord link, [text]({link:<id>})', () => {
+    it('reads the text and the id, for the first message, in order with the other form', () => {
+      const text = `[Sign up \\[now\\]]( {link: ${ID.toUpperCase()} } ) then {{link id=${ID} part=2}} [ the rules ]({link:${ID}})`;
+      assert.deepEqual(parseLinkTokens(text), [
+        {
+          raw: `[Sign up \\[now\\]]( {link: ${ID.toUpperCase()} } )`,
+          id: ID,
+          part: 1,
+          text: 'Sign up [now]',
+        },
+        { raw: `{{link id=${ID} part=2}}`, id: ID, part: 2, text: '' },
+        { raw: `[ the rules ]({link:${ID}})`, id: ID, part: 1, text: 'the rules' },
+      ]);
+      assert.equal(hasLinkTokens(`Read [the rules]({link:${ID}})`), true);
+      assert.equal(hasLinkTokens('[the rules](https://example.com) {link} link:'), false);
+    });
+
+    it("refuses an id that is missing or not a post's or event's", () => {
+      for (const bad of ['[Go]({link:})', '[Go]({link:Raid signup})', `[Go]({link:${ID}#2})`]) {
+        assert.throws(() => parseLinkTokens(bad), /needs the id|is not the id/, bad);
+      }
+    });
+
+    it('becomes the same link, or nothing at all while it points at no message', async () => {
+      const text = `Sign up [here]({link:${ID}})! [Bare]({link:${ID}}) []({link:${ID}})`;
+      const tokens = parseLinkTokens(text);
+      const linked = await renderContent(text, [], new Map(), undefined, {
+        tokens,
+        urls: new Map([[linkKey(tokens[0]), URL]]),
+      });
+      assert.equal(linked, `Sign up [here](${URL})! [Bare](${URL}) ${URL}`);
+      const nowhere = await renderContent(text, [], new Map(), undefined, {
+        tokens,
+        urls: new Map(),
+      });
+      assert.equal(nowhere, 'Sign up !  ');
+    });
+
+    it('leaves alone a link that is not to a post or event', () => {
+      assert.deepEqual(
+        parseLinkTokens('[Wowhead](https://wowhead.com) [x](link:abc) [y]({roster})'),
+        [],
+      );
+    });
+  });
+
   it('has a hash that changes when a link starts or stops pointing somewhere', () => {
     const one = hashLinks(new Map([[`${ID}#1`, URL]]));
     assert.equal(one, hashLinks(new Map([[`${ID}#1`, URL]])));

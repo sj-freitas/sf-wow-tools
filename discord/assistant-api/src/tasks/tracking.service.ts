@@ -838,7 +838,7 @@ export class TrackingService {
   }
 
   /**
-   * Posts with `{{link …}}` tags: when what their links point at is not what they were last written
+   * Posts with link tags (`{{link …}}` or `[text]({link:…})`): when what their links point at is not what they were last written
    * with (a post or event they link to went up, came down or moved; the hash of the addresses
    * differs), their messages are written again, and edited if that changes them. So a link to a post
    * that is sent later shows up within a minute of it, and one whose post is deleted goes away.
@@ -848,7 +848,7 @@ export class TrackingService {
       SELECT id FROM scheduled_tasks
       WHERE type = 'POST'
         AND tracked
-        AND config::text ~ '[{][{][[:space:]]*link'
+        AND config::text ~ '[{][{][[:space:]]*link|[{][[:space:]]*link[[:space:]]*:'
         AND jsonb_array_length(COALESCE(state->'messages', '[]'::jsonb)) > 0`;
     let edited = 0;
     for (const { id } of found) {

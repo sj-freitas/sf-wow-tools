@@ -367,12 +367,14 @@ Its only option is `show` (left out: every character's name); the list is called
 `{{link id=<uuid> text="Sign up here"}}` in a message's text becomes a link to the Discord message of one
 of the guild's posts (a `scheduled_tasks` row) or events (`signup_events`), by its id: the UUID at the end
 of its backoffice address (`…/posts/edit/<id>`, `…/signup/<id>`). Same options syntax as the other tags.
+It can also be written as a Discord link, `[Sign up here]({link:<uuid>})`: the same tag with that text,
+for the first message (`part` needs the `{{link …}}` form); `\[` and `\]` put brackets in its text.
 
 - **Options:** `id` (required, a UUID; anything else is refused on save), `text` (what the link says:
   `[text](https://discord.com/channels/<server>/<channel>/<message>)`; left out, the bare message link,
   which Discord shows as the message it opens; `[` and `]` in it are escaped) and `part` (which message
   of a post, from 1; default 1. An event has one, its sign-up post, so `part=2` of an event goes nowhere).
-  Up to 20 per message.
+  Up to 20 per message, of either form.
 - **Resolving** (`TrackingService.resolveLinks`): one query for the ids among the guild's posts and one
   among its events, both filtered by `guild_id`, so another guild's id finds nothing. A post's link is
   its `part`-th message from `state.messages` (not deleted); an event's is `server_id`/`channel_id`/
@@ -381,7 +383,7 @@ of its backoffice address (`…/posts/edit/<id>`, `…/signup/<id>`). Same optio
   included), so there is never a broken link nor a raw tag in Discord. Nothing is refused on save for
   pointing nowhere: the target may well be posted later.
 - **Updating:** like roster tags. Each pass of the worker looks at the tracked posts in Discord whose
-  config has a link tag (`config::text ~ '[{][{][[:space:]]*link'`), resolves their links and compares
+  config has a link tag (`config::text ~ '[{][{][[:space:]]*link|[{][[:space:]]*link[[:space:]]*:'`), resolves their links and compares
   the hash of the addresses with the one the post was last written with (`state.linksHash`). Only when it
   differs are the messages written again, and a message is edited only if its text changed. So a link to a
   post sent later appears within a minute of it, and disappears when that post is deleted. Links are also

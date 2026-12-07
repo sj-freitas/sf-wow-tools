@@ -8,7 +8,7 @@ export interface MentionNames {
 }
 
 const INLINE =
-  /(`[^`\n]+`)|(\*\*[\s\S]+?\*\*)|(__[\s\S]+?__)|(~~[\s\S]+?~~)|(\|\|[\s\S]+?\|\|)|(\*[^*\n]+?\*)|(_[^_\n]+?_)|(<@!?\d+>|<@&\d+>|<#\d+>)|(<a?:\w+:\d+>)|(https?:\/\/[^\s<]+)|(@everyone|@here)|(\[[^\]\n]+\]\(https?:\/\/[^\s)]+\))|(<https?:\/\/[^\s>]+>)|(\{\{\s*(?:reactions|roster|link)(?=[\s}])(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[^}"'])*\}\})/g;
+  /(`[^`\n]+`)|(\*\*[\s\S]+?\*\*)|(__[\s\S]+?__)|(~~[\s\S]+?~~)|(\|\|[\s\S]+?\|\|)|(\*[^*\n]+?\*)|(_[^_\n]+?_)|(<@!?\d+>|<@&\d+>|<#\d+>)|(<a?:\w+:\d+>)|(https?:\/\/[^\s<]+)|(@everyone|@here)|(\[[^\]\n]+\]\(https?:\/\/[^\s)]+\))|(<https?:\/\/[^\s>]+>)|(\{\{\s*(?:reactions|roster|link)(?=[\s}])(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[^}"'])*\}\})|(\[(?:\\.|[^\\[\]\n])*\]\(\s*\{\s*link\s*:[^}\n]*\}\s*\))/g;
 
 function Spoiler({ children }: { children: ReactNode }) {
   const [shown, setShown] = useState(false);
@@ -19,6 +19,20 @@ function Spoiler({ children }: { children: ReactNode }) {
       title={shown ? undefined : 'Click to reveal'}
     >
       {children}
+    </span>
+  );
+}
+
+/** A link to another post or event, as the preview marks it: what it says, or "message". */
+function linkMarker(key: number, said: string): ReactNode {
+  const text = said === '' ? 'message' : said;
+  return (
+    <span
+      key={key}
+      className="md-mention"
+      title="Replaced by a link to that post's or event's message once the post is in Discord, or left out while it has none"
+    >
+      ⟦ link · {text.length > 28 ? `${text.slice(0, 27)}…` : text} ⟧
     </span>
   );
 }
@@ -98,16 +112,11 @@ function inline(text: string, names: MentionNames): ReactNode[] {
     } else if (match[14] && /^\{\{\s*link/.test(token)) {
       // A link to another post or event: what it says, or "message" for the bare link.
       const said = /text\s*=\s*(?:"((?:\\.|[^"\\])*)"|'((?:\\.|[^'\\])*)'|([^\s}]+))/.exec(token);
-      const text = said?.[1] ?? said?.[2] ?? said?.[3] ?? 'message';
-      nodes.push(
-        <span
-          key={k}
-          className="md-mention"
-          title="Replaced by a link to that post's or event's message once the post is in Discord, or left out while it has none"
-        >
-          ⟦ link · {text.length > 28 ? `${text.slice(0, 27)}…` : text} ⟧
-        </span>,
-      );
+      nodes.push(linkMarker(k, said?.[1] ?? said?.[2] ?? said?.[3] ?? ''));
+    } else if (match[15]) {
+      // [text]({link:<id>}): the same link, written as a Discord link.
+      const said = /^\[((?:\\.|[^\\[\]\n])*)\]/.exec(token)?.[1] ?? '';
+      nodes.push(linkMarker(k, said.replace(/\\([[\]])/g, '$1').trim()));
     } else if (match[14]) {
       const isRoster = /^\{\{\s*roster/.test(token);
       const emoji = /emoji\s*=\s*(\S+?)(?=\s|\}\})/.exec(token)?.[1] ?? '?';

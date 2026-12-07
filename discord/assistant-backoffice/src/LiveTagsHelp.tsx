@@ -341,7 +341,8 @@ function LiveTagsText() {
       <p>
         <code>{'{{link id=… text="…"}}'}</code> becomes a link to the Discord message of one of your
         guild's posts or events. Use it to point people at the sign-up, the rules or the raid guide
-        from another post.
+        from another post. It can also be written as a Discord link to the first message,{' '}
+        <code>{'[Sign up here]({link:…})'}</code>, with the id after <code>link:</code>.
       </p>
       <table className="syntax-table">
         <tbody>
@@ -388,6 +389,12 @@ function LiveTagsText() {
               <code>{'Sign up {{link id=3f2a… text="here"}}'}</code>
             </td>
             <td>Sign up here (linked to the event's sign-up post)</td>
+          </tr>
+          <tr>
+            <td>
+              <code>{'Sign up [here]({link:3f2a…})'}</code>
+            </td>
+            <td>The same, written as a Discord link</td>
           </tr>
           <tr>
             <td>

@@ -286,9 +286,13 @@ export function hashRoster(entries: readonly ShowRosterEntry[]): string {
   return createHash('sha256').update(JSON.stringify(entries)).digest('hex');
 }
 
-// ---- {{link id=… text="…"}}: a link to the Discord message of a post or event ----
+// ---- {{link id=… text="…"}} and [text]({link:<id>}): a link to the Discord message of a post or event ----
 
-/** `{{link id=<post or event id> part=2 text="Sign up here"}}`: where it points and what it says. */
+/**
+ * `{{link id=<post or event id> part=2 text="Sign up here"}}`, or the same written as a Discord link,
+ * `[Sign up here]({link:<post or event id>})` (always the first message): where it points and what
+ * it says.
+ */
 export interface LinkToken {
   /** The text exactly as written, which is what gets replaced. */
   raw: string;
@@ -304,9 +308,24 @@ export interface LinkToken {
 export const MAX_LINK_TOKENS = 20;
 
 const LINK_START = /\{\{\s*link(?=[\s}])/g;
+/** `[text]({link:<id>})`: the text (`\[` and `\]` for brackets in it) and what follows `link:`. */
+const MARKDOWN_LINK = /\[((?:\\.|[^\\[\]\n])*)\]\(\s*\{\s*link\s*:([^}\n]*)\}\s*\)/g;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const LINK_HELP =
-  'Use {{link id=<post or event id> text="Sign up here"}}: the id is the last part of the post\'s or event\'s address in the backoffice.';
+  'Use {{link id=<post or event id> text="Sign up here"}} or [Sign up here]({link:<post or event id>}): the id is the last part of the post\'s or event\'s address in the backoffice.';
+
+/** The id of a link tag, checked: it must be a post's or event's UUID. */
+function linkId(written: string | undefined, raw: string): string {
+  const id = (written ?? '').trim();
+  if (!UUID.test(id)) {
+    throw new BadRequestException(
+      id === ''
+        ? `${raw} needs the id of a post or event. ${LINK_HELP}`
+        : `"${id}" in ${raw} is not the id of a post or event. ${LINK_HELP}`,
+    );
+  }
+  return id.toLowerCase();
+}
 
 /** The link tags of one message's text, in order. Throws for one that is written wrongly. */
 export function parseLinkTokens(content: string): LinkToken[] {
@@ -314,7 +333,20 @@ export function parseLinkTokens(content: string): LinkToken[] {
   let searchFrom = 0;
   for (;;) {
     LINK_START.lastIndex = searchFrom;
+    MARKDOWN_LINK.lastIndex = searchFrom;
     const start = LINK_START.exec(content);
+    const markdown = MARKDOWN_LINK.exec(content);
+    if (markdown && (!start || markdown.index < start.index)) {
+      const [raw, text, id] = markdown;
+      tokens.push({
+        raw,
+        id: linkId(id, raw),
+        part: 1,
+        text: text.replace(/\\([[\]])/g, '$1').trim(),
+      });
+      searchFrom = markdown.index + raw.length;
+      continue;
+    }
     if (!start) break;
     const { end, args } = scanTag(
       content,
@@ -323,20 +355,13 @@ export function parseLinkTokens(content: string): LinkToken[] {
       LINK_HELP,
     );
     const raw = content.slice(start.index, end);
-    const id = (args.get('id') ?? '').trim();
-    if (!UUID.test(id)) {
-      throw new BadRequestException(
-        id === ''
-          ? `${raw} needs the id of a post or event. ${LINK_HELP}`
-          : `"${id}" in ${raw} is not the id of a post or event. ${LINK_HELP}`,
-      );
-    }
+    const id = linkId(args.get('id'), raw);
     const partText = args.get('part');
     const part = partText === undefined ? 1 : Number(partText);
     if (!Number.isInteger(part) || part < 1 || part > MAX_PARTS) {
       throw new BadRequestException(`part in ${raw} must be a number from 1 to ${MAX_PARTS}.`);
     }
-    tokens.push({ raw, id: id.toLowerCase(), part, text: (args.get('text') ?? '').trim() });
+    tokens.push({ raw, id, part, text: (args.get('text') ?? '').trim() });
     searchFrom = end;
   }
   if (tokens.length > MAX_LINK_TOKENS) {
@@ -349,7 +374,8 @@ export const parseAllLinkTokens = (parts: readonly { content: string }[]): LinkT
   parts.flatMap((part) => parseLinkTokens(part.content));
 
 /** A quick check, before parsing, whether a text has link tags at all. */
-export const hasLinkTokens = (content: string): boolean => /\{\{\s*link(?=[\s}])/.test(content);
+export const hasLinkTokens = (content: string): boolean =>
+  /\{\{\s*link(?=[\s}])|\{\s*link\s*:/.test(content);
 
 /** What a link's address is looked up by: the same post and message share it. */
 export const linkKey = (token: Pick<LinkToken, 'id' | 'part'>): string =>
