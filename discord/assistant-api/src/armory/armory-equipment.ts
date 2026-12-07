@@ -26,6 +26,8 @@ export interface EquippedItemDto {
   slot: string;
   /** Its name in the armory's words: "Head", "Finger 1". */
   slotName: string;
+  /** What kind of item it is, as the armory types it (`SHIELD`, `TWOHWEAPON`); null without one. */
+  inventoryType: string | null;
   /** The item's id: its Wowhead page and its icon. */
   id: number;
   name: string;
@@ -200,6 +202,7 @@ export function parseEquipment(body: EquipmentResponse): EquippedItemDto[] {
       {
         slot,
         slotName: text(item.slot?.name) || slot,
+        inventoryType: item.inventory_type?.type ?? null,
         id,
         name,
         quality: QUALITIES.includes(quality) ? quality : 'common',

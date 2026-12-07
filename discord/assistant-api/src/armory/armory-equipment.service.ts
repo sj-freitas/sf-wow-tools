@@ -3,6 +3,7 @@ import { CacheService } from '../cache/cache.service';
 import { PrismaService } from '../database/prisma.service';
 import { armoryNamespaceFor, getGame } from '../game/games';
 import type { EquippedItemDto } from './armory-equipment';
+import { statGroups, type StatGroupDto } from './armory-statistics';
 import { ArmoryError, ArmoryService } from './armory.service';
 
 /** An equipped item on the character's page: its tooltip, its icon and its Wowhead page. */
@@ -14,12 +15,15 @@ export type CharacterItemDto = EquippedItemDto & {
 };
 
 /**
- * What a character is wearing, for its page. `no-armory`: its version has no armory (or it isn't
- * set up on this server), so the page shows nothing. `not-found`: the armory doesn't know it (new,
- * renamed, or not played since it reached the armory).
+ * What a character is wearing, and its stats, for its page. `stats` is null when the armory gave
+ * the gear but not the stats. `no-armory`: its version has no armory (or it isn't set up on this
+ * server), so the page shows nothing. `not-found`: the armory doesn't know it (new, renamed, or not
+ * played since it reached the armory).
  */
 export type CharacterEquipmentDto =
-  { status: 'ok'; items: CharacterItemDto[] } | { status: 'not-found' } | { status: 'no-armory' };
+  | { status: 'ok'; items: CharacterItemDto[]; stats: StatGroupDto[] | null }
+  | { status: 'not-found' }
+  | { status: 'no-armory' };
 
 /** How long a character's gear is kept before the armory is asked again. */
 const EQUIPMENT_TTL_MS = 10 * 60 * 1000;
@@ -42,7 +46,7 @@ export class ArmoryEquipmentService {
   async forCharacter(characterId: string): Promise<CharacterEquipmentDto> {
     const character = await this.prisma.character.findUnique({
       where: { id: characterId },
-      select: { gameVersion: true, region: true, firstName: true, lastName: true },
+      select: { gameVersion: true, region: true, firstName: true, lastName: true, level: true },
     });
     if (!character) throw new NotFoundException('Character not found');
     const game = getGame(character.gameVersion);
@@ -63,8 +67,13 @@ export class ArmoryEquipmentService {
         EQUIPMENT_TTL_MS,
         async () => {
           try {
-            const items = await this.armory.equipment(query);
+            const [items, statistics] = await Promise.all([
+              this.armory.equipment(query),
+              // The stats are extra: without them the gear is still shown.
+              this.armory.statistics(query).catch(() => null),
+            ]);
             const icons = await Promise.all(items.map((item) => this.iconOf(query, item.id)));
+            const hasShield = items.some((item) => item.inventoryType === 'SHIELD');
             return {
               status: 'ok',
               items: items.map((item, index) => ({
@@ -72,6 +81,9 @@ export class ArmoryEquipmentService {
                 icon: icons[index],
                 link: `https://www.wowhead.com/${wowheadPath}/item=${item.id}`,
               })),
+              stats: statistics
+                ? statGroups(statistics, { level: character.level, hasShield })
+                : null,
             };
           } catch (error) {
             // Not in the armory: kept like an answer, so it isn't asked again on every view.

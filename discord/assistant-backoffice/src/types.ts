@@ -97,27 +97,60 @@ export interface CharacterProfile {
 export type TooltipTone =
   'white' | 'green' | 'gold' | 'gray' | 'set' | 'set-missing' | 'transmog' | 'flavor' | 'red';
 
+/** A tooltip's line: an empty `text` is a gap, `right` is right-aligned. */
+export interface TooltipLine {
+  text: string;
+  right?: string;
+  tone?: TooltipTone;
+}
+
 /** An item a character is wearing, with its tooltip as Blizzard's armory writes it. */
 export interface EquippedItem {
   /** `HEAD`, `FINGER_1`, `MAIN_HAND`, `AMMO`… */
   slot: string;
   slotName: string;
+  /** `SHIELD`, `TWOHWEAPON`…; null when the armory gave none. */
+  inventoryType: string | null;
   id: number;
   name: string;
   /** `poor`, `common`, `uncommon`, `rare`, `epic`, `legendary`, `artifact` or `heirloom`. */
   quality: string;
   /** Its permanent enchantment ("Crusader"); null without one. */
   enchant: string | null;
-  /** The tooltip after the name; an empty `text` is a gap, `right` is right-aligned. */
-  lines: { text: string; right?: string; tone?: TooltipTone }[];
+  /** The tooltip after the name. */
+  lines: TooltipLine[];
   icon: string | null;
   /** The item on Wowhead. */
   link: string;
 }
 
-/** `no-armory`: its version has no armory; `not-found`: the armory doesn't know the character. */
+/** One of a character's stats, as its character sheet writes it, with its tooltip. */
+export interface CharacterStat {
+  key: string;
+  name: string;
+  value: string;
+  /** `up`: raised by gear or effects; `down`: lowered; `good`: a cap met. */
+  tone?: 'up' | 'down' | 'good';
+  lines: TooltipLine[];
+}
+
+/** A group of the character sheet (General, Attributes… Avoidance, Resistances). */
+export interface CharacterStatGroup {
+  key: string;
+  name: string;
+  /** A short note beside its name ("vs a level 63 boss"). */
+  note?: string;
+  stats: CharacterStat[];
+}
+
+/**
+ * `no-armory`: its version has no armory; `not-found`: the armory doesn't know the character.
+ * `stats` is null when the armory gave the gear but not the stats.
+ */
 export type CharacterEquipment =
-  { status: 'ok'; items: EquippedItem[] } | { status: 'not-found' } | { status: 'no-armory' };
+  | { status: 'ok'; items: EquippedItem[]; stats: CharacterStatGroup[] | null }
+  | { status: 'not-found' }
+  | { status: 'no-armory' };
 
 export interface Player {
   id: string;

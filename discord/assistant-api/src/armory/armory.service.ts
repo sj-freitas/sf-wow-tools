@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { armoryCharacterSlug } from '../game/games';
 import { parseEquipment, type EquipmentResponse, type EquippedItemDto } from './armory-equipment';
+import type { StatisticsResponse } from './armory-statistics';
 import type { TalentBuild } from './spec-roles';
 
 /** What the armory says about a character, reduced to what the character form fills in. */
@@ -237,6 +238,17 @@ export class ArmoryService {
    * (`parseEquipment`). Icons are a request each (`itemIcon`).
    */
   async equipment(query: ArmoryQuery): Promise<EquippedItemDto[]> {
+    const body = await this.characterPart<EquipmentResponse>(query, 'equipment');
+    return parseEquipment(body);
+  }
+
+  /** A character's stats, from `<character>/statistics`, as Blizzard answers them (`statGroups`). */
+  async statistics(query: ArmoryQuery): Promise<StatisticsResponse> {
+    return this.characterPart<StatisticsResponse>(query, 'statistics');
+  }
+
+  /** One part of a character's profile (`<character>/<part>`); 404 is `not-found`. */
+  private async characterPart<T>(query: ArmoryQuery, part: string): Promise<T> {
     if (!this.configured) {
       throw new ArmoryError('not-configured', 'The armory is not set up on this server.');
     }
@@ -247,17 +259,17 @@ export class ArmoryService {
     }
     const slug = armoryCharacterSlug(query.name, query.lastName);
     const response = await this.authorizedGet(
-      `https://${region}.api.blizzard.com/profile/wow/character/${slug}/equipment` +
+      `https://${region}.api.blizzard.com/profile/wow/character/${slug}/${part}` +
         `?namespace=${query.namespace}&locale=${localeOf(region)}`,
     );
     if (response.status === 404) {
       throw new ArmoryError('not-found', `${parts.join(' ')} is not in the armory.`);
     }
     if (!response.ok) {
-      this.logger.warn(`The armory answered ${response.status} for a character's equipment`);
+      this.logger.warn(`The armory answered ${response.status} for a character's ${part}`);
       throw new ArmoryError('unavailable', `The armory answered ${response.status}.`);
     }
-    return parseEquipment((await response.json()) as EquipmentResponse);
+    return (await response.json()) as T;
   }
 
   /**

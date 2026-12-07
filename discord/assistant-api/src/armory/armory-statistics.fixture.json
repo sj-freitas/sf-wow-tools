@@ -1,0 +1,144 @@
+{
+  "health": 7169,
+  "power": 100,
+  "power_type": {
+    "name": "Rage",
+    "id": 1
+  },
+  "strength": {
+    "base": 117,
+    "effective": 267
+  },
+  "agility": {
+    "base": 85,
+    "effective": 120
+  },
+  "intellect": {
+    "base": 30,
+    "effective": 30
+  },
+  "stamina": {
+    "base": 109,
+    "effective": 384
+  },
+  "spirit": {
+    "base": 45,
+    "effective": 45
+  },
+  "attack_power": 712,
+  "ranged_attack_power": 298,
+  "main_hand_damage_min": 192.3743,
+  "main_hand_damage_max": 253.9743,
+  "main_hand_speed": 2.2,
+  "main_hand_dps": 101.44286,
+  "off_hand_damage_min": 0.0,
+  "off_hand_damage_max": 0.0,
+  "off_hand_speed": 2.0,
+  "off_hand_dps": 0.0,
+  "ranged_damage_min": 142.1943,
+  "ranged_damage_max": 189.4943,
+  "melee_hit": {
+    "rating_bonus": 4.0,
+    "value": 4.0,
+    "rating_normalized": 40
+  },
+  "ranged_hit": {
+    "rating_bonus": 4.0,
+    "value": 4.0,
+    "rating_normalized": 40
+  },
+  "spell_hit": {
+    "rating_bonus": 4.0,
+    "value": 4.0,
+    "rating_normalized": 40
+  },
+  "melee_crit": {
+    "rating_bonus": 0.0,
+    "value": 11.0,
+    "rating_normalized": 0
+  },
+  "ranged_crit": {
+    "rating_bonus": 0.0,
+    "value": 5.9200006,
+    "rating_normalized": 0
+  },
+  "spell_crit": {
+    "rating_bonus": 0.0,
+    "value": 0.0,
+    "rating_normalized": 0
+  },
+  "melee_haste": {
+    "rating_bonus": 0.0,
+    "value": 0.0,
+    "rating_normalized": 0
+  },
+  "ranged_haste": {
+    "rating_bonus": 0.0,
+    "value": 0.0,
+    "rating_normalized": 0
+  },
+  "spell_haste": {
+    "rating_bonus": 0.0,
+    "value": 0.0,
+    "rating_normalized": 0
+  },
+  "expertise": 0.0,
+  "armor_penetration": 0.0,
+  "spell_power": 0,
+  "spell_healing": 0,
+  "spell_penetration": 0,
+  "defense": {
+    "base": 300,
+    "effective": 442
+  },
+  "dodge": {
+    "rating_bonus": 1.0,
+    "value": 13.611245,
+    "rating_normalized": 12
+  },
+  "parry": {
+    "rating_bonus": 0.0,
+    "value": 14.679999,
+    "rating_normalized": 0
+  },
+  "block": {
+    "rating_bonus": 0.0,
+    "value": 15.68,
+    "rating_normalized": 0
+  },
+  "armor": {
+    "base": 40,
+    "effective": 6339
+  },
+  "fire_resistance": {
+    "base": 16,
+    "effective": 16
+  },
+  "nature_resistance": {
+    "base": 8,
+    "effective": 8
+  },
+  "frost_resistance": {
+    "base": 8,
+    "effective": 8
+  },
+  "shadow_resistance": {
+    "base": 8,
+    "effective": 8
+  },
+  "arcane_resistance": {
+    "base": 8,
+    "effective": 8
+  },
+  "mastery": {
+    "rating_bonus": 0.0,
+    "value": 0.0,
+    "rating_normalized": 0
+  },
+  "versatility": 0.0,
+  "avoidance": {
+    "rating_bonus": 0.0,
+    "value": 0.0,
+    "rating_normalized": 0
+  }
+}

@@ -8,6 +8,8 @@ import type { PrismaService } from '../database/prisma.service';
 import { parseEquipment, type EquipmentResponse } from './armory-equipment';
 import FIXTURE from './armory-equipment.fixture.json';
 import { ArmoryEquipmentService } from './armory-equipment.service';
+import STATISTICS from './armory-statistics.fixture.json';
+import type { StatisticsResponse } from './armory-statistics';
 import { ArmoryError, ArmoryService, type ArmoryQuery } from './armory.service';
 
 // Five of Shivan Darkwhisp's items as Forever's EU armory answered for them (December 2026),
@@ -209,6 +211,15 @@ describe('ArmoryService equipment and icons', () => {
     ]);
   });
 
+  it('asks for the character’s statistics the same way', async () => {
+    answer = () => json(STATISTICS);
+    const stats = await service.statistics(QUERY);
+    assert.equal(stats.health, 7169);
+    assert.deepEqual(calls, [
+      'https://eu.api.blizzard.com/profile/wow/character/shivan-darkwhisp/statistics?namespace=profile-forever-eu&locale=en_GB',
+    ]);
+  });
+
   it('is "not-found" when the armory doesn’t know the character, "unavailable" when it fails', async () => {
     answer = () => json({}, 404);
     await assert.rejects(
@@ -241,9 +252,11 @@ describe('ArmoryEquipmentService', () => {
     region: string;
     firstName: string;
     lastName: string;
+    level: number;
   } | null;
   let configured: boolean;
   let equipment: () => Promise<ReturnType<typeof parseEquipment>>;
+  let statistics: () => Promise<StatisticsResponse>;
   let lookups: number;
   let iconLookups: number[];
   let service: ArmoryEquipmentService;
@@ -254,11 +267,13 @@ describe('ArmoryEquipmentService', () => {
       region: 'EU',
       firstName: 'Shivan',
       lastName: 'Darkwhisp',
+      level: 60,
     };
     configured = true;
     lookups = 0;
     iconLookups = [];
     equipment = async () => parseEquipment(BODY).slice(0, 2);
+    statistics = async () => STATISTICS;
     const armory = {
       get configured() {
         return configured;
@@ -267,6 +282,7 @@ describe('ArmoryEquipmentService', () => {
         lookups++;
         return equipment();
       },
+      statistics: () => statistics(),
       itemIcon: async (_query: unknown, id: number) => {
         iconLookups.push(id);
         return id === 226869
@@ -295,6 +311,35 @@ describe('ArmoryEquipmentService', () => {
         { id: 272409, icon: null, link: 'https://www.wowhead.com/forever/item=272409' },
       ],
     );
+  });
+
+  it('adds the stats, with Block only when a shield is worn', async () => {
+    const withoutShield = await service.forCharacter('c1');
+    assert.equal(withoutShield.status, 'ok');
+    if (withoutShield.status !== 'ok') return;
+    const defense = (stats: typeof withoutShield.stats) =>
+      stats?.find((group) => group.key === 'defense')?.stats.map((stat) => stat.name);
+    assert.deepEqual(defense(withoutShield.stats), ['Defense', 'Dodge', 'Parry', 'Armor']);
+    assert.equal(
+      withoutShield.stats?.find((group) => group.key === 'avoidance')?.note,
+      'vs a level 63 boss',
+    );
+
+    const shield = { ...parseEquipment(BODY)[0], slot: 'OFF_HAND', inventoryType: 'SHIELD' };
+    equipment = async () => [shield];
+    const withShield = await service.forCharacter('c2');
+    assert.equal(withShield.status, 'ok');
+    if (withShield.status !== 'ok') return;
+    assert.deepEqual(defense(withShield.stats), ['Defense', 'Dodge', 'Block', 'Parry', 'Armor']);
+  });
+
+  it('still shows the gear when the stats can’t be had', async () => {
+    statistics = () => Promise.reject(new ArmoryError('unavailable', 'down'));
+    const result = await service.forCharacter('c1');
+    assert.equal(result.status, 'ok');
+    if (result.status !== 'ok') return;
+    assert.equal(result.items.length, 2);
+    assert.equal(result.stats, null);
   });
 
   it('asks the armory once for a while, and keeps found icons only', async () => {

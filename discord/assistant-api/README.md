@@ -1009,6 +1009,16 @@ bio's permission model is different from the rest of the character.
   character and each icon a month (`CacheService`), so a page opened often asks Blizzard once in a
   while. The page shows the armory's slots without the character (left column, right column,
   weapons), on its Bio tab under the bio, or first on a server without bios.
+- **Stats**, in the same answer (`stats`, null when the armory gave the gear but not them):
+  `<character>/statistics`, grouped and written like the game's own character sheet
+  (`statGroups`, `src/armory/armory-statistics.ts`: Forever's groups from its client's
+  `PAPERDOLL_STATCATEGORIES`, what hides at 0, Block only with a shield), plus **Avoidance** against
+  a boss three levels up with the client's own maths (`GetEnemyChanceToMiss`, `GetEnemyCritChance`,
+  `GetEnemyCrushingBlowChance`: chance to be missed, dodge + parry + miss, with block, chance to be
+  crit and how much defense is missing, crushing blows) and **Resistances**. Each stat has its
+  tooltip lines (base and gear bonus, each part of a best-of). The page folds each group, and all of
+  them on a page without bios, where more follows. Retail-only stats in Blizzard's answer (mastery,
+  versatility, its Avoidance rating) are left out.
 
 "Visible globally" means **public**: the page (and its professions, attunements and gear) needs
 neither a backoffice account nor membership of any guild. It is `noindex`, though: shared by link,

@@ -1,9 +1,10 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
-import { createPortal } from 'react-dom';
+import { useEffect, useState } from 'react';
 import { fetchCharacterEquipment } from './api';
-import { ExternalIcon } from './Icons';
+import { GameTooltip, TooltipLines } from './GameTooltip';
+import { useGameTooltip, type TooltipAnchor } from './useGameTooltip';
+import { ChevronIcon, ExternalIcon } from './Icons';
 import { InlineSpinner } from './Loading';
-import type { CharacterEquipment, EquippedItem } from './types';
+import type { CharacterEquipment, CharacterStat, CharacterStatGroup } from './types';
 import './gear.css';
 
 /** The armory's paper doll, without the character: its left column, its right one, then weapons. */
@@ -35,26 +36,26 @@ const SLOT_NAMES: Record<string, string> = {
   AMMO: 'Ammo',
 };
 
-/** The item whose tooltip is shown, next to its row; pinned when a tap (or a click) opened it. */
-interface Shown {
-  item: EquippedItem;
-  anchor: HTMLElement;
-  pinned: boolean;
-}
-
 /**
  * What a character is wearing, from Blizzard's armory: each slot with its item's icon and name in
- * its quality's colour (its enchantment under it), linking to Wowhead. Its stats are in a tooltip,
- * as the armory draws it: on hover or keyboard focus, or a first tap on a phone (a second tap
- * follows the link, which the tooltip also has). Every slot is always there, empty or loading, so
- * nothing below moves when the answer arrives.
+ * its quality's colour (its enchantment under it), linking to Wowhead, then its stats as the
+ * game's character sheet groups them, each group folding. Items and stats have the game's
+ * tooltips: on hover or keyboard focus, or a first tap on a phone (a second tap on an item follows
+ * its link, which the tooltip also has). Every slot is always there, empty or loading, and so is
+ * the Stats heading, so nothing moves when the answer arrives. `statsCollapsed`: the stats start
+ * folded (where more of the page follows them, so their arrival pushes nothing down).
  */
-export function CharacterGear({ characterId }: { characterId: string }) {
+export function CharacterGear({
+  characterId,
+  statsCollapsed = false,
+}: {
+  characterId: string;
+  statsCollapsed?: boolean;
+}) {
   const [equipment, setEquipment] = useState<CharacterEquipment | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [shown, setShown] = useState<Shown | null>(null);
-  // How the last press on a row was made: a touch (or pen) shows the tooltip before the link.
-  const lastPointer = useRef('mouse');
+  const tooltipId = `game-tooltip-${characterId}`;
+  const tooltip = useGameTooltip(tooltipId);
 
   useEffect(() => {
     setEquipment(null);
@@ -64,35 +65,10 @@ export function CharacterGear({ characterId }: { characterId: string }) {
       .catch((err: unknown) => setError(err instanceof Error ? err.message : String(err)));
   }, [characterId]);
 
-  // A pinned tooltip closes on a press elsewhere, on Escape, or when the page scrolls (it is
-  // placed against its row, which scrolling moves).
-  const pinned = shown?.pinned ?? false;
-  useEffect(() => {
-    if (!pinned) return;
-    const close = () => setShown(null);
-    const onPointerDown = (event: PointerEvent) => {
-      const target = event.target as Node;
-      if (target instanceof Element && target.closest('.item-tooltip, .gear-item')) return;
-      close();
-    };
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') close();
-    };
-    document.addEventListener('pointerdown', onPointerDown, true);
-    document.addEventListener('keydown', onKey);
-    window.addEventListener('scroll', close, { capture: true, passive: true });
-    window.addEventListener('resize', close);
-    return () => {
-      document.removeEventListener('pointerdown', onPointerDown, true);
-      document.removeEventListener('keydown', onKey);
-      window.removeEventListener('scroll', close, { capture: true });
-      window.removeEventListener('resize', close);
-    };
-  }, [pinned]);
-
   const items = new Map(
     (equipment?.status === 'ok' ? equipment.items : []).map((item) => [item.slot, item]),
   );
+  const stats = equipment?.status === 'ok' ? equipment.stats : null;
   const loading = !equipment && !error;
 
   // One line, always there: what the armory said when it isn't the gear itself.
@@ -121,7 +97,6 @@ export function CharacterGear({ characterId }: { characterId: string }) {
         </li>
       );
     }
-    const isShown = shown?.item === item;
     return (
       <li key={name}>
         <a
@@ -129,33 +104,7 @@ export function CharacterGear({ characterId }: { characterId: string }) {
           href={item.link}
           target="_blank"
           rel="noreferrer"
-          aria-describedby={isShown ? `item-tooltip-${characterId}` : undefined}
-          onPointerDown={(event) => {
-            lastPointer.current = event.pointerType;
-          }}
-          onPointerEnter={(event) => {
-            if (event.pointerType === 'mouse' && !shown?.pinned) {
-              setShown({ item, anchor: event.currentTarget, pinned: false });
-            }
-          }}
-          onPointerLeave={(event) => {
-            if (event.pointerType === 'mouse') {
-              setShown((current) => (current?.pinned ? current : null));
-            }
-          }}
-          onFocus={(event) => {
-            const anchor = event.currentTarget;
-            setShown((current) => (current?.pinned ? current : { item, anchor, pinned: false }));
-          }}
-          onBlur={() => setShown((current) => (current?.pinned ? current : null))}
-          onClick={(event) => {
-            // A tap shows the tooltip first; a second tap on the same item opens Wowhead.
-            if (lastPointer.current !== 'mouse' && !(isShown && shown?.pinned)) {
-              event.preventDefault();
-              setShown({ item, anchor: event.currentTarget, pinned: true });
-            }
-            lastPointer.current = 'mouse';
-          }}
+          {...tooltip.anchor(`item:${item.slot}`, 'link')}
         >
           <span className="gear-icon">
             {item.icon && (
@@ -182,6 +131,17 @@ export function CharacterGear({ characterId }: { characterId: string }) {
     );
   };
 
+  // What the shown tooltip is of: an item (`item:<slot>`) or a stat (`stat:<group>:<stat>`).
+  const shown = tooltip.shown;
+  const shownItem = shown?.key.startsWith('item:') ? items.get(shown.key.slice(5)) : undefined;
+  const shownStat = shown?.key.startsWith('stat:')
+    ? stats
+        ?.flatMap((group) =>
+          group.stats.map((stat) => [`stat:${group.key}:${stat.key}`, stat] as const),
+        )
+        .find(([key]) => key === shown.key)?.[1]
+    : undefined;
+
   return (
     <section className="character-gear" aria-label="Gear">
       <div className="gear-head">
@@ -193,94 +153,112 @@ export function CharacterGear({ characterId }: { characterId: string }) {
         <ul className="gear-column">{RIGHT.map(slot)}</ul>
         <ul className="gear-weapons">{WEAPONS.map(slot)}</ul>
       </div>
-      {shown && (
-        <ItemTooltip
-          id={`item-tooltip-${characterId}`}
-          item={shown.item}
+
+      <details className="character-stats" open={!statsCollapsed}>
+        <summary>
+          <span className="stats-chevron" aria-hidden="true">
+            <ChevronIcon />
+          </span>
+          <h3>Stats</h3>
+        </summary>
+        {stats && stats.length > 0 ? (
+          <div className="stat-groups">
+            {stats.map((group) => (
+              <StatGroup
+                key={group.key}
+                group={group}
+                anchor={(stat) => tooltip.anchor(`stat:${group.key}:${stat.key}`, 'button')}
+              />
+            ))}
+          </div>
+        ) : (
+          !loading && <p className="muted stats-none">The armory gave no stats.</p>
+        )}
+      </details>
+
+      {shown && (shownItem || shownStat) && (
+        <GameTooltip
+          id={tooltipId}
           anchor={shown.anchor}
           pinned={shown.pinned}
-        />
+          contentKey={shown.key}
+        >
+          {shownItem ? (
+            <>
+              <div className={`game-tooltip-name tq-${shownItem.quality}`}>{shownItem.name}</div>
+              <TooltipLines lines={shownItem.lines} />
+              {/* On a phone the tooltip is what a tap opened: the link is here too. */}
+              {shown.pinned && (
+                <a
+                  className="game-tooltip-link"
+                  href={shownItem.link}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  <ExternalIcon /> Wowhead
+                </a>
+              )}
+            </>
+          ) : (
+            shownStat && (
+              <>
+                <div className="game-tooltip-line game-tooltip-name">
+                  <span>{shownStat.name}</span>
+                  <span className="game-tooltip-right">{shownStat.value}</span>
+                </div>
+                <TooltipLines lines={shownStat.lines} />
+              </>
+            )
+          )}
+        </GameTooltip>
       )}
     </section>
   );
 }
 
-const GAP = 8;
-
 /**
- * An item's tooltip, over the page (in `<body>`, so nothing clips it and nothing moves): beside its
- * row when there is room, else under or over it, always inside the window.
+ * One of the character sheet's groups, folding: a stat per row, its name and its value (green when
+ * gear raises it, as the game writes it). A stat with more to say has a tooltip.
  */
-function ItemTooltip({
-  id,
-  item,
+function StatGroup({
+  group,
   anchor,
-  pinned,
 }: {
-  id: string;
-  item: EquippedItem;
-  anchor: HTMLElement;
-  pinned: boolean;
+  group: CharacterStatGroup;
+  anchor: (stat: CharacterStat) => TooltipAnchor;
 }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const [position, setPosition] = useState<CSSProperties>({
-    left: 0,
-    top: 0,
-    visibility: 'hidden',
-  });
-
-  useLayoutEffect(() => {
-    const tooltip = ref.current;
-    if (!tooltip) return;
-    const row = anchor.getBoundingClientRect();
-    const { width, height } = tooltip.getBoundingClientRect();
-    const viewWidth = document.documentElement.clientWidth;
-    const viewHeight = window.innerHeight;
-    const clamp = (value: number, max: number) => Math.max(GAP, Math.min(value, max));
-    let left: number;
-    let top: number;
-    if (row.right + GAP + width <= viewWidth - GAP) {
-      left = row.right + GAP;
-      top = clamp(row.top, viewHeight - height - GAP);
-    } else if (row.left - GAP - width >= GAP) {
-      left = row.left - GAP - width;
-      top = clamp(row.top, viewHeight - height - GAP);
-    } else {
-      left = clamp(row.left, viewWidth - width - GAP);
-      top =
-        row.bottom + GAP + height <= viewHeight - GAP
-          ? row.bottom + GAP
-          : clamp(row.top - GAP - height, viewHeight - height - GAP);
-    }
-    setPosition({ left, top });
-  }, [anchor, item, pinned]);
-
-  return createPortal(
-    <div
-      ref={ref}
-      id={id}
-      role="tooltip"
-      className={pinned ? 'item-tooltip item-tooltip-pinned' : 'item-tooltip'}
-      style={position}
-    >
-      <div className={`item-tooltip-name tq-${item.quality}`}>{item.name}</div>
-      {item.lines.map((line, index) =>
-        line.text === '' ? (
-          <div key={index} className="item-tooltip-gap" />
-        ) : (
-          <div key={index} className={`item-tooltip-line tone-${line.tone ?? 'white'}`}>
-            <span>{line.text}</span>
-            {line.right && <span className="item-tooltip-right">{line.right}</span>}
-          </div>
-        ),
-      )}
-      {/* On a phone the tooltip is what a tap opened: the link is here too. */}
-      {pinned && (
-        <a className="item-tooltip-link" href={item.link} target="_blank" rel="noreferrer">
-          <ExternalIcon /> Wowhead
-        </a>
-      )}
-    </div>,
-    document.body,
+  return (
+    <details className="stat-group" open>
+      <summary>
+        <span className="stats-chevron" aria-hidden="true">
+          <ChevronIcon />
+        </span>
+        <span className="stat-group-name">{group.name}</span>
+        {group.note && <span className="stat-group-note">{group.note}</span>}
+      </summary>
+      <ul className="stat-list">
+        {group.stats.map((stat) => {
+          const content = (
+            <>
+              <span className="stat-name">{stat.name}</span>
+              <span className={stat.tone ? `stat-value stat-${stat.tone}` : 'stat-value'}>
+                {stat.value}
+              </span>
+            </>
+          );
+          return (
+            <li key={stat.key}>
+              {stat.lines.length > 0 ? (
+                <button type="button" className="stat-row stat-row-more" {...anchor(stat)}>
+                  {content}
+                </button>
+              ) : (
+                <div className="stat-row">{content}</div>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </details>
   );
 }

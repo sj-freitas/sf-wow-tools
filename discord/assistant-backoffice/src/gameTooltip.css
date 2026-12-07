@@ -1,0 +1,100 @@
+/* ---- A game tooltip (GameTooltip): the game's own look (dark, its colours) in either theme ---- */
+
+.game-tooltip {
+  position: fixed;
+  z-index: 1000;
+  width: max-content;
+  max-width: min(340px, calc(100vw - 16px));
+  max-height: calc(100vh - 16px);
+  overflow-y: auto;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid #5c5f7a;
+  border-radius: 6px;
+  background: rgb(6 8 24 / 0.97);
+  box-shadow: 0 6px 24px rgb(0 0 0 / 0.45);
+  color: #ffffff;
+  font-size: 0.85rem;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  /* Shown by hovering: it mustn't catch the pointer. A tapped one has a link to press. */
+  pointer-events: none;
+}
+.game-tooltip-pinned {
+  pointer-events: auto;
+}
+.game-tooltip-name {
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+.game-tooltip-line {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.game-tooltip-right {
+  flex: none;
+  text-align: right;
+}
+.game-tooltip-gap {
+  height: 0.5rem;
+}
+.game-tooltip-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin-top: 0.5rem;
+  color: #8fb8ff;
+}
+
+.tq-poor {
+  color: #9d9d9d;
+}
+.tq-common {
+  color: #ffffff;
+}
+.tq-uncommon {
+  color: #1eff00;
+}
+.tq-rare {
+  color: #2d8cff;
+}
+.tq-epic {
+  color: #b048f8;
+}
+.tq-legendary {
+  color: #ff8000;
+}
+.tq-artifact {
+  color: #e6cc80;
+}
+.tq-heirloom {
+  color: #00ccff;
+}
+
+.tone-white {
+  color: #ffffff;
+}
+.tone-green {
+  color: #1eff00;
+}
+.tone-gold,
+.tone-flavor {
+  color: #ffd100;
+}
+.tone-gray {
+  color: #9d9d9d;
+}
+.tone-set {
+  padding-left: 0.75rem;
+  color: #ffff98;
+}
+.tone-set-missing {
+  padding-left: 0.75rem;
+  color: #9d9d9d;
+}
+.tone-transmog {
+  color: #ff80ff;
+}
+.tone-red {
+  color: #ff2020;
+}
