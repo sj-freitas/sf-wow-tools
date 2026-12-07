@@ -154,10 +154,8 @@ function CharacterView({
     ? 'You’re not in this guild'
     : 'Log in with Discord to open its roster';
   // Its gear and stats, from the armory: on its Bio tab under the bio, or first on a page without
-  // one (where its stats start folded, so their arrival doesn't push the professions down).
-  const gear = profile.armoryLink ? (
-    <CharacterGear characterId={profile.characterId} statsCollapsed={!profile.bioSupported} />
-  ) : null;
+  // one. The stats start folded, so their arrival pushes nothing down.
+  const gear = profile.armoryLink ? <CharacterGear characterId={profile.characterId} /> : null;
   return (
     <>
       <div className="tasks-head">

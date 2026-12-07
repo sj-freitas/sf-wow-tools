@@ -1012,16 +1012,21 @@ bio's permission model is different from the rest of the character.
 - **Stats**, in the same answer (`stats`, null when the armory gave the gear but not them):
   `<character>/statistics`, grouped and written like the game's own character sheet
   (`statGroups`, `src/armory/armory-statistics.ts`: Forever's groups from its client's
-  `PAPERDOLL_STATCATEGORIES`, what hides at 0, Block only with a shield), plus **Avoidance** against
-  a boss three levels up with the client's own maths (`GetEnemyChanceToMiss`, `GetEnemyCritChance`,
-  `GetEnemyCrushingBlowChance`: chance to be missed, dodge + parry + miss, with block, chance to be
-  crit and how much defense is missing, crushing blows) and **Resistances**. Each stat has its
-  tooltip lines (base and gear bonus, each part of a best-of). The page folds each group, and all of
-  them on a page without bios, where more follows. Retail-only stats in Blizzard's answer (mastery,
-  versatility, its Avoidance rating) are left out.
+  `PAPERDOLL_STATCATEGORIES`, Block only with a shield), without its Weapons group: General (health,
+  and mana only, never rage or energy), Attributes, Enhancements (all of them, 0 included: attack
+  power, hit, crit, haste, expertise as a percentage, armor penetration, spell power, healing, spell
+  penetration), Defense, **Avoidance** against a boss three levels up with the client's own maths
+  (`GetEnemyChanceToMiss`, `GetEnemyCritChance`: chance to be missed, dodge + parry + miss, with
+  block, chance to be crit and how much defense is missing) and **Resistances**. Each stat has its
+  tooltip lines (base and gear bonus, each part of a best-of). Units, watched against guildmates'
+  gear: hit, crit, haste and expertise come as percentages ("+10 Expertise" answers 1), spell power,
+  healing and spell penetration as points. The page shows them folded under **Stats**; each group
+  folds too. Retail-only stats in Blizzard's answer (mastery, versatility, its Avoidance rating) are
+  left out.
 - **Recipe tooltips:** `GET /api/characters/:characterId/recipes/:kind/:id` (anyone; `kind` `spell`,
   or `item` when the addon only gave the item made) is what the page shows on hovering (or tapping)
-  one of its recipes (`RecipeTooltipService`): Wowhead's tooltip for the recipe's spell gives its
+  one of its recipes, and `GET /api/guilds/:guildId/recipes/:kind/:id` (logged in) the same on the
+  guild's Professions page, in the guild's game version (`RecipeTooltipService`): Wowhead's tooltip for the recipe's spell gives its
   tools, reagents with their counts, description and the item it makes with how many
   (`parseWowheadRecipe`, `src/armory/recipe-tooltip.ts`; Blizzard's recipes aren't keyed by spell),
   and the version's game data gives that item's tooltip in the gear's format

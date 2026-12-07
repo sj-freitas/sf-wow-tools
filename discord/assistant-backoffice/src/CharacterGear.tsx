@@ -39,19 +39,12 @@ const SLOT_NAMES: Record<string, string> = {
 /**
  * What a character is wearing, from Blizzard's armory: each slot with its item's icon and name in
  * its quality's colour (its enchantment under it), linking to Wowhead, then its stats as the
- * game's character sheet groups them, each group folding. Items and stats have the game's
- * tooltips: on hover or keyboard focus, or a first tap on a phone (a second tap on an item follows
- * its link, which the tooltip also has). Every slot is always there, empty or loading, and so is
- * the Stats heading, so nothing moves when the answer arrives. `statsCollapsed`: the stats start
- * folded (where more of the page follows them, so their arrival pushes nothing down).
+ * game's character sheet groups them, folded until opened, each group folding too. Items and stats
+ * have the game's tooltips: on hover or keyboard focus, or a first tap on a phone (a second tap on
+ * an item follows its link, which the tooltip also has). Every slot is always there, empty or
+ * loading, and so is the Stats heading, so nothing moves when the answer arrives.
  */
-export function CharacterGear({
-  characterId,
-  statsCollapsed = false,
-}: {
-  characterId: string;
-  statsCollapsed?: boolean;
-}) {
+export function CharacterGear({ characterId }: { characterId: string }) {
   const [equipment, setEquipment] = useState<CharacterEquipment | null>(null);
   const [error, setError] = useState<string | null>(null);
   const tooltipId = `game-tooltip-${characterId}`;
@@ -154,7 +147,7 @@ export function CharacterGear({
         <ul className="gear-weapons">{WEAPONS.map(slot)}</ul>
       </div>
 
-      <details className="character-stats" open={!statsCollapsed}>
+      <details className="character-stats">
         <summary>
           <span className="stats-chevron" aria-hidden="true">
             <ChevronIcon />

@@ -21,17 +21,27 @@ export interface RecipeTooltip {
 
 const recipeTooltips = new Map<string, Promise<RecipeTooltip>>();
 
-/** A character's recipe's tooltip (anyone may ask), asked once while the page is open. */
+/**
+ * Where a recipe's tooltip is asked: a character's recipes (anyone may ask) or a guild's (its
+ * members), which tell the API the game version.
+ */
+export type RecipeSource = { characterId: string } | { guildId: string };
+
+/** A recipe's tooltip, asked once while the page is open. */
 export function fetchRecipeTooltip(
-  characterId: string,
+  source: RecipeSource,
   recipe: Pick<Recipe, 'kind' | 'id'>,
 ): Promise<RecipeTooltip> {
-  const key = `${characterId}:${recipe.kind}:${recipe.id}`;
+  const base =
+    'characterId' in source
+      ? `/api/characters/${source.characterId}`
+      : `/api/guilds/${source.guildId}`;
+  const key = `${base}:${recipe.kind}:${recipe.id}`;
   let tooltip = recipeTooltips.get(key);
   if (!tooltip) {
     tooltip = request<RecipeTooltip>(
       'GET',
-      `/api/characters/${characterId}/recipes/${recipe.kind}/${recipe.id}`,
+      `${base}/recipes/${recipe.kind}/${recipe.id}`,
       undefined,
       { redirectOn401: false },
     );

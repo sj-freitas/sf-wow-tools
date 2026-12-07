@@ -3,12 +3,16 @@ import type { TooltipLine } from './armory-equipment';
 /**
  * A character's stats, as the armory's `/profile/wow/character/<slug>/statistics` answers (Forever's,
  * watched answering in December 2026), grouped and written the way the game's own character sheet
- * does: the groups, their order, which stat hides at 0 and Block only with a shield are from
- * Forever's client (`Blizzard_UIPanels_Game/Camelot/PaperDollFrameConstants.lua`,
- * `PAPERDOLL_STATCATEGORIES`), and the Avoidance group is the client's own maths against a higher
- * level attacker (`Camelot/PaperDollFrameStats.lua`: `GetEnemyChanceToMiss`,
- * `GetEnemyCritChance`, `GetEnemyCrushingBlowChance`). Retail's stats in the same answer
- * (mastery, versatility, its Avoidance rating, leech, speed) don't exist in Forever and are left out.
+ * does: the groups, their order and Block only with a shield are from Forever's client
+ * (`Blizzard_UIPanels_Game/Camelot/PaperDollFrameConstants.lua`, `PAPERDOLL_STATCATEGORIES`), and
+ * the Avoidance group is the client's own maths against a higher level attacker
+ * (`Camelot/PaperDollFrameStats.lua`: `GetEnemyChanceToMiss`, `GetEnemyCritChance`). Unlike the
+ * game's sheet, there is no Weapons group, power is shown for mana only, and every Enhancement is
+ * shown, 0 included. Units, watched against guildmates' gear: hit, crit, haste and expertise are
+ * percentages (+10 Expertise answers 1), spell power, healing and spell penetration whole points;
+ * armor penetration is written in points, as the client writes it. Retail's stats in the same
+ * answer (mastery, versatility, its Avoidance rating, leech, speed) don't exist in Forever and are
+ * left out.
  */
 
 /** One stat's line: its name, its value as the game writes it, and its tooltip. */
@@ -52,16 +56,8 @@ export interface StatisticsResponse {
   spirit?: BaseEffective;
   attack_power?: number;
   ranged_attack_power?: number;
-  main_hand_damage_min?: number;
-  main_hand_damage_max?: number;
-  main_hand_speed?: number;
-  main_hand_dps?: number;
-  off_hand_damage_min?: number;
+  /** Above 0 with a weapon in the off hand (a shield's is 0). */
   off_hand_damage_max?: number;
-  off_hand_speed?: number;
-  off_hand_dps?: number;
-  ranged_damage_min?: number;
-  ranged_damage_max?: number;
   melee_hit?: Rated;
   ranged_hit?: Rated;
   spell_hit?: Rated;
@@ -71,7 +67,9 @@ export interface StatisticsResponse {
   melee_haste?: Rated;
   ranged_haste?: Rated;
   spell_haste?: Rated;
+  /** Already a percentage (watched: "+10 Expertise" on gear answers 1). */
   expertise?: number;
+  off_hand_expertise?: number;
   armor_penetration?: number;
   spell_power?: number;
   spell_healing?: number;
@@ -99,7 +97,6 @@ const SKILL_PER_LEVEL = 5;
 const PER_SKILL_POINT = 0.04;
 const BASE_ENEMY_MISS = 5;
 const BASE_ENEMY_CRIT = 5;
-const CRUSHING_MIN_SKILL_DIFF = 15;
 /** A boss is three levels above: the level the client's tooltips mark with a skull. */
 const BOSS_LEVELS_ABOVE = 3;
 const clampPercent = (value: number) => Math.max(0, Math.min(100, value));
@@ -129,10 +126,9 @@ function baseStat(key: string, name: string, stat: BaseEffective | undefined): S
 }
 
 /** A percentage the game shows as the best of melee, ranged and spell, each in the tooltip. */
-function bestOf(key: string, name: string, parts: [string, Rated | undefined][]): StatDto | null {
+function bestOf(key: string, name: string, parts: [string, Rated | undefined][]): StatDto {
   const values = parts.map(([label, rated]) => [label, num(rated?.value), rated] as const);
-  const best = Math.max(...values.map(([, value]) => value));
-  if (best <= 0) return null;
+  const best = Math.max(0, ...values.map(([, value]) => value));
   return {
     key,
     name,
@@ -147,52 +143,33 @@ function bestOf(key: string, name: string, parts: [string, Rated | undefined][])
   };
 }
 
-/** A number that hides at 0, like most of the game's Enhancements. */
-function plain(
-  key: string,
-  name: string,
-  value: number | undefined,
-  text?: string,
-): StatDto | null {
-  const amount = num(value);
-  if (amount <= 0) return null;
-  return { key, name, value: whole(amount), lines: text ? [{ text }] : [] };
-}
-
-/** A weapon's damage range, with its speed and damage per second in the tooltip. */
-function damage(
-  key: string,
-  name: string,
-  min: number | undefined,
-  max: number | undefined,
-  speed?: number,
-  dps?: number,
-): StatDto | null {
-  if (num(max) <= 0) return null;
-  const lines: TooltipLine[] = [];
-  if (num(speed) > 0) lines.push({ text: 'Attack speed', right: num(speed).toFixed(2) });
-  if (num(dps) > 0) lines.push({ text: 'Damage per second', right: num(dps).toFixed(1) });
-  return { key, name, value: `${whole(num(min))} – ${whole(num(max))}`, lines };
-}
+/** A number of points (0 included), as the game writes Spell Power or Armor Penetration. */
+const points = (key: string, name: string, value: number | undefined): StatDto => ({
+  key,
+  name,
+  value: whole(num(value)),
+  lines: [],
+});
 
 const present = <T>(values: (T | null)[]): T[] =>
   values.filter((value): value is T => value !== null);
 
 /**
- * The stat groups of the game's character sheet, plus Avoidance and Resistances. `level` is the
- * character's (its defense cap and a boss's level), `hasShield` whether it wears one (Block).
+ * The stat groups of the game's character sheet (without its Weapons), plus Avoidance and
+ * Resistances. Power is shown for mana only (rage and energy are always 100). Enhancements are all
+ * shown, 0 included, with Attack Power among them. `level` is the character's (its defense cap and
+ * a boss's level), `hasShield` whether it wears one (Block).
  */
 export function statGroups(
   body: StatisticsResponse,
   { level, hasShield }: { level: number; hasShield: boolean },
 ): StatGroupDto[] {
-  const powerName = body.power_type?.name?.trim();
   const general = present([
     typeof body.health === 'number'
       ? { key: 'health', name: 'Health', value: whole(body.health), lines: [] }
       : null,
-    powerName && num(body.power) > 0
-      ? { key: 'power', name: powerName, value: whole(num(body.power)), lines: [] }
+    body.power_type?.name?.trim() === 'Mana' && num(body.power) > 0
+      ? { key: 'mana', name: 'Mana', value: whole(num(body.power)), lines: [] }
       : null,
   ]);
 
@@ -204,29 +181,11 @@ export function statGroups(
     baseStat('spirit', 'Spirit', body.spirit),
   ]);
 
-  const weapons = present([
-    damage(
-      'main-hand',
-      'Main Hand',
-      body.main_hand_damage_min,
-      body.main_hand_damage_max,
-      body.main_hand_speed,
-      body.main_hand_dps,
-    ),
-    damage(
-      'off-hand',
-      'Off Hand',
-      body.off_hand_damage_min,
-      body.off_hand_damage_max,
-      body.off_hand_speed,
-      body.off_hand_dps,
-    ),
-    damage('ranged', 'Ranged', body.ranged_damage_min, body.ranged_damage_max),
-    plain('attack-power', 'Attack Power', body.attack_power),
-    plain('ranged-attack-power', 'Ranged Attack Power', body.ranged_attack_power),
-  ]);
-
-  const enhancements = present([
+  // Expertise is a percentage already (main hand, and off hand with a second weapon).
+  const expertise = num(body.expertise);
+  const enhancements: StatDto[] = [
+    points('attack-power', 'Attack Power', body.attack_power),
+    points('ranged-attack-power', 'Ranged Attack Power', body.ranged_attack_power),
     bestOf('hit', 'Hit Chance', [
       ['Melee', body.melee_hit],
       ['Ranged', body.ranged_hit],
@@ -242,12 +201,24 @@ export function statGroups(
       ['Ranged', body.ranged_haste],
       ['Spell', body.spell_haste],
     ]),
-    plain('expertise', 'Expertise', body.expertise),
-    plain('armor-penetration', 'Armor Penetration', body.armor_penetration),
-    plain('spell-power', 'Spell Power', body.spell_power),
-    plain('healing', 'Bonus Healing', body.spell_healing),
-    plain('spell-penetration', 'Spell Penetration', body.spell_penetration),
-  ]);
+    {
+      key: 'expertise',
+      name: 'Expertise',
+      value: percent(expertise),
+      lines: [
+        { text: 'Main hand', right: percent(expertise) },
+        ...(num(body.off_hand_damage_max) > 0
+          ? [{ text: 'Off hand', right: percent(num(body.off_hand_expertise)) }]
+          : []),
+        { text: '' },
+        { text: '10 expertise on gear is 1%.', tone: 'gold' as const },
+      ],
+    },
+    points('armor-penetration', 'Armor Penetration', body.armor_penetration),
+    points('spell-power', 'Spell Power', body.spell_power),
+    points('healing', 'Bonus Healing', body.spell_healing),
+    points('spell-penetration', 'Spell Penetration', body.spell_penetration),
+  ];
 
   // Defense: above the level's cap (5 per level) it adds 0.04% dodge, block and parry per point,
   // and takes as much off the chance to be hit and crit (the game's Defense tooltip).
@@ -287,9 +258,6 @@ export function statGroups(
   const skillDiff = bossLevel * SKILL_PER_LEVEL - defenseSkill;
   const miss = clampPercent(BASE_ENEMY_MISS - skillDiff * PER_SKILL_POINT);
   const critTaken = clampPercent(BASE_ENEMY_CRIT + skillDiff * PER_SKILL_POINT);
-  // Crushing blows only count defense up to the level's cap.
-  const crushDiff = bossLevel * SKILL_PER_LEVEL - Math.min(defenseSkill, defenseCap);
-  const crushing = crushDiff < CRUSHING_MIN_SKILL_DIFF ? 0 : clampPercent(crushDiff * 2 - 15);
   const avoidance = miss + dodge + parry;
   const withBlock = avoidance + block;
   const avoidanceGroup: StatDto[] =
@@ -345,18 +313,6 @@ export function statGroups(
                     },
                   ],
           },
-          {
-            key: 'crushing',
-            name: 'Crushing blows',
-            value: percent(crushing),
-            lines: [
-              {
-                text: `2% per point of the boss's ${bossLevel * 5} weapon skill over ${defenseCap}, less 15%`,
-                tone: 'gold',
-              },
-              { text: 'Defense above the cap doesn’t lower it.', tone: 'gold' },
-            ],
-          },
         ]
       : [];
 
@@ -371,7 +327,6 @@ export function statGroups(
   return [
     { key: 'general', name: 'General', stats: general },
     { key: 'attributes', name: 'Attributes', stats: attributes },
-    { key: 'weapons', name: 'Weapons', stats: weapons },
     { key: 'enhancements', name: 'Enhancements', stats: enhancements },
     { key: 'defense', name: 'Defense', stats: defense },
     {

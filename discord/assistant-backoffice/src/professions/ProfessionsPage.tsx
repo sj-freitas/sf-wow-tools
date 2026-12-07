@@ -4,9 +4,12 @@ import { characterPath } from '../format';
 import { fuzzyWordsScore } from '../fuzzy';
 import { characterPagePath, guildPath, professionSlug } from '../guildPath';
 import type { Guild } from '../types';
+import { GameTooltip } from '../GameTooltip';
 import { ChevronIcon, HammerIcon } from '../Icons';
 import { SkeletonLines } from '../Loading';
 import { OneLine } from '../OneLine';
+import { useGameTooltip, type TooltipAnchor } from '../useGameTooltip';
+import { RecipeTooltipBody } from './RecipeTooltipBody';
 import { ADDON_URL, ImportProfessionsDrawer } from './ImportProfessionsDrawer';
 import { fetchGuildProfessions, professionSections, type GuildProfessions } from './professionsApi';
 import './professions.css';
@@ -28,6 +31,11 @@ export function ProfessionsPage({ guild }: { guild: Guild }) {
   const target = craftId && /^\d+$/.test(craftId) ? Number(craftId) : null;
   const { pathname } = useLocation();
   const showCrafters = pathname.endsWith('/crafters');
+  // Each recipe's tooltip (what it makes, its stats, its reagents): on hover, focus or a tap.
+  const tooltip = useGameTooltip(`recipe-tooltip-${guild.id}`);
+  const tooltipRecipe = tooltip.shown
+    ? data?.recipes.find((recipe) => `${recipe.kind}:${recipe.id}` === tooltip.shown?.key)
+    : undefined;
   // `/professions/import`: the import panel open, so it can be linked to (a character's page does).
   const importing = pathname.endsWith('/professions/import');
   const navigate = useNavigate();
@@ -174,6 +182,9 @@ export function ProfessionsPage({ guild }: { guild: Guild }) {
                     characters={characters}
                     target={target}
                     showCrafters={showCrafters}
+                    tooltipAnchor={(recipe) =>
+                      tooltip.anchor(`${recipe.kind}:${recipe.id}`, 'link')
+                    }
                     open={
                       (expanded || targetProfessions.has(profession)) !== toggled.has(profession)
                     }
@@ -191,6 +202,20 @@ export function ProfessionsPage({ guild }: { guild: Guild }) {
           )}
         </>
       )}
+      {tooltipRecipe && tooltip.shown && (
+        <GameTooltip
+          id={`recipe-tooltip-${guild.id}`}
+          anchor={tooltip.shown.anchor}
+          pinned={tooltip.shown.pinned}
+          contentKey={tooltip.shown.key}
+        >
+          <RecipeTooltipBody
+            source={{ guildId: guild.id }}
+            recipe={tooltipRecipe}
+            pinned={tooltip.shown.pinned}
+          />
+        </GameTooltip>
+      )}
     </div>
   );
 }
@@ -206,6 +231,7 @@ function ProfessionSection({
   characters,
   target,
   showCrafters,
+  tooltipAnchor,
   open,
   onToggle,
 }: {
@@ -216,6 +242,8 @@ function ProfessionSection({
   /** The linked recipe's id: scrolled to and marked; `showCrafters` opens its characters. */
   target: number | null;
   showCrafters: boolean;
+  /** The props of a recipe's link that show its tooltip. */
+  tooltipAnchor: (recipe: Recipe) => TooltipAnchor;
   open: boolean;
   onToggle: () => void;
 }) {
@@ -244,6 +272,7 @@ function ProfessionSection({
               recipe={recipe}
               linked={recipe.id === target}
               showCrafters={recipe.id === target && showCrafters}
+              tooltipAnchor={tooltipAnchor(recipe)}
               crafters={recipe.crafterIds
                 .map((id) => characters.get(id))
                 .filter((c) => c !== undefined)
@@ -266,6 +295,7 @@ function RecipeRow({
   crafters,
   linked,
   showCrafters,
+  tooltipAnchor,
 }: {
   guild: Guild;
   recipe: Recipe;
@@ -274,6 +304,8 @@ function RecipeRow({
   linked: boolean;
   /** Its characters open from the start. */
   showCrafters: boolean;
+  /** Its link's props for its tooltip (on hover, focus, or a first tap on a phone). */
+  tooltipAnchor: TooltipAnchor;
 }) {
   const [showing, setShowing] = useState(showCrafters);
   const row = useRef<HTMLLIElement>(null);
@@ -289,7 +321,12 @@ function RecipeRow({
           href={recipe.url}
           target="_blank"
           rel="noreferrer"
-          onClick={(event) => event.stopPropagation()}
+          {...tooltipAnchor}
+          onClick={(event) => {
+            // The link (or, on a phone, its tooltip) doesn't open the row's characters.
+            event.stopPropagation();
+            tooltipAnchor.onClick(event);
+          }}
         >
           {recipe.icon && <img src={iconUrl(recipe.icon)} alt="" loading="lazy" />}
           <span>{recipe.name ?? `${recipe.kind === 'spell' ? 'Spell' : 'Item'} ${recipe.id}`}</span>

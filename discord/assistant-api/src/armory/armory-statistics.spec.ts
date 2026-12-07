@@ -20,9 +20,10 @@ describe('statGroups', () => {
   const stat = (group: string, key: string) =>
     groups.find((g) => g.key === group)!.stats.find((s) => s.key === key)!;
 
-  it('writes the character sheet’s groups and values as the game does, hiding what is 0', () => {
+  it('writes the character sheet’s groups and values as the game does, every enhancement too', () => {
     assert.deepEqual(valuesOf(groups), {
-      general: { Health: '7,169', Rage: '100' },
+      // Rage isn't shown: only mana is.
+      general: { Health: '7,169' },
       attributes: {
         Strength: '267',
         Agility: '120',
@@ -30,13 +31,18 @@ describe('statGroups', () => {
         Intellect: '30',
         Spirit: '45',
       },
-      weapons: {
-        'Main Hand': '192 – 254',
-        Ranged: '142 – 189',
+      enhancements: {
         'Attack Power': '712',
         'Ranged Attack Power': '298',
+        'Hit Chance': '4.0%',
+        'Critical Strike': '11.0%',
+        Haste: '0.0%',
+        Expertise: '0.0%',
+        'Armor Penetration': '0',
+        'Spell Power': '0',
+        'Bonus Healing': '0',
+        'Spell Penetration': '0',
       },
-      enhancements: { 'Hit Chance': '4.0%', 'Critical Strike': '11.0%' },
       defense: {
         Defense: '442',
         Dodge: '13.6%',
@@ -49,7 +55,6 @@ describe('statGroups', () => {
         Avoidance: '38.4%',
         'With block': '54.1%',
         'Chance to be crit': '0.0%',
-        'Crushing blows': '15.0%',
       },
       resistances: { Fire: '16', Nature: '8', Frost: '8', Shadow: '8', Arcane: '8' },
     });
@@ -100,7 +105,34 @@ describe('statGroups', () => {
     ]);
   });
 
-  it('gives no groups for an empty answer', () => {
-    assert.deepEqual(statGroups({}, { level: 60, hasShield: false }), []);
+  it('shows mana, and expertise as the percentage the armory gives', () => {
+    // A guildmate's: "+10 Expertise" on gear answers 1, and a second weapon has its own.
+    const caster = statGroups(
+      {
+        ...BODY,
+        power: 4210,
+        power_type: { name: 'Mana' },
+        expertise: 1,
+        off_hand_expertise: 0.5,
+        off_hand_damage_max: 80,
+      },
+      { level: 60, hasShield: false },
+    );
+    assert.equal(valuesOf(caster).general.Mana, '4,210');
+    const expertise = caster
+      .find((g) => g.key === 'enhancements')!
+      .stats.find((s) => s.key === 'expertise')!;
+    assert.equal(expertise.value, '1.0%');
+    assert.deepEqual(expertise.lines.slice(0, 2), [
+      { text: 'Main hand', right: '1.0%' },
+      { text: 'Off hand', right: '0.5%' },
+    ]);
+  });
+
+  it('gives only the enhancements, at 0, for an empty answer', () => {
+    assert.deepEqual(
+      statGroups({}, { level: 60, hasShield: false }).map((group) => group.key),
+      ['enhancements'],
+    );
   });
 });

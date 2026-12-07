@@ -161,7 +161,7 @@ a.gear-item[aria-describedby] {
   --q: var(--q-heirloom);
 }
 
-/* ---- Its stats: the character sheet's groups, each folding; the heading is always there ---- */
+/* ---- Its stats: folded under a heading that is always there; the character sheet's groups ---- */
 
 .character-stats {
   margin-top: 1.25rem;
@@ -200,12 +200,12 @@ details[open] > summary > .stats-chevron svg {
   margin: 0;
 }
 
-/* As many columns as fit, each group as tall as its stats; one column on a phone. */
+/* As many columns as fit, the groups side by side as tall as each other; one column on a phone. */
 .stat-groups {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
   gap: 0.75rem 1rem;
-  align-items: start;
+  align-items: stretch;
 }
 .stat-group {
   min-width: 0;

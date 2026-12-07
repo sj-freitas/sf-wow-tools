@@ -78,12 +78,14 @@ describe('RecipeTooltipService', () => {
   let urls: string[];
   let itemLookups: number[];
   let character: { gameVersion: string; region: string } | null;
+  let guild: { gameVersion: string; region: string } | null;
   let service: RecipeTooltipService;
 
   beforeEach(() => {
     urls = [];
     itemLookups = [];
     character = { gameVersion: 'Forever', region: 'EU' };
+    guild = { gameVersion: 'Forever', region: 'EU' };
     const armory = {
       configured: true,
       item: async (_query: unknown, id: number) => {
@@ -93,6 +95,7 @@ describe('RecipeTooltipService', () => {
     } as unknown as ArmoryService;
     const prisma = {
       character: { findUnique: async () => character },
+      guild: { findUnique: async () => guild },
     } as unknown as PrismaService;
     service = new RecipeTooltipService(armory, prisma, new CacheService(new MemoryCacheStore()));
     service.fetcher = async (input) => {
@@ -116,6 +119,14 @@ describe('RecipeTooltipService', () => {
     assert.ok(texts.includes('+8 Strength'));
     assert.ok(texts.includes('Tools: Blacksmith Hammer'));
     assert.deepEqual(tooltip.lines.at(-5), { text: 'Mithril Bar', right: '16', tone: 'reagent' });
+  });
+
+  it('gives a guild’s recipe in its version’s data, the same cached answer', async () => {
+    const fromCharacter = await service.forCharacter('c1', 'spell', 10001);
+    assert.deepEqual(await service.forGuild('g1', 'spell', 10001), fromCharacter);
+    assert.equal(urls.length, 1);
+    guild = null;
+    await assert.rejects(service.forGuild('g2', 'spell', 10001), NotFoundException);
   });
 
   it('asks once for a while', async () => {

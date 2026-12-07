@@ -6,7 +6,7 @@ import { QUALITIES, tooltipLines, type TooltipLine } from './armory-equipment';
 import { ArmoryError, ArmoryService } from './armory.service';
 import { parseWowheadRecipe, plainText, recipeLines } from './recipe-tooltip';
 
-/** A recipe's tooltip on a character's page: its name in its item's quality, and its lines. */
+/** A recipe's tooltip: its name in its item's quality, and its lines. */
 export interface RecipeTooltipDto {
   name: string;
   /** The quality of the item it makes (`common` when it makes none, or for an enchantment). */
@@ -21,7 +21,7 @@ const REQUEST_TIMEOUT_MS = 8000;
 const TOOLTIP_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
 /**
- * Recipes' tooltips for a character's professions: what the recipe makes (its stats from Blizzard's
+ * Recipes' tooltips, for a character's professions or a guild's: what the recipe makes (its stats from Blizzard's
  * game data, in the gear's tooltip format) and what it takes (its reagents and tools, from
  * Wowhead's tooltip for the recipe's spell, since Blizzard's API doesn't key recipes by spell).
  * Each is cached a week, so hovering a list asks once.
@@ -39,6 +39,7 @@ export class RecipeTooltipService {
   /** For tests: how Wowhead is asked. */
   fetcher: typeof fetch = (input, init) => fetch(input, init);
 
+  /** A recipe in a character's game version and region. */
   async forCharacter(
     characterId: string,
     kind: 'spell' | 'item',
@@ -49,15 +50,33 @@ export class RecipeTooltipService {
       select: { gameVersion: true, region: true },
     });
     if (!character) throw new NotFoundException('Character not found');
-    const path = getGame(character.gameVersion)?.wowheadPath ?? 'classic';
-    const namespace = armoryNamespaceFor(character.gameVersion, character.region);
+    return this.forGame(character, kind, id);
+  }
+
+  /** A recipe in a guild's game version and region (its Professions page). */
+  async forGuild(guildId: string, kind: 'spell' | 'item', id: number): Promise<RecipeTooltipDto> {
+    const guild = await this.prisma.guild.findUnique({
+      where: { id: guildId },
+      select: { gameVersion: true, region: true },
+    });
+    if (!guild) throw new NotFoundException('Guild not found');
+    return this.forGame(guild, kind, id);
+  }
+
+  private async forGame(
+    game: { gameVersion: string; region: string },
+    kind: 'spell' | 'item',
+    id: number,
+  ): Promise<RecipeTooltipDto> {
+    const path = getGame(game.gameVersion)?.wowheadPath ?? 'classic';
+    const namespace = armoryNamespaceFor(game.gameVersion, game.region);
     return this.cache.getOrLoad<RecipeTooltipDto>(
       `recipe-tooltip:${path}:${namespace ?? '-'}:${kind}:${id}`,
       TOOLTIP_TTL_MS,
       async () => {
         const wowhead = await this.wowhead(path, kind, id);
         if (kind === 'item') {
-          const item = await this.itemOf(namespace, character.region, id);
+          const item = await this.itemOf(namespace, game.region, id);
           return {
             name: item?.name?.trim() || wowhead.name,
             quality: qualityOf(item?.quality?.type) ?? wowhead.quality,
@@ -66,7 +85,7 @@ export class RecipeTooltipService {
         }
         const recipe = parseWowheadRecipe(wowhead.html);
         const item = recipe.creates
-          ? await this.itemOf(namespace, character.region, recipe.creates.id)
+          ? await this.itemOf(namespace, game.region, recipe.creates.id)
           : null;
         return {
           name: wowhead.name,

@@ -1,7 +1,12 @@
 import { useEffect, useState } from 'react';
 import { TooltipLines } from '../GameTooltip';
 import { ExternalIcon } from '../Icons';
-import { fetchRecipeTooltip, type Recipe, type RecipeTooltip } from './professionsApi';
+import {
+  fetchRecipeTooltip,
+  type Recipe,
+  type RecipeSource,
+  type RecipeTooltip,
+} from './professionsApi';
 
 /** How long a recipe is hovered before it is asked for: a pointer passing over a list asks nothing. */
 const ASK_AFTER_MS = 150;
@@ -12,12 +17,12 @@ const ASK_AFTER_MS = 150;
  * A tapped (pinned) one has the Wowhead link.
  */
 export function RecipeTooltipBody({
-  characterId,
+  source,
   recipe,
   pinned,
 }: {
-  characterId: string;
-  recipe: Recipe;
+  source: RecipeSource;
+  recipe: Pick<Recipe, 'kind' | 'id' | 'name' | 'url'>;
   pinned: boolean;
 }) {
   const key = `${recipe.kind}:${recipe.id}`;
@@ -26,7 +31,7 @@ export function RecipeTooltipBody({
   useEffect(() => {
     let live = true;
     const timer = window.setTimeout(() => {
-      fetchRecipeTooltip(characterId, { kind: recipe.kind, id: recipe.id })
+      fetchRecipeTooltip(source, { kind: recipe.kind, id: recipe.id })
         .then((tooltip) => live && setAnswer({ key, tooltip }))
         .catch(() => live && setAnswer({ key, failed: true }));
     }, ASK_AFTER_MS);
@@ -34,7 +39,9 @@ export function RecipeTooltipBody({
       live = false;
       window.clearTimeout(timer);
     };
-  }, [characterId, recipe.kind, recipe.id, key]);
+    // The source is the page's: a new object each render, but the same character or guild.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [recipe.kind, recipe.id, key]);
 
   const current = answer?.key === key ? answer : undefined;
   const name =

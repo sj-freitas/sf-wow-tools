@@ -263,7 +263,7 @@ export function CharacterProfessions({
           contentKey={tooltip.shown.key}
         >
           <RecipeTooltipBody
-            characterId={characterId}
+            source={{ characterId }}
             recipe={tooltipRecipe}
             pinned={tooltip.shown.pinned}
           />
