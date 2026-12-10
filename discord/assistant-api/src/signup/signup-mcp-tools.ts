@@ -72,9 +72,10 @@ const recurringConfig = (fields: RecurringFields, current: Record<string, unknow
 });
 
 /**
- * Event sign-ups in the MCP server (`/api/mcp`): list, read and create events, with the same
- * rules as the backoffice (`SignupUserEventsService`). Registered from here so the sign-up
- * feature stays removable on its own: without `src/signup/`, the MCP server just lacks these.
+ * Event sign-ups in the MCP server (`/api/mcp`): list, read and create events and save their raid
+ * setup, with the same rules as the backoffice (`SignupUserEventsService`). Registered from here
+ * so the sign-up feature stays removable on its own: without `src/signup/`, the MCP server just
+ * lacks these.
  */
 @Injectable()
 export class SignupMcpTools implements OnModuleInit {
@@ -117,11 +118,44 @@ export class SignupMcpTools implements OnModuleInit {
       {
         title: 'Get sign-up event',
         description:
-          'One event: its details, who signed up (status, character, role), the raid setup and assignments. Members of the guild.',
+          "One event: its details, who signed up (each sign-up's id, player's Discord id and name, character with class and level, role, status, and group and place in the raid setup, null on the bench), the raid roles and assignments. Members of the guild.",
         inputSchema: { guildId, eventId: z.string() },
         annotations: { readOnlyHint: true },
       },
       (args) => toolResult(() => this.userEvents.get(user, args.guildId, args.eventId)),
+    );
+
+    server.registerTool(
+      'save_raid_setup',
+      {
+        title: 'Save raid setup',
+        description:
+          "Saves an event's raid setup (who is in which group) without posting it in Discord. groups[0] is group 1: each group lists sign-up ids (entries[].id from get_event) in place order, and every other sign-up goes to the bench. It replaces the whole setup; the leader, assists and master looter stay as they are. A Characters event has 8 groups of 5; a Members event one list (Invited) of any length. Absent sign-ups can't be placed. When the setup is already posted (get_event's setupPostUrl), saving edits that message, so it is refused unless updatePostedSetup is true. Officers and the event's owner. Returns the setup by name.",
+        inputSchema: {
+          guildId,
+          eventId: z.string(),
+          groups: z
+            .array(z.array(z.string()))
+            .describe(
+              "Group 1 first: each group's sign-up ids in place order; [] for an empty group",
+            ),
+          updatePostedSetup: z
+            .boolean()
+            .optional()
+            .describe('Only when the setup is posted in Discord: true to edit that message too'),
+        },
+        annotations: { idempotentHint: true },
+      },
+      (args) =>
+        toolResult(() =>
+          this.userEvents.saveSetup(
+            user,
+            args.guildId,
+            args.eventId,
+            args.groups,
+            args.updatePostedSetup === true,
+          ),
+        ),
     );
 
     server.registerTool(

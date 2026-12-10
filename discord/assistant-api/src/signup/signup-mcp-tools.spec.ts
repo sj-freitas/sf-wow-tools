@@ -70,6 +70,10 @@ async function connect(canCreate: boolean, isOfficer = true) {
       return { id: 'e1' };
     },
     context: async () => ({ guild }),
+    saveSetup: async (...args: unknown[]) => {
+      calls.push(args);
+      return { groups: [], bench: [], setupPostUrl: null };
+    },
   } as unknown as SignupUserEventsService;
   const config = { get: (key: string) => (key === 'SITE_URL' ? 'https://guild.test' : undefined) };
   const registry = new McpToolRegistry();
@@ -104,6 +108,7 @@ describe('SignupMcpTools', () => {
       [
         'list_events',
         'get_event',
+        'save_raid_setup',
         'create_event',
         'create_recurring_event',
         'update_recurring_event',
@@ -138,6 +143,25 @@ describe('SignupMcpTools', () => {
     const result = await call({ guildId: 'g1', title: 'Naxx', date: '2026-11-01', time: '20:00' });
     assert.equal(result.isError, true);
     assert.match(text(result), /Only Officers and EventCreators/);
+  });
+
+  it("saves an event's raid setup as the user, never editing a posted one unless asked", async () => {
+    const { tool, calls } = await connect(true);
+    const groups = [['a', 'b'], [], ['c']];
+    assert.equal(
+      (await tool('save_raid_setup', { guildId: 'g1', eventId: 'e1', groups })).isError,
+      undefined,
+    );
+    await tool('save_raid_setup', {
+      guildId: 'g1',
+      eventId: 'e1',
+      groups,
+      updatePostedSetup: true,
+    });
+    assert.deepEqual(calls, [
+      [user, 'g1', 'e1', groups, false],
+      [user, 'g1', 'e1', groups, true],
+    ]);
   });
 
   describe('Recurring Events', () => {

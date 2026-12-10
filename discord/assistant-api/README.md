@@ -1444,12 +1444,16 @@ to log in with Discord and approve the connection.
   Blizzard, with specs and roles worked out from the talents (experimental; the roster stores no
   specs). From `src/armory/armory-mcp-tools.ts`, through `ArmoryLookupService` like "Load from
   armory".
-- **Event sign-ups:** `list_events`, `get_event` and `create_event` ("create a raid sign-up for
-  Naxxramas on Sunday at 20:00"). They come from `src/signup/signup-mcp-tools.ts`, which adds them
-  through `McpToolRegistry` (`src/mcp/mcp-tool-registry.ts`), so the MCP module doesn't import
-  sign-up code and taking sign-ups out takes their tools with them. Same rules as the website
-  (`SignupUserEventsService`, shared with `SignupController`): members read events, Officers and
-  EventCreators create them, only Officers post outside the event channel.
+- **Event sign-ups:** `list_events`, `get_event` (each sign-up's id, player, character with class
+  and level, role, status and place in the setup), `create_event` ("create a raid sign-up for
+  Naxxramas on Sunday at 20:00") and `save_raid_setup` (who is in which group, everyone else on
+  the bench, without posting anything: "pre-select Friday's roster"; a setup already posted in
+  Discord would be edited, so that needs `updatePostedSetup: true`). They come from
+  `src/signup/signup-mcp-tools.ts`, which adds them through `McpToolRegistry`
+  (`src/mcp/mcp-tool-registry.ts`), so the MCP module doesn't import sign-up code and taking
+  sign-ups out takes their tools with them. Same rules as the website (`SignupUserEventsService`,
+  shared with `SignupController`): members read events, Officers and EventCreators create them,
+  only Officers post outside the event channel, Officers and the event's owner save its setup.
 - **Recurring Events:** `create_recurring_event` (needs `confirm: true`: it deletes messages every
   week) and `update_recurring_event` (any of its fields, only the ones given: its channel, event
   title, description, location, type, day, time and timezone, its weekly schedule and timezone, its

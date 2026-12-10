@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import type { Prisma, SignupStatus } from '@prisma/client';
 import { DateTime } from 'luxon';
+import { formatCharacterName } from '../characters/character-name';
 import { timezoneOfRegion } from '../config/regions';
 import { PrismaService } from '../database/prisma.service';
 import { RealtimeService } from '../realtime/realtime.service';
@@ -32,6 +33,7 @@ import {
   canPostIn,
   isClosed,
   isScheduled,
+  type Placement,
   type SignupViewer,
 } from './signup-rules';
 import { localParts, parseEventStart, parseInviteTime, resolveTimezone } from './signup-time';
@@ -313,6 +315,54 @@ export class SignupUserEventsService {
         pluginKey: assignment.pluginKey,
         editedManually: assignment.editedManually,
       })),
+    };
+  }
+
+  /**
+   * Saves the event's setup without posting anything: `groups[i]` is group i + 1, its sign-up ids
+   * in place order, and every other sign-up goes to the bench. The raid roles stay as they are.
+   * Officers and the event's owner, as on the website. Saving edits a setup already posted in
+   * Discord, so that is refused unless `updatePosted` is set.
+   */
+  async saveSetup(
+    user: SignupUser,
+    guildId: string,
+    eventId: string,
+    groups: readonly (readonly string[])[],
+    updatePosted = false,
+  ) {
+    const { viewer } = await this.context(user, guildId);
+    if (!UUID.test(eventId)) throw new BadRequestException('Unknown event.');
+    const event = await this.events.load(guildId, eventId);
+    if (event.archivedAt)
+      throw new BadRequestException('This event is archived. Restore it first.');
+    if (!canOrganizeEvent(viewer, event)) {
+      throw new ForbiddenException('Only Officers and the event’s owner can do that.');
+    }
+    if (event.setupMessageId && !updatePosted) {
+      throw new BadRequestException(
+        'This event’s setup is posted in Discord, and saving would edit that message. Pass updatePostedSetup: true to do it anyway.',
+      );
+    }
+    const placements: Placement[] = groups.flatMap((ids, index) =>
+      ids.map((entryId, slot) => ({ entryId, group: index + 1, slot })),
+    );
+    await this.entries.savePlacements(event, placements);
+    // What was saved, by name: each group in place order, then the bench (absent left out).
+    const byId = new Map(event.entries.map((entry) => [entry.id, entry]));
+    const nameOf = (entryId: string) => {
+      const entry = byId.get(entryId);
+      return entry?.character ? formatCharacterName(entry.character) : (entry?.discordName ?? '');
+    };
+    const placed = new Set(placements.map((placement) => placement.entryId));
+    return {
+      groups: groups.map((ids, index) => ({ group: index + 1, names: ids.map(nameOf) })),
+      bench: event.entries
+        .filter((entry) => entry.status !== 'ABSENT' && !placed.has(entry.id))
+        .map((entry) => nameOf(entry.id)),
+      setupPostUrl: event.setupMessageId
+        ? messageUrl(event.serverId, event.channelId, event.setupMessageId)
+        : null,
     };
   }
 

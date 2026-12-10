@@ -23,6 +23,7 @@ export const toEntryDto = (
     ? [entry.character.firstName, entry.character.lastName].filter(Boolean).join('-')
     : null,
   characterClass: entry.character?.class ?? null,
+  characterLevel: entry.character?.level ?? null,
   // Its page in Blizzard's armory ("Check armory" in the raid setup); null without a character,
   // or when its version has no armory.
   armoryLink: entry.character ? characterArmoryLink(entry.character) : null,
