@@ -2,16 +2,16 @@ import type { Role } from '../types';
 import { RAID_GROUP_RULES, type GroupRule, type Who } from './raidGroupRules.ts';
 
 /**
- * The raid setup's Magic wand: rearranges the people in the groups by `RAID_GROUP_RULES`. How it
- * decides, and how to change the rules, is in `magic-wand.md` next to this file.
+ * The raid setup's Autosort: rearranges the people in the groups by `RAID_GROUP_RULES`. How it
+ * decides, and how to change the rules, is in `autosort.md` next to this file.
  */
 
-/** Someone in the groups, as the wand sees them. Give them in the setup's order (group, place). */
+/** Someone in the groups, as Autosort sees them. Give them in the setup's order (group, place). */
 export interface Member {
   id: string;
   characterClass: string | null;
   role: Role | null;
-  /** Their group now (1 for the first): where the wand leaves them when the rules don't mind. */
+  /** Their group now (1 for the first): where Autosort leaves them when the rules don't mind. */
   group: number | null;
 }
 
@@ -247,7 +247,7 @@ export function arrangeGroups(
   };
 }
 
-/** One line per rule for the note shown after the wand: "With a Shaman: Healers 3/3, Mages 1/2." */
+/** One line per rule for the note shown after Autosort: "With a Shaman: Healers 3/3, Mages 1/2." */
 export function describeArrangement(results: readonly RuleResult[]): string {
   return results
     .flatMap((result) => {

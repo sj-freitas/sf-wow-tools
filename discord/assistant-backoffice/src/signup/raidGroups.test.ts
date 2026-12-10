@@ -22,7 +22,7 @@ const groupOf = (groups: string[][], id: string) => groups.findIndex((g) => g.in
 const together = (groups: string[][], ...ids: string[]) =>
   ids.every((id) => groupOf(groups, id) === groupOf(groups, ids[0]));
 
-describe('the Magic wand', () => {
+describe('Autosort', () => {
   it('puts the healers and then the mana DPS with the Shaman, and a Paladin in each group', () => {
     // A ten-player raid as it was picked, in no useful order.
     const members = [

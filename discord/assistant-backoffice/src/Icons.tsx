@@ -52,7 +52,7 @@ export function TagIcon() {
   );
 }
 
-/** A magic wand with sparkles: the raid setup's Magic wand. */
+/** A magic wand with sparkles: the raid setup's Autosort. */
 export function WandIcon() {
   return (
     <svg {...base}>

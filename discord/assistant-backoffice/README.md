@@ -33,11 +33,11 @@ npm run dev   # requires assistant-api running on :3000 (see ../assistant-api)
 | `npm test`                        | Unit tests (`src/**/*.test.ts`, Node's test runner)   |
 | `npm run format` / `format:check` | Prettier                                              |
 
-## Magic wand
+## Autosort
 
-The raid setup's **Magic wand** rearranges who is in the groups by rules in
-[`src/signup/raidGroupRules.ts`](src/signup/raidGroupRules.ts). What they are, how the wand weighs
-them and how to change them: [`src/signup/magic-wand.md`](src/signup/magic-wand.md).
+The raid setup's **Autosort** rearranges who is in the groups by rules in
+[`src/signup/raidGroupRules.ts`](src/signup/raidGroupRules.ts). What they are, how Autosort weighs
+them and how to change them: [`src/signup/autosort.md`](src/signup/autosort.md).
 
 ## Logo
 

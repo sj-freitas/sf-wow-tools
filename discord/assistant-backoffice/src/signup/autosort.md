@@ -1,14 +1,18 @@
-# The raid setup's Magic wand
+# The raid setup's Autosort
 
-The **Magic wand** button on an event's Raid setup tab rearranges the people already in the groups
-by a list of rules. It doesn't touch the bench: **Fill from the bench** picks who goes, and the wand
+The **Autosort** button on an event's Raid setup tab rearranges the people already in the groups
+by a list of rules. It doesn't touch the bench: **Fill from the bench** picks who goes, and Autosort
 decides who goes with whom. Like a drag, the result saves by itself a moment later. A note over the
-page then says how each rule came out ("With a Shaman: Healers 3/3, Warlocks 1/1.").
+page then says how each rule came out ("With a Shaman: Healers 3/3, Warlocks 1/1."). It was
+called the Magic wand at first.
+
+It is an **experimental feature**: the button's tooltip says so, and so does the setup's help text
+(the tap route on a phone, where there is no hover).
 
 | File                 | What it is                                                                        |
 | -------------------- | --------------------------------------------------------------------------------- |
-| `raidGroupRules.ts`  | **The rules**: the only file to edit to change what the wand does.                |
-| `raidGroups.ts`      | How the wand applies them (`arrangeGroups`) and the note (`describeArrangement`). |
+| `raidGroupRules.ts`  | **The rules**: the only file to edit to change what Autosort does.                |
+| `raidGroups.ts`      | How Autosort applies them (`arrangeGroups`) and the note (`describeArrangement`). |
 | `raidGroups.test.ts` | Its tests: `npm test` in `discord/assistant-backoffice`.                          |
 | `SetupEditor.tsx`    | The button, and the setup's help text, which lists the rules' `why`.              |
 
@@ -21,14 +25,14 @@ Most important first, as Sérgio set them on 2026-12-10:
    Shamans, Hunters and Warlocks.
 3. **Each group should have a Paladin**, ideally. Nice to have, not urgent.
 
-## How the wand weighs them
+## How Autosort weighs them
 
 The rules become a list of **goals**, in order: one per entry in each `with` rule's `for` list
 ("Healers with a Shaman", "Mages with a Shaman", …, "Healers with a Shadow Priest", …), then one per
 `every-group` rule ("groups with a Paladin"). Each goal is a count to make as high as it can.
 
 **An earlier goal always wins over any number of later ones.** Example: one Shaman, one Shadow
-Priest, three Healers and a Mage, in groups of five. The wand puts the Mage in the Shaman's group
+Priest, three Healers and a Mage, in groups of five. Autosort puts the Mage in the Shaman's group
 (goal 2), even though that leaves the Shadow Priest out and no Healer gets one (goal 5).
 To make a later goal count more, move it up the list.
 
@@ -40,7 +44,7 @@ More details:
   "has a Shaman".
 - **Spreading:** providers spread out by themselves when one group can't hold everyone they help.
   That's how two Shamans end up in two groups.
-- **Group count:** the wand uses as few groups as hold everyone, from group 1 (10 people make 2
+- **Group count:** Autosort uses as few groups as hold everyone, from group 1 (10 people make 2
   groups of 5).
 - **Ties:** among equally good arrangements, it keeps the one that moves the fewest people out of
   their group. It also keeps the group numbers that match the most people, so rules that don't

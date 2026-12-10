@@ -234,10 +234,10 @@ export function SetupEditor({
     });
 
   /**
-   * The Magic wand: rearranges who is in the groups by `RAID_GROUP_RULES` (magic-wand.md), then
-   * says over the page how each rule came out. Saves like a drag.
+   * Autosort (experimental): rearranges who is in the groups by `RAID_GROUP_RULES` (autosort.md),
+   * then says over the page how each rule came out. Saves like a drag.
    */
-  const wand = () => {
+  const autosort = () => {
     if (groupSize === null) return;
     const inGroups = placed
       .map((entry) => ({ entry, place: places[entry.id] }))
@@ -520,10 +520,11 @@ export function SetupEditor({
             <button
               type="button"
               className="btn btn-sm"
-              onClick={wand}
+              onClick={autosort}
               disabled={placed.length < 2}
+              title="Experimental feature"
             >
-              <WandIcon /> Magic wand
+              <WandIcon /> Autosort
             </button>
           )}
           <button
@@ -560,7 +561,7 @@ export function SetupEditor({
             {event.layout.hasRaidRoles && ', and set their raid roles'}. Changes save by themselves
             and show for everyone with this event open.
             {event.layout.usesCharacters &&
-              ` Magic wand rearranges who is in the groups, most important first: ${RAID_GROUP_RULES.map(
+              ` Autosort (an experimental feature) rearranges who is in the groups, most important first: ${RAID_GROUP_RULES.map(
                 (rule, i) => `(${i + 1}) ${rule.why}`,
               ).join(' ')}`}
           </Help>

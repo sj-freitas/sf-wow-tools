@@ -1,12 +1,12 @@
 import type { Role } from '../types';
 
 /**
- * The rules the raid setup's Magic wand arranges groups by, most important first. Read
- * `magic-wand.md` (next to this file) before changing them: it says what each field does, how the
- * wand weighs the rules against each other, and what to test.
+ * The rules the raid setup's Autosort arranges groups by, most important first. Read
+ * `autosort.md` (next to this file) before changing them: it says what each field does, how
+ * Autosort weighs the rules against each other, and what to test.
  *
  * Changing a rule is changing this list: reorder it, add or remove a class or role in a `for`, or
- * add a rule. The wand (`raidGroups.ts`) and the help text in the setup read it from here.
+ * add a rule. Autosort (`raidGroups.ts`) and the help text in the setup read it from here.
  */
 
 /**
@@ -15,7 +15,7 @@ import type { Role } from '../types';
  * for "any".
  */
 export interface Who {
-  /** How the wand's summary names them: plural for whom a rule helps ("Healers"), else singular. */
+  /** How Autosort's summary names them: plural for whom a rule helps ("Healers"), else singular. */
   label: string;
   classes?: readonly string[];
   roles?: readonly Role[];
