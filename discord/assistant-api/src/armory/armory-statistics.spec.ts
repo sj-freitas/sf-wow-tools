@@ -34,7 +34,8 @@ describe('statGroups', () => {
       enhancements: {
         'Attack Power': '712',
         'Ranged Attack Power': '298',
-        'Hit Chance': '4.0%',
+        'Melee Hit': '4.0%',
+        'Spell Hit': '4.0%',
         'Critical Strike': '11.0%',
         Haste: '0.0%',
         Expertise: '0.0%',
@@ -81,10 +82,29 @@ describe('statGroups', () => {
       { text: 'Ranged', right: '5.9%' },
       { text: 'Spell', right: '0.0%' },
     ]);
-    assert.deepEqual(stat('enhancements', 'hit').lines[0], {
-      text: 'Melee',
-      right: '4.0% (40 rating)',
-    });
+  });
+
+  it('shows Melee Hit and Spell Hit apart, ranged under melee only when it differs', () => {
+    assert.deepEqual(stat('enhancements', 'melee-hit').lines, [{ text: 'Rating', right: '40' }]);
+    assert.deepEqual(stat('enhancements', 'spell-hit').lines, [{ text: 'Rating', right: '40' }]);
+    const caster = statGroups(
+      {
+        ...BODY,
+        melee_hit: { value: 1, rating_normalized: 10 },
+        ranged_hit: { value: 4, rating_normalized: 10 },
+        spell_hit: { value: 3, rating_normalized: 0 },
+      },
+      { level: 60, hasShield: false },
+    );
+    const hit = (key: string) =>
+      caster.find((g) => g.key === 'enhancements')!.stats.find((s) => s.key === key)!;
+    assert.equal(hit('melee-hit').value, '1.0%');
+    assert.deepEqual(hit('melee-hit').lines, [
+      { text: 'Rating', right: '10' },
+      { text: 'Ranged', right: '4.0%' },
+    ]);
+    assert.equal(hit('spell-hit').value, '3.0%');
+    assert.deepEqual(hit('spell-hit').lines, []);
   });
 
   it('leaves Block out without a shield, and says how much defense is missing', () => {

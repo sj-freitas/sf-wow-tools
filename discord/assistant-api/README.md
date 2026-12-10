@@ -1033,11 +1033,12 @@ bio's permission model is different from the rest of the character.
   (`statGroups`, `src/armory/armory-statistics.ts`: Forever's groups from its client's
   `PAPERDOLL_STATCATEGORIES`, Block only with a shield), without its Weapons group: General (health,
   and mana only, never rage or energy), Attributes, Enhancements (all of them, 0 included: attack
-  power, hit, crit, haste, expertise as a percentage, armor penetration, spell power, healing, spell
+  power, Melee Hit and Spell Hit apart (ranged hit in Melee Hit's tooltip only when it differs),
+  crit, haste, expertise as a percentage, armor penetration, spell power, healing, spell
   penetration), Defense, **Avoidance** against a boss three levels up with the client's own maths
   (`GetEnemyChanceToMiss`, `GetEnemyCritChance`: chance to be missed, dodge + parry + miss, with
   block, chance to be crit and how much defense is missing) and **Resistances**. Each stat has its
-  tooltip lines (base and gear bonus, each part of a best-of). Units, watched against guildmates'
+  tooltip lines (base and gear bonus, a hit's rating, each part of a best-of). Units, watched against guildmates'
   gear: hit, crit, haste and expertise come as percentages ("+10 Expertise" answers 1), spell power,
   healing and spell penetration as points. The page shows them folded under **Stats**; each group
   folds too. Retail-only stats in Blizzard's answer (mastery, versatility, its Avoidance rating) are

@@ -143,6 +143,22 @@ function bestOf(key: string, name: string, parts: [string, Rated | undefined][])
   };
 }
 
+/** One percentage on its own (Melee Hit, Spell Hit): its rating from gear in the tooltip. */
+function rated(
+  key: string,
+  name: string,
+  stat: Rated | undefined,
+  extra: TooltipLine[] = [],
+): StatDto {
+  const rating = num(stat?.rating_normalized);
+  return {
+    key,
+    name,
+    value: percent(num(stat?.value)),
+    lines: [...(rating > 0 ? [{ text: 'Rating', right: whole(rating) }] : []), ...extra],
+  };
+}
+
 /** A number of points (0 included), as the game writes Spell Power or Armor Penetration. */
 const points = (key: string, name: string, value: number | undefined): StatDto => ({
   key,
@@ -183,14 +199,19 @@ export function statGroups(
 
   // Expertise is a percentage already (main hand, and off hand with a second weapon).
   const expertise = num(body.expertise);
+  // Ranged hit goes under Melee Hit's tooltip, and only when it isn't the same as melee's.
+  const meleeHit = percent(num(body.melee_hit?.value));
+  const rangedHit = percent(num(body.ranged_hit?.value));
   const enhancements: StatDto[] = [
     points('attack-power', 'Attack Power', body.attack_power),
     points('ranged-attack-power', 'Ranged Attack Power', body.ranged_attack_power),
-    bestOf('hit', 'Hit Chance', [
-      ['Melee', body.melee_hit],
-      ['Ranged', body.ranged_hit],
-      ['Spell', body.spell_hit],
-    ]),
+    rated(
+      'melee-hit',
+      'Melee Hit',
+      body.melee_hit,
+      rangedHit !== meleeHit ? [{ text: 'Ranged', right: rangedHit }] : [],
+    ),
+    rated('spell-hit', 'Spell Hit', body.spell_hit),
     bestOf('crit', 'Critical Strike', [
       ['Melee', body.melee_crit],
       ['Ranged', body.ranged_crit],
