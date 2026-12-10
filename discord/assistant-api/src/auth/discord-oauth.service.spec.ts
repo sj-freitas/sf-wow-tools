@@ -43,6 +43,34 @@ describe('DiscordOAuthService', () => {
     assert.equal(calls[0].signal?.aborted, false);
   });
 
+  it('renews a login with its refresh token, and says when Discord refuses for good', async () => {
+    const service = new DiscordOAuthService(config);
+    const answer = {
+      next: new Response('{"access_token":"a2","refresh_token":"r2","expires_in":604800}'),
+    };
+    const { calls, restore } = withFetch(async () => answer.next);
+    try {
+      assert.deepEqual(await service.renewToken('r1'), {
+        accessToken: 'a2',
+        refreshToken: 'r2',
+        expiresIn: 604800,
+      });
+      const sent = new URLSearchParams(calls[0].body as URLSearchParams);
+      assert.equal(sent.get('grant_type'), 'refresh_token');
+      assert.equal(sent.get('refresh_token'), 'r1');
+      assert.ok(calls[0].signal instanceof AbortSignal);
+
+      answer.next = new Response('{"error":"invalid_grant"}', { status: 400 });
+      await assert.rejects(service.renewToken('r1'), (error: unknown) => {
+        assert.ok(error instanceof DiscordApiError);
+        assert.equal(error.discordStatus, 400);
+        return true;
+      });
+    } finally {
+      restore();
+    }
+  });
+
   it('says what Discord answered, so a member it has no record of can be told apart', async () => {
     const service = new DiscordOAuthService(config);
     const { restore } = withFetch(

@@ -402,6 +402,13 @@ model Session {
   // demand. Null for sessions created before this existed.
   discordAccessToken    String?   @map("discord_access_token")
   discordTokenExpiresAt DateTime? @map("discord_token_expires_at")
+  // Discord's refresh token for it (encrypted the same way), to renew the access token before it
+  // expires (Discord's last a week). Null for sessions from before this existed: they end with
+  // their Discord token.
+  discordRefreshToken   String?   @map("discord_refresh_token")
+  // One Discord login, shared by the sessions made from it (the browser's, and the MCP clients it
+  // connected): Discord replaces the refresh token each time, so renewing renews them all.
+  discordGrantId        String?   @map("discord_grant_id") @db.Uuid
   // Last time servers/roles were synced from Discord for this session.
   discordSyncedAt       DateTime  @default(now()) @map("discord_synced_at")
   userId                String    @map("user_id") @db.Uuid
@@ -409,6 +416,7 @@ model Session {
   expiresAt             DateTime  @map("expires_at")
   createdAt             DateTime  @default(now()) @map("created_at")
 
+  @@index([discordGrantId])
   @@map("sessions")
 }
 

@@ -1,6 +1,7 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { BadGatewayException, Injectable, Logger, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import type { Session } from '@prisma/client';
 import { APP_CONFIG } from '../config/app.config';
 import { PrismaService } from '../database/prisma.service';
 import type { SessionUser } from './auth.types';
@@ -13,6 +14,13 @@ import { holdsRoleNamed, isGuildAssistant } from './access-rules';
 import { TokenCrypto } from './token-crypto';
 
 export const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+/**
+ * An MCP client's session: this long after it last renewed its token (it does so daily, see
+ * `McpOAuthProvider`), so it stays connected while it is used.
+ */
+export const MCP_SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+/** Discord's access token (a week long) is renewed when it has less than this left. */
+const DISCORD_RENEW_MARGIN_MS = 24 * 60 * 60 * 1000;
 
 /** The user's own role ids in a server, read at most once per sync (see `syncFromDiscord`). */
 type FetchMemberRoles = (discordServerId: string) => Promise<{ roles: string[] }>;
@@ -50,6 +58,8 @@ export class AuthService {
    * going to sync anyway.
    */
   private readonly heldSyncs = new Map<string, { failures: number; retryAt: number }>();
+  /** One renewal of a Discord login at a time (its sessions share it). */
+  private readonly inFlightRenewals = new Map<string, Promise<string>>();
 
   constructor(
     private readonly prisma: PrismaService,
@@ -61,7 +71,7 @@ export class AuthService {
 
   /** Completes the OAuth flow: upserts the user, syncs their Discord data, opens a session. */
   async loginWithCode(code: string): Promise<string> {
-    const { accessToken, expiresIn } = await this.discord.exchangeCode(code);
+    const { accessToken, refreshToken, expiresIn } = await this.discord.exchangeCode(code);
     const discordUser = await this.discord.fetchUser(accessToken);
 
     const user = await this.prisma.user.upsert({
@@ -95,6 +105,8 @@ export class AuthService {
         expiresAt: new Date(Date.now() + SESSION_TTL_MS),
         discordAccessToken: this.crypto.encrypt(accessToken),
         discordTokenExpiresAt: new Date(Date.now() + expiresIn * 1000),
+        discordRefreshToken: refreshToken ? this.crypto.encrypt(refreshToken) : null,
+        discordGrantId: randomUUID(),
       },
     });
     return token;
@@ -118,10 +130,8 @@ export class AuthService {
     if (Date.now() - session.discordSyncedAt.getTime() < maxAge) {
       return;
     }
-    if (
-      !session.discordAccessToken ||
-      (session.discordTokenExpiresAt && session.discordTokenExpiresAt < new Date())
-    ) {
+    const accessToken = await this.discordTokenOf(session);
+    if (!accessToken) {
       await this.endSession(session.id);
       throw new UnauthorizedException(REAUTH_MESSAGE);
     }
@@ -135,7 +145,6 @@ export class AuthService {
 
     let sync = this.inFlightSyncs.get(session.userId);
     if (!sync) {
-      const accessToken = this.crypto.decrypt(session.discordAccessToken);
       sync = this.syncFromDiscord(session.userId, accessToken).finally(() =>
         this.inFlightSyncs.delete(session.userId),
       );
@@ -190,6 +199,71 @@ export class AuthService {
         data: { discordSyncedAt: new Date() },
       });
     }
+  }
+
+  /**
+   * The session's Discord access token, renewed first when it has less than a day left and the
+   * session has Discord's refresh token. Null when there is none to use any more: the session
+   * ends. Throws Bad Gateway when it has expired and Discord can't be reached to renew it.
+   */
+  private async discordTokenOf(session: Session): Promise<string | null> {
+    if (!session.discordAccessToken) return null;
+    const current = this.crypto.decrypt(session.discordAccessToken);
+    const expiresAt = session.discordTokenExpiresAt?.getTime() ?? Infinity;
+    if (expiresAt - Date.now() > DISCORD_RENEW_MARGIN_MS) return current;
+    const expired = expiresAt <= Date.now();
+    if (!session.discordRefreshToken) return expired ? null : current;
+    try {
+      return await this.renewDiscordToken(session, session.discordRefreshToken);
+    } catch (error) {
+      if (error instanceof DiscordApiError && [400, 401].includes(error.discordStatus)) {
+        // Another session of the same login may have renewed it first (the refresh token we
+        // read is then spent): use what it stored.
+        const now = await this.prisma.session.findUnique({ where: { id: session.id } });
+        const renewedAt = now?.discordTokenExpiresAt?.getTime() ?? 0;
+        if (now?.discordAccessToken && renewedAt > expiresAt) {
+          return this.crypto.decrypt(now.discordAccessToken);
+        }
+        // Refused for good: the session lasts as long as its token, without asking again.
+        this.logger.warn(`Could not renew a Discord login: ${describeError(error)}`);
+        await this.prisma.session.updateMany({
+          where: { id: session.id },
+          data: { discordRefreshToken: null },
+        });
+        return expired ? null : current;
+      }
+      if (!expired) return current;
+      throw new BadGatewayException('Could not reach Discord. Try again in a moment.', {
+        cause: error,
+        description: 'Bad Gateway',
+      });
+    }
+  }
+
+  /** Renews a Discord login for every session made from it; returns the new access token. */
+  private renewDiscordToken(session: Session, refreshToken: string): Promise<string> {
+    const key = session.discordGrantId ?? session.id;
+    let renewal = this.inFlightRenewals.get(key);
+    if (!renewal) {
+      renewal = (async () => {
+        const renewed = await this.discord.renewToken(this.crypto.decrypt(refreshToken));
+        await this.prisma.session.updateMany({
+          where: session.discordGrantId
+            ? { discordGrantId: session.discordGrantId }
+            : { id: session.id },
+          data: {
+            discordAccessToken: this.crypto.encrypt(renewed.accessToken),
+            discordTokenExpiresAt: new Date(Date.now() + renewed.expiresIn * 1000),
+            discordRefreshToken: renewed.refreshToken
+              ? this.crypto.encrypt(renewed.refreshToken)
+              : null,
+          },
+        });
+        return renewed.accessToken;
+      })().finally(() => this.inFlightRenewals.delete(key));
+      this.inFlightRenewals.set(key, renewal);
+    }
+    return renewal;
   }
 
   private async endSession(sessionId: string): Promise<void> {
@@ -367,9 +441,21 @@ export class AuthService {
   }
 
   /**
-   * A second session for the user of `sessionToken`, with the same Discord token: what an MCP
-   * client gets when the user connects it. It ends when the Discord token does (we can't renew
-   * that one), or after the usual session lifetime, whichever comes first.
+   * Whether the session's Discord login can be renewed (it has Discord's refresh token). One
+   * that can't ends with its Discord token, so an MCP client connected from it would too.
+   */
+  async isRenewable(sessionToken: string): Promise<boolean> {
+    const session = await this.prisma.session.findUnique({
+      where: { tokenHash: hashToken(sessionToken) },
+      select: { discordRefreshToken: true },
+    });
+    return Boolean(session?.discordRefreshToken);
+  }
+
+  /**
+   * A second session for the user of `sessionToken`, sharing its Discord login: what an MCP
+   * client gets when the user connects it. It lasts `MCP_SESSION_TTL_MS`, and `extendLinkedSession`
+   * renews that; a login that can't be renewed caps it at its Discord token's end.
    */
   async createLinkedSession(sessionToken: string): Promise<{ token: string; expiresAt: Date }> {
     const session = await this.prisma.session.findUnique({
@@ -378,12 +464,7 @@ export class AuthService {
     if (!session || session.expiresAt < new Date() || !session.discordAccessToken) {
       throw new UnauthorizedException('Not logged in');
     }
-    const sessionEnd = Date.now() + SESSION_TTL_MS;
-    const expiresAt = new Date(
-      session.discordTokenExpiresAt
-        ? Math.min(sessionEnd, session.discordTokenExpiresAt.getTime())
-        : sessionEnd,
-    );
+    const expiresAt = linkedSessionEnd(session);
     const token = randomBytes(32).toString('base64url');
     await this.prisma.session.create({
       data: {
@@ -392,15 +473,44 @@ export class AuthService {
         expiresAt,
         discordAccessToken: session.discordAccessToken,
         discordTokenExpiresAt: session.discordTokenExpiresAt,
+        discordRefreshToken: session.discordRefreshToken,
+        discordGrantId: session.discordGrantId,
         discordSyncedAt: session.discordSyncedAt,
       },
     });
     return { token, expiresAt };
   }
 
+  /**
+   * An MCP client renewing its token: its session lasts `MCP_SESSION_TTL_MS` from now (capped as
+   * in `createLinkedSession`), once Discord still accepts its login (renewing that if due).
+   * Throws Unauthorized when the session is gone or its login is dead: connect again.
+   */
+  async extendLinkedSession(token: string): Promise<Date> {
+    const session = await this.prisma.session.findUnique({
+      where: { tokenHash: hashToken(token) },
+    });
+    if (!session || session.expiresAt < new Date()) {
+      throw new UnauthorizedException('Not logged in');
+    }
+    await this.refreshIfStale(token);
+    const now = await this.prisma.session.findUnique({ where: { id: session.id } });
+    if (!now) throw new UnauthorizedException(REAUTH_MESSAGE);
+    const expiresAt = linkedSessionEnd(now);
+    await this.prisma.session.update({ where: { id: session.id }, data: { expiresAt } });
+    return expiresAt;
+  }
+
   async logout(token: string): Promise<void> {
     await this.prisma.session.deleteMany({ where: { tokenHash: hashToken(token) } });
   }
+}
+
+/** When an MCP session made from (or renewing) this Discord login ends. */
+function linkedSessionEnd(session: Session): Date {
+  const end = Date.now() + MCP_SESSION_TTL_MS;
+  if (session.discordRefreshToken || !session.discordTokenExpiresAt) return new Date(end);
+  return new Date(Math.min(end, session.discordTokenExpiresAt.getTime()));
 }
 
 /** Discord says the user is not in that server (or may not be looked up there): they hold no role. */

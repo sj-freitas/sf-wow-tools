@@ -63,6 +63,15 @@ export interface DiscordRole {
   name: string;
 }
 
+/** What Discord answers a login code or a renewal with. */
+export interface DiscordTokens {
+  accessToken: string;
+  /** Renews the access token (`renewToken`); Discord gives a new one each time. */
+  refreshToken: string | null;
+  /** Seconds the access token lasts (a week). */
+  expiresIn: number;
+}
+
 @Injectable()
 export class DiscordOAuthService {
   private readonly logger = new Logger(DiscordOAuthService.name);
@@ -91,7 +100,7 @@ export class DiscordOAuthService {
     return `https://discord.com/oauth2/authorize?${params.toString()}`;
   }
 
-  async exchangeCode(code: string): Promise<{ accessToken: string; expiresIn: number }> {
+  async exchangeCode(code: string): Promise<DiscordTokens> {
     const response = await fetch(`${DISCORD_API}/oauth2/token`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
@@ -116,8 +125,34 @@ export class DiscordOAuthService {
       );
       throw new UnauthorizedException('Discord rejected the login code');
     }
-    const body = (await response.json()) as { access_token: string; expires_in: number };
-    return { accessToken: body.access_token, expiresIn: body.expires_in };
+    return tokensOf(await response.json());
+  }
+
+  /**
+   * A new access token (and refresh token) for the user, from the refresh token Discord gave with
+   * the last one. A DiscordApiError with status 400 or 401 means Discord refused it for good (the
+   * user removed the app, or the refresh token was already used); anything else is temporary.
+   */
+  async renewToken(refreshToken: string): Promise<DiscordTokens> {
+    const response = await fetch(`${DISCORD_API}/oauth2/token`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        client_id: this.clientId,
+        client_secret: this.clientSecret,
+        grant_type: 'refresh_token',
+        refresh_token: refreshToken,
+      }),
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+    if (!response.ok) {
+      const reason = (await response.json().catch(() => ({}))) as { error?: string };
+      throw new DiscordApiError(
+        response.status,
+        `Discord refused to renew a login (${response.status}): ${reason.error ?? 'unknown'}`,
+      );
+    }
+    return tokensOf(await response.json());
   }
 
   fetchUser(accessToken: string): Promise<DiscordUser> {
@@ -233,4 +268,13 @@ function readRetryAfterMs(header: string | null): number | undefined {
   }
   const seconds = Number(header);
   return Number.isFinite(seconds) && seconds >= 0 ? Math.round(seconds * 1000) : undefined;
+}
+
+function tokensOf(body: unknown): DiscordTokens {
+  const tokens = body as { access_token: string; refresh_token?: string; expires_in: number };
+  return {
+    accessToken: tokens.access_token,
+    refreshToken: tokens.refresh_token ?? null,
+    expiresIn: tokens.expires_in,
+  };
 }

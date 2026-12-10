@@ -8,7 +8,8 @@ import { type ConsentRequest, McpOAuthProvider } from './mcp-oauth.provider';
 
 /**
  * The page where a user approves connecting an MCP client (Claude, an IDE, …) to their account.
- * Not logged in: off to the Discord login, which comes back here.
+ * Not logged in, or logged in before logins could be renewed: off to the Discord login (no
+ * screen at Discord for someone who already allowed the app), which comes back here.
  */
 @Controller('mcp-oauth')
 export class McpOAuthController {
@@ -22,6 +23,7 @@ export class McpOAuthController {
     @Req() req: Request,
     @Res() res: Response,
     @Query('request') sealed?: string,
+    @Query('fresh') fresh?: string,
   ): Promise<void> {
     const request = sealed ? this.oauth.openConsent(sealed) : undefined;
     if (!sealed || !request) {
@@ -34,6 +36,13 @@ export class McpOAuthController {
       res.redirect(`/api/auth/login?next=${encodeURIComponent(req.originalUrl)}`);
       return;
     }
+    // A login from before Discord's refresh token was kept would end the connection within the
+    // week: log in again once, so the client gets one that renews (`fresh` stops a loop).
+    if (fresh !== '1' && !(await this.auth.isRenewable(session))) {
+      const back = `${this.oauth.consentUrl(request)}&fresh=1`;
+      res.redirect(`/api/auth/login?next=${encodeURIComponent(back)}`);
+      return;
+    }
     sendPage(
       res,
       200,
@@ -42,7 +51,8 @@ export class McpOAuthController {
         <strong>${escapeHtml(user.displayName)}</strong>.</p>
       <p>It will be able to do what you can do in the backoffice: see your guilds and their
         rosters and, where you are an Officer, read and change posts and plugins.</p>
-      <p class="muted">It stays connected for up to a week, then asks you to connect again.</p>
+      <p class="muted">It stays connected while you use it; after a month without, it asks you to
+        connect again. Your Discord roles are checked as you go, like on the website.</p>
       <p class="muted">You will be sent back to <code>${escapeHtml(originOf(request.redirectUri))}</code>.</p>
       <form method="post">
         <input type="hidden" name="request" value="${escapeHtml(sealed)}">

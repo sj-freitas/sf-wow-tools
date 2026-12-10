@@ -5,7 +5,7 @@ import type { ConfigService } from '@nestjs/config';
 import { createHash } from 'node:crypto';
 import { APP_CONFIG } from '../config/app.config';
 import type { PrismaService } from '../database/prisma.service';
-import { AuthService, describeError } from './auth.service';
+import { AuthService, MCP_SESSION_TTL_MS, describeError } from './auth.service';
 import { DiscordApiError, type DiscordOAuthService } from './discord-oauth.service';
 import { TokenCrypto } from './token-crypto';
 
@@ -34,7 +34,14 @@ describe('AuthService.refresh', () => {
   let failWith: Error | null;
   let memberFailsWith: number | null;
   let memberLookups: string[];
+  /** Discord tokens the sync used, the renewals asked for, and how Discord answers them. */
+  let syncedWith: string[];
+  let renewals: string[];
+  let renewWith: () => Promise<unknown>;
+  let sessionUpdates: { where: any; data: any }[];
+  let createdSessions: any[];
   let service: AuthService;
+  const crypto = new TokenCrypto(KEY);
 
   beforeEach(() => {
     session = {
@@ -57,16 +64,39 @@ describe('AuthService.refresh', () => {
     failWith = null;
     memberFailsWith = null;
     memberLookups = [];
+    syncedWith = [];
+    renewals = [];
+    renewWith = async () => ({
+      accessToken: 'renewed-token',
+      refreshToken: 'refresh-2',
+      expiresIn: 604800,
+    });
+    sessionUpdates = [];
+    createdSessions = [];
 
+    /**
+     * Writes land on the one session, as the database would (every session of its login), except
+     * the sync time, which the cooldown tests count on staying put.
+     */
+    const write = (args: { where: any; data: any }) => {
+      sessionUpdates.push(args);
+      const data = { ...args.data };
+      delete data.discordSyncedAt;
+      if (!deletedSessions.includes(session.id)) Object.assign(session, data);
+    };
     const prisma = {
       session: {
         findUnique: async (args: any) =>
-          args.where.tokenHash === createHash('sha256').update(SESSION_TOKEN).digest('hex')
-            ? session
+          args.where.tokenHash === createHash('sha256').update(SESSION_TOKEN).digest('hex') ||
+          args.where.id === session.id
+            ? deletedSessions.includes(session.id)
+              ? null
+              : { ...session }
             : null,
         deleteMany: async (args: any) => void deletedSessions.push(args.where.id),
-        update: async () => undefined,
-        updateMany: async () => undefined,
+        update: async (args: any) => write(args),
+        updateMany: async (args: any) => write(args),
+        create: async (args: any) => void createdSessions.push(args.data),
       },
       user: { findUniqueOrThrow: async () => ({ discordId: 'd1', username: 'me' }) },
       guild: { findMany: async () => guilds },
@@ -84,7 +114,12 @@ describe('AuthService.refresh', () => {
     } as unknown as PrismaService;
 
     const discord = {
-      fetchGuilds: async () => {
+      renewToken: async (refreshToken: string) => {
+        renewals.push(refreshToken);
+        return renewWith();
+      },
+      fetchGuilds: async (accessToken: string) => {
+        syncedWith.push(accessToken);
         discordCalls++;
         if (failWith) throw failWith;
         return userServers;
@@ -347,6 +382,127 @@ describe('AuthService.refresh', () => {
 
     it('rejects sessions that do not exist', async () => {
       await assert.rejects(service.refresh('unknown', { force: false }), UnauthorizedException);
+    });
+  });
+
+  describe("renewing the Discord login (Discord's tokens last a week)", () => {
+    beforeEach(() => {
+      session.discordRefreshToken = crypto.encrypt('refresh-1');
+      session.discordGrantId = 'grant-1';
+      session.discordTokenExpiresAt = new Date(Date.now() + 3600_000);
+    });
+
+    it('leaves a token with more than a day left alone', async () => {
+      session.discordTokenExpiresAt = new Date(Date.now() + 2 * 86_400_000);
+      await service.refresh(SESSION_TOKEN, { force: false });
+      assert.deepEqual(renewals, []);
+      assert.deepEqual(syncedWith, ['discord-token']);
+    });
+
+    it('renews one with less than a day left, for every session of the login, and syncs with it', async () => {
+      await service.refresh(SESSION_TOKEN, { force: false });
+      assert.deepEqual(renewals, ['refresh-1']);
+      const renewal = sessionUpdates.find((update) => update.data.discordAccessToken);
+      assert.deepEqual(renewal?.where, { discordGrantId: 'grant-1' });
+      assert.equal(crypto.decrypt(session.discordAccessToken), 'renewed-token');
+      assert.equal(crypto.decrypt(session.discordRefreshToken), 'refresh-2');
+      assert.ok(session.discordTokenExpiresAt > new Date(Date.now() + 6 * 86_400_000));
+      assert.deepEqual(syncedWith, ['renewed-token']);
+      assert.deepEqual(deletedSessions, []);
+    });
+
+    it('renews one that has already expired, instead of ending the session', async () => {
+      session.discordTokenExpiresAt = minutesAgo(60);
+      await service.refresh(SESSION_TOKEN, { force: false });
+      assert.deepEqual(syncedWith, ['renewed-token']);
+      assert.deepEqual(deletedSessions, []);
+    });
+
+    it('ends the session when Discord refuses to renew an expired login', async () => {
+      session.discordTokenExpiresAt = minutesAgo(1);
+      renewWith = async () => Promise.reject(new DiscordApiError(400, 'invalid_grant'));
+      await assert.rejects(service.refresh(SESSION_TOKEN, { force: false }), UnauthorizedException);
+      assert.deepEqual(deletedSessions, ['s1']);
+    });
+
+    it('uses the token another session of the login renewed first', async () => {
+      renewWith = async () => {
+        // Another session got there first: the refresh token we sent was already spent.
+        session.discordAccessToken = crypto.encrypt('renewed-elsewhere');
+        session.discordTokenExpiresAt = new Date(Date.now() + 7 * 86_400_000);
+        throw new DiscordApiError(400, 'invalid_grant');
+      };
+      await service.refresh(SESSION_TOKEN, { force: false });
+      assert.deepEqual(syncedWith, ['renewed-elsewhere']);
+      assert.deepEqual(deletedSessions, []);
+    });
+
+    it('keeps a token that still works when Discord refuses, and stops asking', async () => {
+      renewWith = async () => Promise.reject(new DiscordApiError(400, 'invalid_grant'));
+      const warn = mock.method(Logger.prototype, 'warn', () => undefined);
+      try {
+        await service.refresh(SESSION_TOKEN, { force: false });
+      } finally {
+        warn.mock.restore();
+      }
+      assert.deepEqual(syncedWith, ['discord-token']);
+      assert.equal(session.discordRefreshToken, null);
+    });
+
+    it('keeps a token that still works when Discord cannot be reached, and asks again later', async () => {
+      renewWith = async () => Promise.reject(new TypeError('fetch failed'));
+      await service.refresh(SESSION_TOKEN, { force: false });
+      assert.deepEqual(syncedWith, ['discord-token']);
+      assert.notEqual(session.discordRefreshToken, null);
+    });
+
+    it('waits for Discord when the token has expired and Discord cannot be reached', async () => {
+      session.discordTokenExpiresAt = minutesAgo(1);
+      renewWith = async () => Promise.reject(new TypeError('fetch failed'));
+      await assert.rejects(service.refresh(SESSION_TOKEN, { force: false }), BadGatewayException);
+      assert.deepEqual(deletedSessions, []);
+    });
+
+    it('still ends a session from before refresh tokens were kept with its token', async () => {
+      session.discordRefreshToken = null;
+      session.discordTokenExpiresAt = minutesAgo(1);
+      await assert.rejects(service.refresh(SESSION_TOKEN, { force: false }), UnauthorizedException);
+      assert.deepEqual(renewals, []);
+    });
+  });
+
+  describe("an MCP client's session", () => {
+    const days = (date: Date) => (date.getTime() - Date.now()) / 86_400_000;
+
+    it('shares the Discord login and lasts a month when that login can be renewed', async () => {
+      session.discordRefreshToken = crypto.encrypt('refresh-1');
+      session.discordGrantId = 'grant-1';
+      const { expiresAt } = await service.createLinkedSession(SESSION_TOKEN);
+      assert.ok(Math.abs(days(expiresAt) - MCP_SESSION_TTL_MS / 86_400_000) < 0.01);
+      assert.equal(createdSessions[0].discordGrantId, 'grant-1');
+      assert.equal(createdSessions[0].discordRefreshToken, session.discordRefreshToken);
+    });
+
+    it('ends with the Discord token when the login cannot be renewed', async () => {
+      const { expiresAt } = await service.createLinkedSession(SESSION_TOKEN);
+      assert.equal(expiresAt.getTime(), session.discordTokenExpiresAt.getTime());
+    });
+
+    it('gets another month each time the client renews its token', async () => {
+      session.discordRefreshToken = crypto.encrypt('refresh-1');
+      session.expiresAt = new Date(Date.now() + 86_400_000);
+      session.discordSyncedAt = new Date();
+      const expiresAt = await service.extendLinkedSession(SESSION_TOKEN);
+      assert.ok(Math.abs(days(expiresAt) - MCP_SESSION_TTL_MS / 86_400_000) < 0.01);
+      assert.equal(session.expiresAt, expiresAt);
+    });
+
+    it('is not renewed once it has ended, or when Discord no longer accepts the login', async () => {
+      session.expiresAt = minutesAgo(1);
+      await assert.rejects(service.extendLinkedSession(SESSION_TOKEN), UnauthorizedException);
+      session.expiresAt = new Date(Date.now() + 86_400_000);
+      failWith = new DiscordApiError(401, 'nope');
+      await assert.rejects(service.extendLinkedSession(SESSION_TOKEN), UnauthorizedException);
     });
   });
 

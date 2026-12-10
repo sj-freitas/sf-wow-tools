@@ -140,9 +140,10 @@ Everyone with a `guild_access` row can see the guild's players. Changing the mai
 Officer role, since roles belong to a server. A guild always keeps at least one server and its main
 server can't be removed directly.
 
-- **Expired login:** if the session or the stored Discord token expires or Discord rejects it, the API
-  ends the session and answers 401, and the backoffice sends the user through Discord login again
-  (no consent screen if already approved). Transient Discord errors don't log anyone out.
+- **Expired login:** if the session expires, or the stored Discord token can't be renewed (below)
+  or Discord rejects it, the API ends the session and answers 401, and the backoffice sends the user
+  through Discord login again (no consent screen if already approved). Transient Discord errors
+  don't log anyone out.
 - **Creating a guild:** any logged-in user (`POST /api/guilds`) picks name, realm, faction, game
   version and the Discord servers to attach, and which one is main. Only servers where the user holds
   the admin role, the bot is installed, and that don't belong to a guild yet are offered
@@ -647,6 +648,13 @@ and the browser use polling until a shared bus (Redis or Postgres `LISTEN/NOTIFY
 - **Stored token:** at login the user's Discord access token is stored, AES-256-GCM encrypted with
   `SESSION_ENCRYPTION_KEY`, on their session (valid about 7 days, like the session). It is used to
   re-read their servers and roles later.
+- **Renewed token:** Discord's refresh token is stored with it (`discord_refresh_token`, encrypted
+  the same way). When the access token has less than a day left, the next sync renews it first
+  (`AuthService.discordTokenOf`), for every session made from that login at once
+  (`discord_grant_id`: the browser's and the MCP clients it connected), since Discord replaces the
+  refresh token each time. A refusal from Discord (the user removed the app) leaves the session
+  until its token ends; Discord being unreachable only matters once the token has expired (502,
+  nobody logged out). Sessions from before this have no refresh token and end with their token.
 - **Refresh:** opening "Create guild" (or the guild settings) first calls `POST /api/guilds/sync`,
   which re-reads the user's servers and roles, then reads `GET /api/guilds/eligible-servers` (a pure
   read). A user-triggered sync is skipped if the last one was under 30 seconds ago
@@ -1464,12 +1472,18 @@ to log in with Discord and approve the connection.
   registration) and `/revoke` at the site's root, where clients look for them. `/authorize`
   sends the user to `/api/mcp-oauth/consent`, which goes through the Discord login if needed
   (`/api/auth/login?next=…`) and asks them to allow the app.
-- **Tokens:** approving creates a session of the user's own with the same Discord token
+- **Tokens:** approving creates a session of the user's own sharing its Discord login
   (`AuthService.createLinkedSession`), and that session's token is the access token, so roles
-  are re-read from Discord like in the backoffice. It lasts until the Discord token expires (up
-  to a week); there are no refresh tokens, so the app asks to connect again. `/revoke` ends it.
-- **Nothing new is stored:** client registrations, consent requests and authorization codes are
-  sealed values (AES-256-GCM with keys derived from `SESSION_ENCRYPTION_KEY`, `src/mcp/sealed.ts`);
+  are re-read from Discord like in the backoffice (and the Discord token renewed with the
+  browser's). The client is told it lasts a day and gets a **refresh token** (the access token and
+  the client's id, sealed): renewing gives the same access token and extends the session to 30
+  days from then (`extendLinkedSession`, after checking Discord still accepts the login), so a
+  client stays connected while it is used and asks to connect again after a month without. A
+  login from before refresh tokens were kept can't be renewed: the consent page first sends the
+  user through the Discord login once (no screen at Discord), and a connection made from one
+  anyway ends with its Discord token. `/revoke` takes either token and ends the session.
+- **Nothing new is stored:** client registrations, consent requests, authorization codes and
+  refresh tokens are sealed values (AES-256-GCM with keys derived from `SESSION_ENCRYPTION_KEY`, `src/mcp/sealed.ts`);
   a used code is remembered in the cache so it works once.
 - **Addresses:** the issuer and resource are built from `siteOrigin` (`SITE_URL`, else the
   OAuth redirect's origin). Locally that is the Vite dev server (`http://localhost:5173`), which

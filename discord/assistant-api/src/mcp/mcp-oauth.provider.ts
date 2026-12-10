@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { Injectable } from '@nestjs/common';
+import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { Response } from 'express';
 import type { OAuthRegisteredClientsStore } from '@modelcontextprotocol/sdk/server/auth/clients.js';
@@ -25,6 +25,18 @@ import { Sealer } from './sealed';
 /** How long the user has to approve a connection, and the client to swap its code for a token. */
 const CONSENT_TTL_MS = 10 * 60 * 1000;
 const CODE_TTL_MS = 5 * 60 * 1000;
+/**
+ * How long clients are told their access token lasts: they renew it with the refresh token after
+ * that, which keeps their session going (`AuthService.extendLinkedSession`). The session itself
+ * lasts longer, so a client that renews a little late is still let in.
+ */
+const ACCESS_TOKEN_LIFETIME_S = 24 * 60 * 60;
+
+/** A refresh token: the access token it renews, for the client it was issued to (sealed). */
+interface RefreshToken {
+  clientId: string;
+  accessToken: string;
+}
 
 /** What the consent page shows and acts on (sealed into its address). */
 export interface ConsentRequest {
@@ -49,7 +61,8 @@ interface AuthorizationCode {
  * is the backoffice's Discord login: `authorize` sends the user to a consent page, which logs
  * them in first if needed. The access token is a session of their own (`createLinkedSession`),
  * so the MCP server sees exactly what the user can see in the backoffice. Nothing is stored
- * besides that session: client registrations, consent requests and codes are sealed values.
+ * besides that session: client registrations, consent requests, codes and refresh tokens are
+ * sealed values. A refresh token keeps the session going while the client uses it.
  */
 @Injectable()
 export class McpOAuthProvider implements OAuthServerProvider {
@@ -59,6 +72,7 @@ export class McpOAuthProvider implements OAuthServerProvider {
   private readonly clients: Sealer;
   private readonly consents: Sealer;
   private readonly codes: Sealer;
+  private readonly refreshTokens: Sealer;
 
   constructor(
     config: ConfigService,
@@ -71,6 +85,7 @@ export class McpOAuthProvider implements OAuthServerProvider {
     this.clients = new Sealer(secret, 'client');
     this.consents = new Sealer(secret, 'consent');
     this.codes = new Sealer(secret, 'code');
+    this.refreshTokens = new Sealer(secret, 'refresh');
   }
 
   /** Clients register themselves (dynamic registration); their client id is their sealed details. */
@@ -148,16 +163,31 @@ export class McpOAuthProvider implements OAuthServerProvider {
       throw new InvalidGrantError('This authorization code was already used');
     }
     await this.cache.set(usedKey, true, CODE_TTL_MS);
-    return {
-      access_token: code.accessToken,
-      token_type: 'Bearer',
-      expires_in: Math.max(0, Math.floor((code.expiresAt - Date.now()) / 1000)),
-    };
+    return this.tokens(client, code.accessToken, code.expiresAt);
   }
 
-  /** No refresh tokens: the Discord token behind a session can't be renewed, so clients reconnect. */
-  exchangeRefreshToken(): Promise<OAuthTokens> {
-    return Promise.reject(new InvalidGrantError('Refresh tokens are not issued: connect again'));
+  /**
+   * Renews the client's access token: the same token, its session extended (and its Discord
+   * login renewed if due). Refused when the session has ended: the client connects again.
+   */
+  async exchangeRefreshToken(
+    client: OAuthClientInformationFull,
+    refreshToken: string,
+  ): Promise<OAuthTokens> {
+    const sealed = this.refreshTokens.open<RefreshToken>(refreshToken);
+    if (!sealed || sealed.clientId !== client.client_id) {
+      throw new InvalidGrantError('Invalid refresh token');
+    }
+    let expiresAt: Date;
+    try {
+      expiresAt = await this.auth.extendLinkedSession(sealed.accessToken);
+    } catch (error) {
+      if (error instanceof UnauthorizedException) {
+        throw new InvalidGrantError('The connection has ended: connect again');
+      }
+      throw error;
+    }
+    return this.tokens(client, sealed.accessToken, expiresAt.getTime());
   }
 
   async verifyAccessToken(token: string): Promise<AuthInfo> {
@@ -166,11 +196,29 @@ export class McpOAuthProvider implements OAuthServerProvider {
     return { token, clientId: 'guild-assistant', scopes: [], extra: { user } };
   }
 
+  /** Ends the session, given its access token or its refresh token. */
   async revokeToken(
-    _client: OAuthClientInformationFull,
+    client: OAuthClientInformationFull,
     request: OAuthTokenRevocationRequest,
   ): Promise<void> {
-    await this.auth.logout(request.token);
+    const sealed = this.refreshTokens.open<RefreshToken>(request.token);
+    if (sealed && sealed.clientId !== client.client_id) return;
+    await this.auth.logout(sealed?.accessToken ?? request.token);
+  }
+
+  /** What the client gets: the token, how long to use it before renewing, and how to renew it. */
+  private tokens(
+    client: OAuthClientInformationFull,
+    accessToken: string,
+    sessionEnd: number,
+  ): OAuthTokens {
+    const left = Math.max(0, Math.floor((sessionEnd - Date.now()) / 1000));
+    return {
+      access_token: accessToken,
+      token_type: 'Bearer',
+      expires_in: Math.min(left, ACCESS_TOKEN_LIFETIME_S),
+      refresh_token: this.refreshTokens.seal({ clientId: client.client_id, accessToken }),
+    };
   }
 
   private readCode(client: OAuthClientInformationFull, sealed: string): AuthorizationCode {
