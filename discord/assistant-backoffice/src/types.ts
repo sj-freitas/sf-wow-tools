@@ -352,7 +352,7 @@ export interface GameConfig {
   requiresLastName?: boolean;
   /** Link template of a character's armory page (`{name}`, `{lastName}`, `{region}`, `{server}`). */
   armoryLink?: string;
-  /** The armory doesn't exist yet (`armoryLink` is a stand-in): "Open in armory" says so. */
+  /** The armory doesn't exist yet (`armoryLink` is a stand-in): no link to it is offered. */
   armoryPending?: boolean;
   /** Battle.net namespace of its characters: set when "Load from armory" works for the version. */
   armoryNamespace?: string;

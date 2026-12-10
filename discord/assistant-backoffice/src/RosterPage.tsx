@@ -28,19 +28,11 @@ import {
 } from './types';
 import { useCurrentUrl, useReturnTo } from './useReturnTo';
 import { ClassMark } from './ClassMark';
-import {
-  BinIcon,
-  ChevronIcon,
-  ExternalIcon,
-  HammerIcon,
-  NoteIcon,
-  PencilIcon,
-  TagIcon,
-} from './Icons';
+import { BinIcon, ChevronIcon, HammerIcon, NoteIcon, PencilIcon, TagIcon, UserIcon } from './Icons';
 import { ImportProfessionsDrawer } from './professions/ImportProfessionsDrawer';
 import { fetchGuildProfessions } from './professions/professionsApi';
 import { ProfessionsDrawer } from './professions/ProfessionsDrawer';
-import { armoryLinkFor, gameOf, useArmory, useGames } from './game';
+import { gameOf, useArmory, useGames } from './game';
 import { showToast } from './toast';
 import { AttributesBadge } from './AttributesBadge';
 import { CharacterAttributesDrawer, ManageAttributesDrawer } from './AttributeDrawers';
@@ -366,28 +358,16 @@ export function RosterPage({ guild, currentUser }: Props) {
     : 0;
   const missingNames =
     players?.some((player) => !player.discordUsername && !player.discordDisplayName) ?? false;
-  // "Open in armory": the character's page there, or a passing note when the version's armory
-  // doesn't exist yet (`armoryPending` in the API's game config).
-  const game = gameOf(games, guild.gameVersion);
-  const armoryItem = (character: Player['characters'][number]) => {
-    const href = armoryLinkFor(game, {
-      name: character.firstName,
-      lastName: character.lastName,
-      region: guild.region,
-      server: guild.realm,
-    });
-    const label = (
+  // "Character": its page here, with its stats open (they're folded otherwise).
+  const characterItem = (character: Player['characters'][number]) => ({
+    label: (
       <>
-        <ExternalIcon /> Open in armory
+        <UserIcon /> Character
       </>
-    );
-    return href
-      ? { label, href }
-      : {
-          label,
-          onSelect: () => showToast(`This feature doesn’t exist on ${guild.gameVersion} yet`),
-        };
-  };
+    ),
+    to: `${characterPagePath(guild, characterPath(character))}?stats=open`,
+    state: { from: here },
+  });
   // An unclaimed character is Officers' to edit; members claim it first.
   const canEditRow = (player: Player | null) =>
     guild.isOfficer || player?.discordUserId === currentUser.discordId;
@@ -438,9 +418,8 @@ export function RosterPage({ guild, currentUser }: Props) {
               },
             ]
           : []),
-        // Everyone: the character's armory page (or, until the version's armory exists, a note
-        // that it doesn't yet).
-        armoryItem(character),
+        // Everyone: the character's page, at its stats.
+        characterItem(character),
         {
           label: (
             <>

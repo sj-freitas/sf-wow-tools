@@ -6,7 +6,7 @@ import {
   type FormEvent,
   type ReactNode,
 } from 'react';
-import { Link, NavLink, useNavigate, useParams } from 'react-router-dom';
+import { Link, NavLink, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ClassMark } from './ClassMark';
 import {
   bioImageUrl,
@@ -47,10 +47,12 @@ interface Props {
  * A character's own page, guild-agnostic: `/<version>/<region>/<server>/characters/<name>`, the
  * same address regardless of which guild it is in (or none), with `/bio` appended for its editor
  * and `/professions` for its Professions tab (Bio is the page's own address), `/professions/<one>`
- * at one of them. Anyone with the link can see it, logged in or not.
+ * at one of them, `?stats=open` with its stats open. Anyone with the link can see it, logged in or
+ * not.
  */
 export function CharacterPage({ editMode, tab = 'bio', guilds }: Props) {
   const { version = '', region = '', realm = '', namePath = '', profession } = useParams();
+  const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const back = useReturnTo('/overview');
   const [profile, setProfile] = useState<CharacterProfile | null>(null);
@@ -107,6 +109,7 @@ export function CharacterPage({ editMode, tab = 'bio', guilds }: Props) {
             .filter((guild) => guild.isOfficer)
             .map((guild) => guild.path)}
           linkedProfession={profession}
+          openStats={searchParams.get('stats') === 'open'}
           onLinkProfession={(name) =>
             navigate(`${viewUrl}/professions${name ? `/${professionSlug(name)}` : ''}`, {
               replace: true,
@@ -136,6 +139,7 @@ function CharacterView({
   viewerOfficerGuildPaths,
   linkedProfession,
   onLinkProfession,
+  openStats,
   viewUrl,
   editUrl,
   gameVersion,
@@ -152,6 +156,8 @@ function CharacterView({
   /** The profession in the address (`/professions/blacksmithing`): open, and scrolled to. */
   linkedProfession: string | undefined;
   onLinkProfession: (profession: string | null) => void;
+  /** `?stats=open` in the address: the stats open, and scrolled to. */
+  openStats: boolean;
   /** The page's address (its Bio tab); `/professions` is appended for the other. */
   viewUrl: string;
   editUrl: string;
@@ -177,6 +183,7 @@ function CharacterView({
       name={profile.name}
       equipment={armory.equipment}
       error={armory.error}
+      openStats={openStats}
     />
   ) : null;
   const portrait = armory.equipment?.status === 'ok' ? armory.equipment.media.portrait : null;

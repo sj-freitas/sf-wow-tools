@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { GameTooltip, TooltipLines } from './GameTooltip';
 import { useGameTooltip, type TooltipAnchor } from './useGameTooltip';
 import { ChevronIcon, ExternalIcon } from './Icons';
@@ -42,16 +42,21 @@ const SLOT_NAMES: Record<string, string> = {
  * game's character sheet groups them, folded until opened, each group folding too. Items and stats
  * have the game's tooltips: on hover or keyboard focus, or a first tap on a phone (a second tap on
  * an item follows its link, which the tooltip also has). Every slot is always there, empty or
- * loading, and so is the Stats heading, so nothing moves when the answer arrives.
+ * loading, and so is the Stats heading, so nothing moves when the answer arrives. `openStats` (the
+ * address's `?stats=open`, the roster's "Character") opens the stats from the start and scrolls to
+ * them once the armory has answered, as a profession in the address is.
  */
 export function CharacterGear({
   characterId,
   name,
   equipment,
   error,
+  openStats = false,
 }: {
   characterId: string;
   name: string;
+  /** Open the stats, and scroll to them when the answer arrives (`?stats=open`). */
+  openStats?: boolean;
   /** The armory's answer: null while it loads, or when it failed (`error`). */
   equipment: CharacterEquipment | null;
   error: string | null;
@@ -65,6 +70,15 @@ export function CharacterGear({
   const stats = equipment?.status === 'ok' ? equipment.stats : null;
   const render = equipment?.status === 'ok' ? equipment.media.render : null;
   const loading = !equipment && !error;
+
+  // Scrolled to once, when the page was opened at the stats (opening them by hand doesn't scroll).
+  const statsRef = useRef<HTMLDetailsElement>(null);
+  const scrollToStats = useRef(openStats);
+  useEffect(() => {
+    if (loading || !scrollToStats.current) return;
+    scrollToStats.current = false;
+    statsRef.current?.scrollIntoView({ block: 'start' });
+  }, [loading]);
 
   // One line, always there: what the armory said when it isn't the gear itself.
   const status = loading ? (
@@ -150,7 +164,8 @@ export function CharacterGear({
         <ul className="gear-weapons">{WEAPONS.map(slot)}</ul>
       </div>
 
-      <details className="character-stats">
+      {/* Only the address opens it here: React leaves it alone after, so a click still folds it. */}
+      <details ref={statsRef} className="character-stats" open={openStats || undefined}>
         <summary>
           <span className="stats-chevron" aria-hidden="true">
             <ChevronIcon />

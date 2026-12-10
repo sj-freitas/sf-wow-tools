@@ -753,8 +753,8 @@ wrong. The shape (volatile: expect it to grow):
   the same as "Load from armory" asks for them; region and server lower case with hyphens. Forever's is
   `https://worldofwarcraft.blizzard.com/forever/{region}/armory/character/{name}-{lastName}`, as the
   armory's own search links a character: no realm and no rule set (a name is the region's), no locale
-  (Blizzard picks the viewer's). It feeds `roster[i].armoryLink`, the Roster's **Open in armory**, Import
-  from armory and the character page's **Armory**.
+  (Blizzard picks the viewer's). It feeds `roster[i].armoryLink`, Import from armory and the character
+  page's **Armory** (the Roster's row menu links to the character page instead, `?stats=open`).
 - `armoryNamespace` (optional): the Battle.net namespace of the version's characters, `{region}` for the
   guild's region (`profile-forever-{region}`). "Load from armory" asks it; left out, the version has none.
 - `allowedServers`: the servers a guild can be on, **per region** (`EU`, `US`, the regions of
