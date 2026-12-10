@@ -1,5 +1,6 @@
 import {
   Fragment,
+  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -15,6 +16,7 @@ import { useConfirm } from '../useConfirm';
 import { InlineSpinner } from '../Loading';
 import { showToast } from '../toast';
 import { useKeepInView } from '../useKeepInView';
+import { useMenuOverScroller } from '../useMenuOverScroller';
 import { ClassMark } from '../ClassMark';
 import { useClassColor } from '../classColor';
 import { MultiSelect } from '../MultiSelect';
@@ -145,6 +147,10 @@ export function SetupEditor({
   // Near the screen's right edge (a phone), the raid-roles menu opens further left instead of being
   // cut off.
   useKeepInView(menu, menuFor);
+  // On a wide screen the bench is a column that scrolls by itself: a bench name's menu goes over
+  // the page there, and closes once its name scrolls out of the bench.
+  const closeMenu = useCallback(() => setMenuFor(null), []);
+  useMenuOverScroller(menu, menuFor, closeMenu);
   // How many groups and places, from the event's kind: 8 groups of 5 for a raid, one unlimited
   // "Invited" list for a members event.
   const { groupCount, groupSize, groupName } = event.layout;
@@ -663,67 +669,70 @@ export function SetupEditor({
         </div>
       )}
 
-      <div className="setup-groups">
-        {groups.map((group) => {
-          // An unlimited group shows who is in it plus one empty place to drop the next person.
-          const used = Object.values(places).filter((p) => p.group === group);
-          const slots =
-            groupSize ?? (used.length === 0 ? 0 : Math.max(...used.map((p) => p.slot)) + 1) + 1;
-          return (
-            <section
-              key={group}
-              className={groupSize === null ? 'setup-group setup-group-open' : 'setup-group'}
-            >
-              {/* "Group 1:", as in the post ("Invited (7):" for one unlimited group). */}
-              <h4>
-                {groupTitle(group)}
-                {groupSize === null && <span className="muted"> ({used.length})</span>}:
-              </h4>
-              {Array.from({ length: slots }, (_, slot) => {
-                const id = at(group, slot);
-                const entry = id ? byId.get(id) : undefined;
-                return (
-                  <div
-                    key={slot}
-                    className={selected && !entry ? 'setup-slot setup-slot-target' : 'setup-slot'}
-                    onDragOver={(e) => e.preventDefault()}
-                    onDrop={(e) => onDrop(e, { group, slot })}
-                    onClick={() => selected && moveTo(selected, group, slot)}
-                  >
-                    {entry ? (
-                      chip(entry)
-                    ) : (
-                      <span className="setup-empty">
-                        {groupSize === null ? 'Drop here' : 'Empty'}
-                      </span>
-                    )}
-                  </div>
-                );
-              })}
-            </section>
-          );
-        })}
-      </div>
+      {/* The groups, and the bench: beside them on a wide screen, under them otherwise. */}
+      <div className="setup-board">
+        <div className="setup-groups">
+          {groups.map((group) => {
+            // An unlimited group shows who is in it plus one empty place to drop the next person.
+            const used = Object.values(places).filter((p) => p.group === group);
+            const slots =
+              groupSize ?? (used.length === 0 ? 0 : Math.max(...used.map((p) => p.slot)) + 1) + 1;
+            return (
+              <section
+                key={group}
+                className={groupSize === null ? 'setup-group setup-group-open' : 'setup-group'}
+              >
+                {/* "Group 1:", as in the post ("Invited (7):" for one unlimited group). */}
+                <h4>
+                  {groupTitle(group)}
+                  {groupSize === null && <span className="muted"> ({used.length})</span>}:
+                </h4>
+                {Array.from({ length: slots }, (_, slot) => {
+                  const id = at(group, slot);
+                  const entry = id ? byId.get(id) : undefined;
+                  return (
+                    <div
+                      key={slot}
+                      className={selected && !entry ? 'setup-slot setup-slot-target' : 'setup-slot'}
+                      onDragOver={(e) => e.preventDefault()}
+                      onDrop={(e) => onDrop(e, { group, slot })}
+                      onClick={() => selected && moveTo(selected, group, slot)}
+                    >
+                      {entry ? (
+                        chip(entry)
+                      ) : (
+                        <span className="setup-empty">
+                          {groupSize === null ? 'Drop here' : 'Empty'}
+                        </span>
+                      )}
+                    </div>
+                  );
+                })}
+              </section>
+            );
+          })}
+        </div>
 
-      <section
-        className={selected && places[selected] ? 'setup-bench setup-slot-target' : 'setup-bench'}
-        onDragOver={(e) => e.preventDefault()}
-        onDrop={(e) => onDrop(e, 'bench')}
-        onClick={() => selected && places[selected] && toBench(selected)}
-      >
-        <h4>
-          Bench <span className="muted">({bench.length})</span>
-        </h4>
-        {bench.length === 0 ? (
-          <p className="muted">
-            {groupCount === 1
-              ? `Everyone who signed up is in ${groupName}.`
-              : 'Everyone who signed up is in a group.'}
-          </p>
-        ) : (
-          <div className="setup-bench-list">{bench.map(chip)}</div>
-        )}
-      </section>
+        <section
+          className={selected && places[selected] ? 'setup-bench setup-slot-target' : 'setup-bench'}
+          onDragOver={(e) => e.preventDefault()}
+          onDrop={(e) => onDrop(e, 'bench')}
+          onClick={() => selected && places[selected] && toBench(selected)}
+        >
+          <h4>
+            Bench <span className="muted">({bench.length})</span>
+          </h4>
+          {bench.length === 0 ? (
+            <p className="muted">
+              {groupCount === 1
+                ? `Everyone who signed up is in ${groupName}.`
+                : 'Everyone who signed up is in a group.'}
+            </p>
+          ) : (
+            <div className="setup-bench-list">{bench.map(chip)}</div>
+          )}
+        </section>
+      </div>
 
       <div className="task-card">
         <strong>In Discord</strong>

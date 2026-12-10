@@ -464,6 +464,67 @@
   border-right: var(--class-band) solid var(--class-color);
 }
 
+/* The groups and the bench. Under the groups, the bench of a big raid is a screen away from
+   group 1, too far to drag to. So on a wide screen the bench is a column on the right that stays
+   in view while the page scrolls; anywhere in the groups, it is right beside. Narrower than that,
+   it stays under the groups, and names are one line so the groups take less of the screen. */
+.setup-board {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  align-items: start;
+}
+@media (min-width: 900px) {
+  /* The page (1100px elsewhere) widens for the setup, as far as the screen allows, so four
+     groups still fit in a row beside the bench. */
+  .page:has(.setup-board) {
+    max-width: 1440px;
+  }
+  .setup-board {
+    grid-template-columns: minmax(0, 1fr) 16rem;
+  }
+  /* Under the site's sticky header; a long bench scrolls by itself (its names' menus open over
+     the page: `useMenuOverScroller`). */
+  .setup-board .setup-bench {
+    position: sticky;
+    top: 5rem;
+    max-height: calc(100vh - 6rem);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  /* One name a row, as wide as the column: like a place in a group. */
+  .setup-board .setup-bench-list {
+    display: grid;
+  }
+  .setup-board .setup-bench-list .setup-chip {
+    flex: 1 1 auto;
+  }
+}
+@media (max-width: 899.98px) {
+  /* Compact names: one line, cut short with "…", and every place as tall as that line (its
+     marks, padding and borders). A group is about a third shorter. */
+  .setup-group,
+  .setup-bench {
+    gap: 0.25rem;
+    padding: 0.5rem;
+  }
+  .setup-slot {
+    min-height: 0;
+  }
+  .setup-group .setup-slot {
+    height: calc(1.15rem + 0.4rem + 4px);
+  }
+  .setup-chip {
+    padding: 0.2rem 0.45rem;
+  }
+  .setup-chip-name {
+    display: block;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+}
+
 /* ---- assignments ---- */
 .assignment-head {
   display: flex;
