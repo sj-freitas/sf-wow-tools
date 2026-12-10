@@ -8,7 +8,7 @@ import {
   type ReactNode,
 } from 'react';
 import { Help } from '../Help';
-import { ExternalIcon } from '../Icons';
+import { ExternalIcon, WandIcon } from '../Icons';
 import type { Guild, Role } from '../types';
 import { useConfirm } from '../useConfirm';
 import { InlineSpinner } from '../Loading';
@@ -21,6 +21,8 @@ import { ROLE_CATEGORIES, ROLE_NAME, entryName, errorText, formatEventTime } fro
 import { StatusIcon } from './StatusIcon';
 import { toAddonSetup, type AddonExport } from './addonExport';
 import { AddonExportDialog } from './AddonExportDialog';
+import { arrangeGroups, describeArrangement } from './raidGroups.ts';
+import { RAID_GROUP_RULES } from './raidGroupRules.ts';
 import {
   postSetup,
   removeSetupPost,
@@ -230,6 +232,33 @@ export function SetupEditor({
       }
       return next;
     });
+
+  /**
+   * The Magic wand: rearranges who is in the groups by `RAID_GROUP_RULES` (magic-wand.md), then
+   * says over the page how each rule came out. Saves like a drag.
+   */
+  const wand = () => {
+    if (groupSize === null) return;
+    const inGroups = placed
+      .map((entry) => ({ entry, place: places[entry.id] }))
+      .sort((a, b) => a.place.group - b.place.group || a.place.slot - b.place.slot);
+    const { groups: arranged, results } = arrangeGroups(
+      inGroups.map(({ entry, place }) => ({
+        id: entry.id,
+        characterClass: entry.characterClass,
+        role: entry.role,
+        group: place.group,
+      })),
+      groupSize,
+      groupCount,
+    );
+    change(() =>
+      Object.fromEntries(
+        arranged.flatMap((ids, group) => ids.map((id, slot) => [id, { group: group + 1, slot }])),
+      ),
+    );
+    showToast(describeArrangement(results) || 'Groups arranged.', 10000);
+  };
 
   const run = (action: () => Promise<unknown>) => {
     setBusy(true);
@@ -486,6 +515,17 @@ export function SetupEditor({
           <button type="button" className="btn btn-sm" onClick={fill} disabled={bench.length === 0}>
             Fill from the bench
           </button>
+          {/* Who goes with whom, by the rules in raidGroupRules.ts: raids only. */}
+          {event.layout.usesCharacters && groupSize !== null && (
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={wand}
+              disabled={placed.length < 2}
+            >
+              <WandIcon /> Magic wand
+            </button>
+          )}
           <button
             type="button"
             className="btn btn-sm"
@@ -519,6 +559,10 @@ export function SetupEditor({
               '; tapping someone also lets you switch their role to another their character plays'}
             {event.layout.hasRaidRoles && ', and set their raid roles'}. Changes save by themselves
             and show for everyone with this event open.
+            {event.layout.usesCharacters &&
+              ` Magic wand rearranges who is in the groups, most important first: ${RAID_GROUP_RULES.map(
+                (rule, i) => `(${i + 1}) ${rule.why}`,
+              ).join(' ')}`}
           </Help>
         </div>
       </div>

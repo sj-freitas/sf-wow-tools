@@ -29,7 +29,7 @@ Deploying from scratch (Render, Supabase, Discord) is in the [root README](READM
 1. Change it. Website pages follow the UI rules (`.claude/skills/ui-rules`): responsive, never a
    horizontal scroll, nothing that appears moves the layout, no emojis.
 2. Check what changed: in `assistant-api`, `npm run lint`, `npm test`, `npm run build`; in
-   `assistant-backoffice`, `npx tsc -b`, `npm run lint`, `npm run build`.
+   `assistant-backoffice`, `npm test`, `npx tsc -b`, `npm run lint`, `npm run build`.
 3. Commit to `main` (one task, one commit) and push. **Pushing to `main` deploys**: Render
    (service "Website, API and Bot") builds the image, and the container applies the database
    migrations as it starts (`prisma migrate deploy`). Check the deploy goes **live** (about two

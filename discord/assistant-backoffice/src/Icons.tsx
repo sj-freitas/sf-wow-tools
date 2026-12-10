@@ -52,6 +52,18 @@ export function TagIcon() {
   );
 }
 
+/** A magic wand with sparkles: the raid setup's Magic wand. */
+export function WandIcon() {
+  return (
+    <svg {...base}>
+      <path d="m3 21 11-11" />
+      <path d="M17 3v4M15 5h4" />
+      <path d="M20 10v2M19 11h2" />
+      <path d="M10 3v2M9 4h2" />
+    </svg>
+  );
+}
+
 export function ExternalIcon() {
   return (
     <svg {...base}>

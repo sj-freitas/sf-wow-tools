@@ -30,7 +30,14 @@ npm run dev   # requires assistant-api running on :3000 (see ../assistant-api)
 | `npm run build`                   | Type-check and build for production                   |
 | `npm run preview`                 | Preview the production build locally                  |
 | `npm run lint` / `lint:fix`       | ESLint (flat config, typescript-eslint + react-hooks) |
+| `npm test`                        | Unit tests (`src/**/*.test.ts`, Node's test runner)   |
 | `npm run format` / `format:check` | Prettier                                              |
+
+## Magic wand
+
+The raid setup's **Magic wand** rearranges who is in the groups by rules in
+[`src/signup/raidGroupRules.ts`](src/signup/raidGroupRules.ts). What they are, how the wand weighs
+them and how to change them: [`src/signup/magic-wand.md`](src/signup/magic-wand.md).
 
 ## Logo
 
