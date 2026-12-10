@@ -17,6 +17,7 @@ const entry = (character: Partial<NonNullable<EntryRow['character']>> | null): E
       realm: 'RP',
       class: 'Warlock',
       level: 60,
+      roles: ['HEALER', 'RANGED_DPS'],
       attributes: [],
       ...character,
     },
@@ -51,5 +52,10 @@ describe('a sign-up as the backoffice gets it', () => {
   it('has none without a character, or for a version without an armory', () => {
     assert.equal(toEntryDto(entry(null), false).armoryLink, null);
     assert.equal(toEntryDto(entry({ gameVersion: 'Retail' }), false).armoryLink, null);
+  });
+
+  it('has the roles its character plays (what the raid setup can switch it to)', () => {
+    assert.deepEqual(toEntryDto(entry({}), false).characterRoles, ['HEALER', 'RANGED_DPS']);
+    assert.deepEqual(toEntryDto(entry(null), false).characterRoles, []);
   });
 });

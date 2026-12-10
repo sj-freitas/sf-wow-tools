@@ -721,7 +721,44 @@
   gap: 0.35rem;
 }
 
-/* A setup name and its menu (Make leader, Set assist, Set master looter, Check armory). */
+/* How many of each role are in the groups so far, above them. Always there, one pill per role,
+   each number as wide as its widest value: placing someone changes a digit, never a pill's width,
+   so the pills never re-wrap (on a phone they take two lines, always the same two). */
+.setup-counts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+.setup-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.2rem 0.6rem 0.2rem 0.4rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-2);
+  font-size: 0.85rem;
+  white-space: nowrap;
+}
+.setup-count-number {
+  min-width: 2ch;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.setup-count-total {
+  min-width: 5ch;
+}
+
+/* Between a name menu's role switches and its raid roles. */
+.setup-chip-menu-divider {
+  height: 1px;
+  margin: 0.25rem 0;
+  background: var(--border);
+}
+
+/* A setup name and its menu (Switch to a role, Make leader, Set assist, Set master looter, Check
+   armory). */
 .setup-chip-wrap {
   position: relative;
   display: flex;

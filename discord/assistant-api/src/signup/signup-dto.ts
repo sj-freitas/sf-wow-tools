@@ -24,6 +24,9 @@ export const toEntryDto = (
     : null,
   characterClass: entry.character?.class ?? null,
   characterLevel: entry.character?.level ?? null,
+  // The roles its character plays, which organisers can switch it to in the raid setup; empty when
+  // they aren't known (then any role goes, as when signing up).
+  characterRoles: entry.character?.roles ?? [],
   // Its page in Blizzard's armory ("Check armory" in the raid setup); null without a character,
   // or when its version has no armory.
   armoryLink: entry.character ? characterArmoryLink(entry.character) : null,

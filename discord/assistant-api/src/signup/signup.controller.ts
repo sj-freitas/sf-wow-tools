@@ -400,6 +400,23 @@ export class SignupController {
 
   // ---- raid setup ----
 
+  /** Organisers, from the raid setup: switches someone's role to another their character plays. */
+  @Put('events/:eventId/entries/:entryId/role')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async setEntryRole(
+    @Req() req: AuthenticatedRequest,
+    @Param('guildId') guildId: string,
+    @Param('eventId') eventId: string,
+    @Param('entryId') entryId: string,
+    @Body() body: Body,
+  ): Promise<void> {
+    const { event } = await this.eventContext(req, guildId, eventId, 'organize');
+    if (!UUID.test(entryId)) throw new BadRequestException('Unknown sign-up.');
+    const role = body.role as Role;
+    if (!ROLES.includes(role)) throw new BadRequestException('Pick a role.');
+    await this.entries.setRole(event, entryId, role);
+  }
+
   /** `placements`: [{ entryId, group (1-8, or null for the bench), slot (0-4, or null) }]. */
   @Put('events/:eventId/setup')
   @HttpCode(HttpStatus.NO_CONTENT)

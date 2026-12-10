@@ -67,6 +67,8 @@ export const ENTRY_INCLUDE = {
       region: true,
       realm: true,
       class: true,
+      // The roles it plays: what an organiser can switch its sign-up to in the raid setup.
+      roles: true,
       // For the event's sign-up criteria (signup-criteria.ts), judged as they are now.
       level: true,
       attributes: { select: { attributeId: true } },

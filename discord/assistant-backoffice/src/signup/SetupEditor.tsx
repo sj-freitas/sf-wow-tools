@@ -1,7 +1,15 @@
-import { useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react';
+import {
+  Fragment,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type DragEvent,
+  type ReactNode,
+} from 'react';
 import { Help } from '../Help';
 import { ExternalIcon } from '../Icons';
-import type { Guild } from '../types';
+import type { Guild, Role } from '../types';
 import { useConfirm } from '../useConfirm';
 import { InlineSpinner } from '../Loading';
 import { showToast } from '../toast';
@@ -9,7 +17,7 @@ import { useKeepInView } from '../useKeepInView';
 import { ClassMark } from '../ClassMark';
 import { MultiSelect } from '../MultiSelect';
 import { RoleMark } from '../RoleMark';
-import { ROLE_CATEGORIES, entryName, errorText, formatEventTime } from './labels';
+import { ROLE_CATEGORIES, ROLE_NAME, entryName, errorText, formatEventTime } from './labels';
 import { StatusIcon } from './StatusIcon';
 import { toAddonSetup, type AddonExport } from './addonExport';
 import { AddonExportDialog } from './AddonExportDialog';
@@ -17,6 +25,7 @@ import {
   postSetup,
   removeSetupPost,
   saveSetup,
+  setEntryRole,
   type Entry,
   type Placement,
   type SignupEvent,
@@ -37,6 +46,22 @@ const placesOf = (entries: Entry[]): Places =>
   );
 
 const ROLE_ORDER = ROLE_CATEGORIES.map((category) => category.role);
+/** The counts above the groups, in the sign-up post's order. */
+const COUNT_LABELS: Record<Role, string> = {
+  TANK: 'Tanks',
+  HEALER: 'Healers',
+  RANGED_DPS: 'Ranged',
+  MELEE_DPS: 'Melee',
+};
+/** The roles someone can be switched to: those their character plays (any when not known). */
+const otherRoles = (entry: Entry): Role[] =>
+  entry.characterId === null
+    ? []
+    : ROLE_ORDER.filter(
+        (role) =>
+          role !== entry.role &&
+          (entry.characterRoles.length === 0 || entry.characterRoles.includes(role)),
+      );
 const benchOrder = (a: Entry, b: Entry) =>
   (a.role ? ROLE_ORDER.indexOf(a.role) : 9) - (b.role ? ROLE_ORDER.indexOf(b.role) : 9) ||
   entryName(a).localeCompare(entryName(b));
@@ -58,9 +83,19 @@ export function SetupEditor({
   onChanged: () => Promise<unknown>;
 }) {
   // Absent people can't be placed; everyone else who answered can.
-  const people = useMemo(
+  const signedUp = useMemo(
     () => event.entries.filter((entry) => entry.status !== 'ABSENT'),
     [event.entries],
+  );
+  // Roles switched from a name's menu, shown at once while the change is on its way (then the
+  // reloaded event has them).
+  const [switched, setSwitched] = useState<Record<string, Role>>({});
+  const people = useMemo(
+    () =>
+      signedUp.map((entry) =>
+        switched[entry.id] ? { ...entry, role: switched[entry.id] } : entry,
+      ),
+    [signedUp, switched],
   );
   const [places, setPlaces] = useState<Places>(() => placesOf(people));
   // Changes not saved yet. `version` counts them: a save is done for good only if nothing changed
@@ -70,7 +105,7 @@ export function SetupEditor({
   const latest = useRef(0);
   const [saving, setSaving] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
-  // Whose menu is open (opened by clicking their name): raid roles, and Check armory.
+  // Whose menu is open (opened by clicking their name): switch role, raid roles, Check armory.
   const [menuFor, setMenuFor] = useState<string | null>(null);
   const menu = useRef<HTMLDivElement>(null);
   // The menu closes on a click outside it or Escape; who was selected stays, to move them.
@@ -114,18 +149,18 @@ export function SetupEditor({
   // ours, dropping anyone who left or became absent.
   useEffect(() => {
     if (!dirty) {
-      setPlaces(placesOf(people));
+      setPlaces(placesOf(signedUp));
       setLeader(event.leaderDiscordUserId);
       setMasterLooter(event.masterLooterDiscordUserId);
       setAssists(event.entries.filter((entry) => entry.assist).map((entry) => entry.id));
       return;
     }
-    const ids = new Set(people.map((entry) => entry.id));
+    const ids = new Set(signedUp.map((entry) => entry.id));
     setPlaces((current) =>
       Object.fromEntries(Object.entries(current).filter(([id]) => ids.has(id))),
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [people]);
+  }, [signedUp]);
 
   const byId = new Map(people.map((entry) => [entry.id, entry]));
   // The leader already leads: never also an assist (an Officer who creates the event gets both).
@@ -137,6 +172,9 @@ export function SetupEditor({
   const at = (group: number, slot: number) =>
     Object.entries(places).find(([, p]) => p.group === group && p.slot === slot)?.[0] ?? null;
   const bench = people.filter((entry) => !places[entry.id]).sort(benchOrder);
+  // How many of each role are in the groups so far.
+  const placed = people.filter((entry) => places[entry.id]);
+  const roleCount = (role: Role) => placed.filter((entry) => entry.role === role).length;
 
   const edited = () => {
     setDirty(true);
@@ -270,6 +308,25 @@ export function SetupEditor({
     else moveTo(id, target.group, target.slot);
   };
 
+  /** Switches someone's role (to another their character plays): shown at once, then saved. */
+  const switchRole = (entry: Entry, role: Role) => {
+    setMenuFor(null);
+    setSelected(null);
+    setSwitched((current) => ({ ...current, [entry.id]: role }));
+    setEntryRole(guild.id, event.id, entry.id, role)
+      .then(onChanged)
+      .catch(failed)
+      .finally(() =>
+        // Unless they were switched again meanwhile.
+        setSwitched((current) => {
+          if (current[entry.id] !== role) return current;
+          const next = { ...current };
+          delete next[entry.id];
+          return next;
+        }),
+      );
+  };
+
   // A role picked from someone's menu: done, so nobody stays selected.
   const pickRole = (update: () => void) => {
     changeRoles(update);
@@ -295,6 +352,7 @@ export function SetupEditor({
     );
     // Raid roles only on a raid (a members event has none).
     const roles = event.layout.hasRaidRoles;
+    const switches = otherRoles(entry);
     return (
       <div
         className="dropdown-menu setup-chip-menu"
@@ -302,6 +360,20 @@ export function SetupEditor({
         ref={menu}
         onClick={(e) => e.stopPropagation()}
       >
+        {/* Their role: another one their character plays. */}
+        {switches.map((role) => (
+          <Fragment key={role}>
+            {item(
+              <>
+                <RoleMark gameVersion={guild.gameVersion} role={role} /> Switch to {ROLE_NAME[role]}
+              </>,
+              () => switchRole(entry, role),
+            )}
+          </Fragment>
+        ))}
+        {switches.length > 0 && (roles || entry.armoryLink) && (
+          <div className="setup-chip-menu-divider" role="separator" />
+        )}
         {roles &&
           !isLeader &&
           item(
@@ -362,8 +434,10 @@ export function SetupEditor({
     </div>
   );
 
-  // A name has a menu when there is something in it: raid roles, or its armory page.
-  const hasMenu = (entry: Entry) => event.layout.hasRaidRoles || entry.armoryLink !== null;
+  // A name has a menu when there is something in it: roles to switch to, raid roles, or its armory
+  // page.
+  const hasMenu = (entry: Entry) =>
+    otherRoles(entry).length > 0 || event.layout.hasRaidRoles || entry.armoryLink !== null;
   const chipButton = (entry: Entry) => (
     <button
       type="button"
@@ -441,8 +515,10 @@ export function SetupEditor({
           {/* How it works, next to the buttons (on its own it would take a row on a phone). */}
           <Help>
             Drag people in from the bench, or tap someone and then a place
-            {event.layout.hasRaidRoles && '; tapping someone also lets you set their raid roles'}.
-            Changes save by themselves and show for everyone with this event open.
+            {event.layout.usesCharacters &&
+              '; tapping someone also lets you switch their role to another their character plays'}
+            {event.layout.hasRaidRoles && ', and set their raid roles'}. Changes save by themselves
+            and show for everyone with this event open.
           </Help>
         </div>
       </div>
@@ -503,6 +579,27 @@ export function SetupEditor({
               />
             </div>
           </div>
+        </div>
+      )}
+
+      {/* How many tanks, healers, ranged and melee are in the groups so far: always there, and each
+          count as wide as two digits, so placing someone changes only a number. */}
+      {event.layout.usesCharacters && (
+        <div className="setup-counts" role="group" aria-label="In the groups so far">
+          {ROLE_ORDER.map((role) => (
+            <span key={role} className="setup-count">
+              <RoleMark gameVersion={guild.gameVersion} role={role} />
+              <span>{COUNT_LABELS[role]}</span>
+              <strong className="setup-count-number">{roleCount(role)}</strong>
+            </span>
+          ))}
+          <span className="setup-count muted">
+            <span>In groups</span>
+            <strong className="setup-count-number setup-count-total">
+              {placed.length}
+              {groupSize !== null && `/${groupCount * groupSize}`}
+            </strong>
+          </span>
         </div>
       )}
 

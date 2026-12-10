@@ -1108,7 +1108,11 @@ when they sign up; on the Raid setup tab organisers change the leader, the maste
 looter (optional) and who has assist, saved with the setup (`signup_events.leader_discord_user_id`,
 `master_looter_discord_user_id`, `signup_entries.assist`). A name's menu in the setup also has
 **Check armory** (any event kind), which opens its character's armory page in a new tab (each
-sign-up's `armoryLink`, from `characterArmoryLink` in `src/game/games.ts`). The sign-up post shows, right under its title and before the description, the 📍 location
+sign-up's `armoryLink`, from `characterArmoryLink` in `src/game/games.ts`). On a Characters event
+the menu also switches the sign-up's role to another its character plays (`characterRoles`; any
+when the character's roles aren't known, as signing up allows), through
+`PUT /events/:eventId/entries/:entryId/role` (organisers), which refreshes the sign-up post; the top
+of the setup counts the tanks, healers, ranged and melee placed in groups. The sign-up post shows, right under its title and before the description, the 📍 location
 and then the date ("🗓️ Sunday, 1 November 2026 at 19:00", in each reader's timezone); the number coming is in its title ("First Guild Meeting - 👥 8 (+2)", the + counting late
 and tentative), and the leader is no longer shown.
 

@@ -211,6 +211,28 @@ export class SignupEntriesService {
     return 'updated';
   }
 
+  /**
+   * Changes only the role of someone's sign-up (organisers, from the raid setup), keeping its
+   * character, status and place: to a role its character plays, or any when those aren't known
+   * (as signing up allows).
+   */
+  async setRole(event: EventRow, entryId: string, role: Role): Promise<void> {
+    const entry = event.entries.find((candidate) => candidate.id === entryId);
+    if (!entry) throw new NotFoundException('That sign-up no longer exists.');
+    if (!entry.character) {
+      throw new BadRequestException(`${entry.discordName} signed up without a character.`);
+    }
+    const roles = entry.character.roles;
+    if (roles.length > 0 && !roles.includes(role)) {
+      throw new BadRequestException(
+        `${formatCharacterName(entry.character)} does not play that role.`,
+      );
+    }
+    if (entry.role === role) return;
+    await this.prisma.signupEntry.update({ where: { id: entry.id }, data: { role } });
+    this.changed(event);
+  }
+
   async remove(event: EventRow, entryId: string): Promise<void> {
     const { count } = await this.prisma.signupEntry.deleteMany({
       where: { id: entryId, eventId: event.id },

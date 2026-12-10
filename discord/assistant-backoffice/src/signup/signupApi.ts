@@ -88,6 +88,8 @@ export interface Entry {
   /** Its character's page in Blizzard's armory ("Check armory"); null without one. */
   armoryLink: string | null;
   role: Role | null;
+  /** The roles its character plays, which the raid setup can switch it to; empty when unknown (any). */
+  characterRoles: Role[];
   status: SignupStatus;
   /** Only for organisers and the person themselves (null otherwise). */
   note: string | null;
@@ -342,6 +344,14 @@ export const saveSomeonesSignup = (
 
 export const removeEntry = (guildId: string, eventId: string, entryId: string): Promise<void> =>
   request('DELETE', `${ev(guildId, eventId)}/entries/${entryId}`);
+
+/** Organisers, from the raid setup: switches someone's role to another their character plays. */
+export const setEntryRole = (
+  guildId: string,
+  eventId: string,
+  entryId: string,
+  role: Role,
+): Promise<void> => request('PUT', `${ev(guildId, eventId)}/entries/${entryId}/role`, { role });
 
 /** The raid roles saved with the setup: leader and master looter (Discord accounts), assists. */
 export interface RaidRoles {
