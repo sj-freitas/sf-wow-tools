@@ -344,16 +344,25 @@
 }
 
 /* ---- raid setup ---- */
+:root {
+  /* The class-colour band on a name's right edge, in the groups and on the bench. */
+  --class-band: 0.75rem;
+}
 .setup-groups {
   display: grid;
   /* 4 groups a row on a desktop, 2 on a phone, 3 between: as many as fit at 15rem, the width
      of a name line (a name is at most 12 characters, a space and 12 more, and breaks at the
-     space onto two lines) with all its marks. Narrower than that (phones) a name shortens. */
+     space onto two lines) with all its marks, plus its class band. Narrower than that (phones) a
+     name shortens. */
   --setup-gap: 0.75rem;
   grid-template-columns: repeat(
     auto-fill,
     minmax(
-      clamp(calc((100% - 3 * var(--setup-gap)) / 4), 15rem, calc((100% - var(--setup-gap)) / 2)),
+      clamp(
+        calc((100% - 3 * var(--setup-gap)) / 4),
+        calc(15rem + var(--class-band)),
+        calc((100% - var(--setup-gap)) / 2)
+      ),
       1fr
     )
   );
@@ -447,6 +456,12 @@
 .setup-chip-selected {
   border-color: var(--accent);
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 40%, transparent);
+}
+/* A name with a character: its right edge is a band in its class colour (`--class-color`, from
+   the game config), inside the chip's rounded corners. After `.setup-chip-selected`, so it stays
+   the class colour when the name is picked. */
+.setup-chip-classed {
+  border-right: var(--class-band) solid var(--class-color);
 }
 
 /* ---- assignments ---- */

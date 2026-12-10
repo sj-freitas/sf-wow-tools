@@ -4,6 +4,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
   type DragEvent,
   type ReactNode,
 } from 'react';
@@ -15,6 +16,7 @@ import { InlineSpinner } from '../Loading';
 import { showToast } from '../toast';
 import { useKeepInView } from '../useKeepInView';
 import { ClassMark } from '../ClassMark';
+import { useClassColor } from '../classColor';
 import { MultiSelect } from '../MultiSelect';
 import { RoleMark } from '../RoleMark';
 import { ROLE_CATEGORIES, ROLE_NAME, entryName, errorText, formatEventTime } from './labels';
@@ -136,6 +138,8 @@ export function SetupEditor({
   // The setup as the GuildAssistant RaidSort addon reads it, shown in a dialog to copy.
   const [exported, setExported] = useState<AddonExport | null>(null);
   const { confirm, dialog } = useConfirm();
+  // Each name's right edge is its class colour (`.setup-chip-classed`).
+  const classColor = useClassColor(guild.gameVersion);
   // A failed save or action is a note over the page: a line above the groups would push them down.
   const failed = (err: unknown) => showToast(errorText(err), 8000);
   // Near the screen's right edge (a phone), the raid-roles menu opens further left instead of being
@@ -482,7 +486,18 @@ export function SetupEditor({
         // Raid roles and Check armory from a menu on the name.
         setMenuFor(deselect || !hasMenu(entry) ? null : entry.id);
       }}
-      className={selected === entry.id ? 'setup-chip setup-chip-selected' : 'setup-chip'}
+      className={[
+        'setup-chip',
+        selected === entry.id && 'setup-chip-selected',
+        entry.characterClass && 'setup-chip-classed',
+      ]
+        .filter(Boolean)
+        .join(' ')}
+      style={
+        entry.characterClass
+          ? ({ '--class-color': classColor(entry.characterClass) } as CSSProperties)
+          : undefined
+      }
       title={entry.note ?? undefined}
       aria-haspopup={hasMenu(entry) ? 'menu' : undefined}
       aria-expanded={hasMenu(entry) ? menuFor === entry.id : undefined}
