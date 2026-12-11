@@ -62,6 +62,32 @@ function Scan.realmName()
     return ""
 end
 
+--- The guild this character is in, nil outside one. Only characters of the same guild are shared
+--- (Core.shareable), and the realm a character is keyed by falls back to the guild's
+--- (Core.guildRealm), so this is asked in one place and what it answered is kept
+--- (Scan.guildAnswers, /ga-prof status): a client that won't say shares nothing, which is worth
+--- seeing rather than guessing at. An empty name is no guild.
+function Scan.guild()
+    local ok, name = pcall(function()
+        return IsInGuild and IsInGuild() and GetGuildInfo and GetGuildInfo("player") or nil
+    end)
+    if not ok or type(name) ~= "string" or name == "" then return nil end
+    return name
+end
+
+--- What the client's guild functions answer, for the saved data's `client` record and
+--- /ga-prof status.
+function Scan.guildAnswers()
+    local answers = {}
+    local function ask(name, fn)
+        local ok, value = pcall(fn)
+        answers[name] = ok and value ~= nil and tostring(value) or nil
+    end
+    ask("IsInGuild", function() return IsInGuild and IsInGuild() end)
+    ask("GetGuildInfo", function() return GetGuildInfo and GetGuildInfo("player") end)
+    return answers
+end
+
 --- This character's saved entry (with its guild: only characters of the same guild are shared),
 --- under the full name. One saved under the first name alone (1.0.2 and earlier) is renamed.
 --- nil while the game hasn't named the realm and none is remembered (Core.realm): nothing is
@@ -71,8 +97,12 @@ function Scan.current()
     local _, class = UnitClass("player")
     local first, last = UnitName("player")
     local name = Core.playerName(first, last)
-    local realm = Core.realmOf(ns.db, Scan.realmName(), name)
+    local guild = Scan.guild()
+    local realm = Core.realmOf(ns.db, Scan.realmName(), name, guild)
     if not realm or realm == "" then return nil end
+    -- A copy of this character saved without a realm, left waiting while nothing said which realm
+    -- that is (Core.mergeRealmless): it belongs to this one, on this realm.
+    Core.placeRealmless(ns.db, name, realm)
     local old = ns.db.characters[first .. "-" .. realm]
     if name ~= first and old then
         ns.db.characters[first .. "-" .. realm] = nil
@@ -82,7 +112,6 @@ function Scan.current()
         end
     end
     local character = Core.character(ns.db, name, realm, class, "own")
-    local guild = IsInGuild and IsInGuild() and GetGuildInfo and GetGuildInfo("player") or nil
     if guild then character.guild = guild end
     return character
 end
@@ -96,7 +125,7 @@ local function linked(fullName)
     -- The link's realm, or this character's; nothing is saved while neither is known (Scan.current).
     local first, last = UnitName("player")
     -- The link's realm, or the one this character is on; nothing is saved while neither is known.
-    local here = Core.realmOf(ns.db, Scan.realmName(), Core.playerName(first, last))
+    local here = Core.realmOf(ns.db, Scan.realmName(), Core.playerName(first, last), Scan.guild())
     realm = realm and Core.realmName(realm) or here
     if not realm or realm == "" then return nil end
     local own = Core.isOwnName(name, first, last) or name:sub(1, #first + 1) == first .. " "

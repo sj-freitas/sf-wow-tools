@@ -555,5 +555,33 @@ it("takes the realm from whichever of the client's functions answers", function(
     _G.GetNormalizedRealmName = nil
 end)
 
+it("keeps what the client answered about the guild, and says it in the status", function()
+    -- Nothing is shared outside the guild these name, so a client that won't say shares nothing:
+    -- what they answered is kept for the file and shown, rather than left to guess at.
+    loadAddon()
+    _G.IsInGuild = function() return true end
+    _G.GetGuildInfo = function(unit) return unit == "player" and "Relic Hunters" or nil end
+    fire("ADDON_LOADED", "GuildAssistantProfessions")
+    fire("PLAYER_LOGIN")
+    local guild = GuildAssistantProfessionsDB.client.guild
+    eq(guild.IsInGuild, "true")
+    eq(guild.GetGuildInfo, "Relic Hunters")
+    SlashCmdList.GAPROF("status")
+    eq(said('The client\'s guild functions: GetGuildInfo = "Relic Hunters", IsInGuild = "true"'), true,
+        table.concat(chat, "\n"))
+
+    -- A client that won't say: shared with nobody, and plain to see.
+    loadAddon()
+    _G.IsInGuild = function() return nil end
+    _G.GetGuildInfo = function() return nil end
+    fire("ADDON_LOADED", "GuildAssistantProfessions")
+    fire("PLAYER_LOGIN")
+    eq(next(GuildAssistantProfessionsDB.client.guild), nil, "nothing to keep")
+    SlashCmdList.GAPROF("status")
+    eq(said("The client's guild functions: the client says nothing"), true, table.concat(chat, "\n"))
+    eq(said("Guild sharing: not in a guild, nothing is shared"), true)
+    _G.IsInGuild, _G.GetGuildInfo = nil, nil
+end)
+
 print(("%d passed, %d failed"):format(passed, failed))
 if failed > 0 then error(failed .. " failed") end

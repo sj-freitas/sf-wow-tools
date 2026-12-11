@@ -52,6 +52,11 @@ the chat):
   60 days. At most the 1,000 most recent characters of each guild are kept. Your own characters
   are always kept, and Guild Assistant keeps what it already imported.
 
+Which guild that is comes from the client (`IsInGuild`, `GetGuildInfo("player")`), and nothing is
+shared outside the guild they name: a client that won't say shares nothing at all. What they
+answered is kept in the saved data (`client.guild`) and shown by `/ga-prof status`, so that is
+plain to see rather than something to guess at.
+
 `/ga-prof status` says how many guild characters your addon has and what was sent and received.
 
 ## Who can use a recipe you find
@@ -177,10 +182,12 @@ is saved (the chat says so), and the next upload of that newer data drops it on 
 has **Drop this profession** for its player or an Officer. An older copy then doesn't bring it
 back; one that says it was learned again after the drop does.
 
-On WoW Forever a character is saved under its full name ("Shivan Darkwhisp") and the realm's rule
-set ("RP", "PvP"; the game's realm name also says which of its servers you're on, "CAMWOW EU4 Realm
-10 RP", and that part is left out). Data from 1.0.2 and earlier, saved under the first name and the
-whole realm name, is renamed at login.
+On WoW Forever a character has a first and a last name, and it is the two together that are its
+own: it is saved under both ("Shivan Darkwhisp"), never the first alone. The realms are the rule
+sets -- "RP", "PvP", "RP-PVP", "Normal", "Hardcore" -- and Forever runs them as mega realms, so the
+name the client gives also says which shard of one you are on ("CAMWOW EU4 Realm 10 RP"); the shard
+can change, the realm doesn't, so only the realm is kept. Data from 1.0.2 and earlier, saved under
+the first name and the whole realm name, is renamed at login.
 
 That client doesn't always have the realm ready when you log in, and has been seen saying nothing
 for a whole session (build 16001: `GetRealmName` and `GetNormalizedRealmName` both empty). Those
@@ -188,19 +195,31 @@ two are what a realm is read from, whichever answers first. `UnitFullName` and
 `GetAutoCompleteRealms` are asked as well, but only for the record -- on WoW Forever the first
 answers with the character's last name, and a name taken for a realm keys the character where
 nobody else is. What each said is kept in the saved data (`client.realms`) and shown by
-`/ga-prof status`, along with the realm the characters are keyed by. The last realm named is kept
-(`realm`) and used while the client won't say; failing that, a character keeps the realm it is
-already saved on, so one whose client has gone quiet goes on being recorded and shared. A character
-is never saved without a realm: it would be a second entry of a character already there, listed,
-shared with the guild and uploaded as if it were somebody else.
+`/ga-prof status`, along with the realm the characters are keyed by.
+
+Which realm a character is keyed by, in the order it is believed: the realm the client names; the
+last realm it named (kept as `realm`); the realm this character is already saved on, so one whose
+client has gone quiet goes on being recorded and shared; and last **the realm its guild is on**. A
+guild is one realm's, so a guildmate's character says which realm you are on too -- without which a
+character the addon has no entry for could not be keyed at all while the client says nothing, and a
+new alt, or every character of a fresh install, would be recorded, exported and shared nowhere. The
+guild's answer is the realm most of its saved characters are on, so one stray entry from an older
+version doesn't decide it, and a character's own entry always wins (an alt on another realm keeps
+that realm). A guildmate's character arriving mid-session is enough: what could not be keyed at
+login is read and shared then, not at the next login.
+
+A character is never saved without a realm: it would be a second entry of a character already
+there, listed, shared with the guild and uploaded as if it were somebody else.
 
 The copies 1.7.0 and 1.7.1 saved that way are folded back into the character they belong to -- the
 entry of the same name that has a realm says which realm that is, so it works even where the client
 still names none, and everything either copy held is kept (every profession and recipe, the higher
 skill, the attunements). It happens as the saved data is read and again the moment a realm is first
-named. A guildmate's copy without a realm goes, since which character it is can't be known, and so
-does a copy of one of your own characters under its first name alone, which a guildmate whose addon
-still holds 1.0.2's data goes on sharing.
+named, and once more as soon as a character's realm is worked out from its guild. A guildmate's copy
+without a realm goes, since which character it is can't be known, and so does a copy of one of your
+own characters under its first name alone, which a guildmate whose addon still holds 1.0.2's data
+goes on sharing. Only the character being played is put back that way: another of your own saved
+without a realm may be on a realm of its own, and its own login is what says which.
 
 Guild Assistant needs 1.0's dates (format 2): a file from an older version isn't imported, and the
 website asks you to update the addon.

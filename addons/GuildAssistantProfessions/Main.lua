@@ -61,8 +61,19 @@ local function refreshExportSoon()
         end)
     end)
 end
-Sync.onReceived = refreshExportSoon
 Sync.onOwnRestamped = refreshExportSoon
+
+-- What the client answered when asked where this character is and which guild it is in, kept in
+-- the saved data for /ga-prof status and for reading the file afterwards: neither is what it
+-- answers as the addon loads (WoW Forever's realm functions have gone a whole session empty, and
+-- the guild isn't known at login). Asked again once the login is through and as the game writes
+-- the file, so what is saved is what it said while the addon was trying to share.
+local function recordClient()
+    local client = db().client
+    if not client then return end
+    client.realms = Scan.realms()
+    client.guild = Scan.guildAnswers()
+end
 
 local function when(seconds)
     return seconds and date("%Y-%m-%d %H:%M", seconds) or "never"
@@ -80,6 +91,17 @@ local function realmLine()
     local realm = Core.realm(db(), Scan.realmName())
     return ("%s (%s)"):format(realm and realm ~= "" and realm or "not known yet",
         #said > 0 and table.concat(said, ", ") or "the client says nothing; the one last named is used")
+end
+
+-- For /ga-prof status: what the client's guild functions answered. Nothing is shared outside the
+-- guild they name, so a client that won't say is plain to see rather than something to guess at.
+local function guildLine()
+    local answers, said = Scan.guildAnswers(), {}
+    for name, value in pairs(answers) do
+        said[#said + 1] = ("%s = \"%s\""):format(name, value)
+    end
+    table.sort(said)
+    return #said > 0 and table.concat(said, ", ") or "the client says nothing"
 end
 
 local function status()
@@ -103,6 +125,7 @@ local function status()
     print("  Last update: " .. when(last) .. ".")
     print("  Realm: " .. realmLine() .. ".")
     print("  " .. Sync.describe(db(), when))
+    print("  The client's guild functions: " .. guildLine() .. ".")
     print("  Attunements: " .. Core.describeAttunements(db()) .. ".")
     print("  Seen for GuildAssistant Database: " .. Core.describeSources(db()) .. ".")
     print("  Recipe tooltips: " .. (Tooltip.enabled() and "on" or "off") .. ".")
@@ -201,6 +224,23 @@ local function checkSoon()
     end)
 end
 
+-- Whether this character has an entry yet. On a client that names no realm, one the addon has
+-- never saved can't be keyed at login: a guildmate's character is what says which realm this one
+-- is on (Core.guildRealm). So when one arrives it is read and shared there and then, rather than
+-- the player spending the session heard by nobody.
+local recorded = false
+local function readOwnWhenKnown()
+    if recorded or not Scan.current() then return end
+    recorded = true
+    checkSoon() -- what the game has to say about it
+    ownChanged() -- and the guild: the login's hello had nothing to send
+end
+-- A guildmate's character arrived (Sync.lua).
+Sync.onReceived = function()
+    safely(readOwnWhenKnown)
+    refreshExportSoon()
+end
+
 -- Logging in: the game hasn't the professions ready when PLAYER_LOGIN fires (GetProfessions
 -- answers with nothing until the spellbook has arrived), and on a client whose skill list addons
 -- can't read (WoW Forever's) nothing said so afterwards, so a character whose profession windows
@@ -253,6 +293,8 @@ local function onEvent(self, event, arg, ...)
             functions = Scan.client(),
             missingEvents = self.missing,
             realms = Scan.realms(),
+            -- Only the guild these name is shared with, so a client that won't say shares nothing.
+            guild = Scan.guildAnswers(),
         }
         refreshExport()
         Sync.start()
@@ -265,6 +307,7 @@ local function onEvent(self, event, arg, ...)
     elseif not ns.db then
         return
     elseif event == "PLAYER_LOGOUT" then
+        recordClient()
         refreshExport()
     elseif event == "CHAT_MSG_ADDON" then
         Sync.onMessage(arg, ...)
@@ -272,10 +315,10 @@ local function onEvent(self, event, arg, ...)
         -- The character is in the saved data from login (and one saved under its first name alone
         -- is renamed), whether or not the game has anything to say about it yet. What it has is
         -- read a moment later, and again until the game has it: nothing to open, nothing to type.
-        Scan.current()
-        -- What the realm functions answer once the login is through, which isn't what they
-        -- answered as the addon loaded (Scan.realms).
-        if db().client then db().client.realms = Scan.realms() end
+        recorded = Scan.current() ~= nil
+        -- What the realm and guild functions answer once the login is through, which isn't what
+        -- they answered as the addon loaded (recordClient).
+        recordClient()
         checkSoon()
         checkAfterLogin(1)
         checkAttunements()

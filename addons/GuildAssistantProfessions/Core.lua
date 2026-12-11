@@ -139,16 +139,60 @@ function Core.mergeRealmless(db)
     return done
 end
 
---- The realm to key `name` by: the one the game named (Core.realm) and, where it names none and
---- none is remembered, the realm this character is already saved on. A client that says nothing
---- still left the entries it saved when it did, and they say where this character is -- without
---- which the addon would record nothing at all of a player whose client has gone quiet. nil for a
---- character nothing knows yet.
-function Core.realmOf(db, named, name)
+--- The copy of `name` saved without a realm (Core.mergeRealmless left it there while nothing said
+--- which realm it belongs to) put where it belongs now that `realm` is known: folded into that
+--- character's entry on the realm (foldInto: everything either of them held is kept), or renamed
+--- to it. Only this character's -- another of the account's may be on a realm of its own, and its
+--- own login is what says which. Returns whether one was put back.
+function Core.placeRealmless(db, name, realm)
+    if not realm or realm == "" then return false end
+    local character = db.characters[name .. "-"]
+    if not character then return false end
+    db.characters[name .. "-"] = nil
+    character.realm = realm
+    local into = db.characters[name .. "-" .. realm]
+    if into then
+        foldInto(into, character)
+    else
+        db.characters[name .. "-" .. realm] = character
+    end
+    return true
+end
+
+--- The realm the characters of `guild` are on: a guild is one realm's, so a guildmate's character
+--- says which realm this character is on too. The realm most of them are on, so one stray entry
+--- left by an older version doesn't decide it; nil outside a guild, or while none of its
+--- characters is saved with a realm.
+function Core.guildRealm(db, guild)
+    if guild == nil or guild == "" then return nil end
+    local counts, realms = {}, {}
+    for _, character in pairs(db.characters) do
+        local realm = character.realm
+        if character.guild == guild and realm and realm ~= "" then
+            if not counts[realm] then realms[#realms + 1] = realm end
+            counts[realm] = (counts[realm] or 0) + 1
+        end
+    end
+    -- By name where as many are on each, so the answer is the same however the table is walked.
+    table.sort(realms, function(a, b)
+        if counts[a] ~= counts[b] then return counts[a] > counts[b] end
+        return a < b
+    end)
+    return realms[1]
+end
+
+--- The realm to key `name` by: the one the game named (Core.realm); where it names none and none
+--- is remembered, the realm this character is already saved on; and failing that the realm its
+--- guild is on (Core.guildRealm). A client that says nothing still left the entries it saved when
+--- it did, and they say where this character is -- without which the addon would record nothing at
+--- all of a player whose client has gone quiet. A character the addon has no entry for has only
+--- its guild to go by: a new alt, or every character of a fresh install. nil when nothing knows.
+function Core.realmOf(db, named, name, guild)
     local realm = Core.realm(db, named)
     if realm and realm ~= "" then return realm end
     local key = twinOf(db, name)
-    return key and db.characters[key].realm or nil
+    if key then return db.characters[key].realm end
+    return Core.guildRealm(db, guild)
 end
 
 --- Whether this entry's realm is really part of its own name, which 1.7.3 saved when it asked

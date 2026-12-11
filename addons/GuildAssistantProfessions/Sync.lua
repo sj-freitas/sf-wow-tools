@@ -44,7 +44,7 @@ local function after(seconds, fn)
 end
 
 local function guild()
-    return IsInGuild and IsInGuild() and GetGuildInfo and GetGuildInfo("player") or nil
+    return ns.Scan.guild()
 end
 
 local function sendRaw(message)

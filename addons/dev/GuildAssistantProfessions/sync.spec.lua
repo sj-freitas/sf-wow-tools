@@ -461,6 +461,74 @@ local function logIn(name, guild, quests)
     return p
 end
 
+-- WoW Forever's client as a real saved file shows build 16001: neither realm function answers.
+-- (UnitFullName gives the character's last name, which is no realm and is never believed.) Nothing
+-- here reads the professions either, so what a character knows comes from `learn` and the saved
+-- data and no scan drops it mid-test.
+local function quietClient(env)
+    env.GetRealmName = function() return "" end
+    env.GetNormalizedRealmName = function() return "" end
+    env.GetNumSkillLines, env.GetSkillLineInfo = nil, nil
+end
+
+-- A guildmate already saved, so the guild says which realm it is on.
+local function guildmate(name, last)
+    return { characters = { [name .. " " .. last .. "-Test Realm"] = { name = name .. " " .. last,
+        realm = "Test Realm", class = "MAGE", source = "own", guild = "Relic Hunters",
+        updated = clock - 100, professions = {} } } }
+end
+
+it("records and shares a character it never saved, on a client that names no realm", function()
+    reset()
+    -- A guild is one realm's, so a guildmate's character says which realm this character is on
+    -- too. Without that, a character the addon has no entry for -- a new alt, or every character
+    -- of a fresh install -- couldn't be keyed at all on such a client: it heard its guild all
+    -- session and never sent a thing.
+    local kael = player("Kael", "Relic Hunters", "Stone", guildmate("Kael", "Stone"))
+    local zilloa = player("Zilloa", "Relic Hunters", "Flintridge", { characters = {} }, quietClient)
+    zilloa.frame.onEvent(zilloa.frame, "PLAYER_LOGIN")
+    run(120)
+    eq(zilloa.ns.db.realm, nil, "the client never named a realm")
+    local current = zilloa.ns.Scan.current()
+    assert(current ~= nil, "the character is recorded, keyed by the realm its guild is on")
+    eq(current.realm, "Test Realm")
+    eq(current.guild, "Relic Hunters")
+    learn(zilloa, "Tailoring", 2387)
+    run(60)
+    eq(knows(kael, "Zilloa Flintridge", "Tailoring", 2387), true, "and shared with the guild")
+end)
+
+it("shares again a character 1.7.3 put aside without a realm", function()
+    reset()
+    -- 1.7.3 keyed a character by its own last name ("Zilloa Flintridge-Flintridge") and put the
+    -- ones it took back aside without a realm. On a client that names none the character had
+    -- nothing to say where it belonged, so it sat there: not exported, not shared, and nothing new
+    -- recorded of it either. This account has a second character, in a guild of its own.
+    local kael = player("Kael", "Relic Hunters", "Stone", guildmate("Kael", "Stone"))
+    local account = { characters = {
+        ["Zilloa Flintridge-Flintridge"] = { name = "Zilloa Flintridge", realm = "Flintridge",
+            class = "MAGE", source = "own", guild = "Relic Hunters", updated = clock - 1000,
+            professions = { Tailoring = { rank = 100, max = 300, recipes = { ["spell:2387"] = true } } } },
+        ["Dat Otus-Otus"] = { name = "Dat Otus", realm = "Otus", class = "MAGE", source = "own",
+            guild = "Other Guild", updated = clock - 1000,
+            professions = { Mining = { rank = 100, max = 300, recipes = { ["spell:2575"] = true } } } },
+    }, realm = "Flintridge" }
+    local zilloa = player("Zilloa", "Relic Hunters", "Flintridge", account, quietClient)
+    zilloa.frame.onEvent(zilloa.frame, "PLAYER_LOGIN")
+    run(180)
+    eq(account.characters["Zilloa Flintridge-"], nil, "no longer sitting there without a realm")
+    local current = zilloa.ns.Scan.current()
+    assert(current ~= nil, "the character is itself again")
+    eq(current.realm, "Test Realm", "on the realm its guild is on")
+    eq(current.professions.Tailoring.recipes["spell:2387"], true, "with what it knew")
+    assert(account.export:find('"name":"Zilloa Flintridge"', 1, true), "in the export again")
+    eq(knows(kael, "Zilloa Flintridge", "Tailoring", 2387), true, "and shared with the guild again")
+    -- The account's character in another guild waits for its own login: this guild's realm says
+    -- nothing about a character that isn't in it, and it may be on a realm of its own.
+    assert(account.characters["Dat Otus-"] ~= nil, "the other guild's character is left where it is")
+    eq(account.characters["Dat Otus-Test Realm"], nil, "not moved onto this guild's realm")
+end)
+
 it("tells the guild when a character is attuned, and who isn't", function()
     reset()
     local luna = logIn("Luna", "Relic Hunters")

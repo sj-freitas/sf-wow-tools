@@ -776,6 +776,77 @@ it("saves this character under its full name on WoW Forever, renaming 1.0.2's en
     eq(game.Scan.current(), shivan, "the same entry next time")
 end)
 
+it("reads the realm from the guild when the client names none and the character is new", function()
+    -- A guild is one realm's, so a guildmate's character says which realm this character is on.
+    -- Without that, a character the addon has never saved -- a new alt, or every character of a
+    -- fresh install -- can't be keyed at all on a client that names no realm, so nothing of it is
+    -- recorded, exported or shared.
+    local db = Core.newDB()
+    db.characters["Kael Stone-RP"] = { name = "Kael Stone", realm = "RP", source = "guild",
+        guild = G, updated = 9, professions = {} }
+    db.characters["Mira Vale-RP"] = { name = "Mira Vale", realm = "RP", source = "guild",
+        guild = G, updated = 9, professions = {} }
+    eq(Core.guildRealm(db, G), "RP", "the realm the guild is on")
+    eq(Core.realmOf(db, "", "Zilloa Flintridge", G), "RP", "so a character with no entry is keyed by it")
+    eq(Core.realmOf(db, "", "Zilloa Flintridge", nil), nil, "outside a guild there is nothing to go by")
+    eq(Core.guildRealm(db, "Other Guild"), nil, "a guild with nothing saved says nothing")
+    eq(Core.guildRealm(db, nil), nil)
+    -- What the client says, and this character's own entry, still come first.
+    eq(Core.realmOf(db, "CAMWOW EU4 Realm 10 PvP", "Zilloa Flintridge", G), "PvP", "the client first")
+end)
+
+it("doesn't let one stray entry decide which realm the guild is on", function()
+    -- A guildmate's character left by an older version can sit on another realm; the realm most of
+    -- the guild is on is the one to believe.
+    local db = Core.newDB()
+    db.characters["Kael Stone-RP"] = { name = "Kael Stone", realm = "RP", source = "guild",
+        guild = G, updated = 9, professions = {} }
+    db.characters["Mira Vale-RP"] = { name = "Mira Vale", realm = "RP", source = "guild",
+        guild = G, updated = 9, professions = {} }
+    db.characters["Odd One-PvP"] = { name = "Odd One", realm = "PvP", source = "guild",
+        guild = G, updated = 9, professions = {} }
+    eq(Core.guildRealm(db, G), "RP")
+end)
+
+it("puts a copy saved without a realm back once the realm is known, that character's only", function()
+    -- 1.7.3 keyed a character by its own last name on WoW Forever, and put the ones it took back
+    -- aside without a realm ("Zilloa Flintridge-"). On a client that names no realm the character
+    -- had nothing else to say where it belongs, so it stayed there -- neither shared nor exported.
+    local db = Core.newDB()
+    db.characters["Zilloa Flintridge-"] = { name = "Zilloa Flintridge", realm = "", source = "own",
+        guild = G, updated = 9, attunements = { ony = true },
+        professions = { Tailoring = { rank = 32, max = 75, recipes = recipes(1) } } }
+    db.characters["Dat Otus-"] = { name = "Dat Otus", realm = "", source = "own",
+        guild = "Other Guild", updated = 9, professions = {} }
+    eq(Core.mergeRealmless(db), 0, "nothing to fold either into yet")
+    eq(Core.placeRealmless(db, "Zilloa Flintridge", "RP"), true, "put on the realm now known")
+    eq(db.characters["Zilloa Flintridge-"], nil)
+    local zilloa = db.characters["Zilloa Flintridge-RP"]
+    eq(zilloa.professions.Tailoring.rank, 32, "with what it had")
+    eq(zilloa.attunements.ony, true)
+    eq(Core.shareable(zilloa, G), true, "and it is shared again")
+    -- The account's other character waits for its own login: it may be on a realm of its own.
+    assert(db.characters["Dat Otus-"] ~= nil, "another character of the account is left where it is")
+    eq(db.characters["Dat Otus-RP"], nil)
+    eq(Core.placeRealmless(db, "Nobody At All", "RP"), false, "nothing saved without a realm")
+end)
+
+it("folds a copy saved without a realm into the entry already on that realm", function()
+    local db = Core.newDB()
+    db.characters["Zilloa Flintridge-RP"] = { name = "Zilloa Flintridge", realm = "RP",
+        source = "own", guild = G, updated = 5,
+        professions = { Tailoring = { rank = 10, max = 75, recipes = recipes(1) } } }
+    db.characters["Zilloa Flintridge-"] = { name = "Zilloa Flintridge", realm = "", source = "own",
+        guild = G, updated = 9,
+        professions = { Tailoring = { rank = 32, max = 75, recipes = recipes(2) } } }
+    eq(Core.placeRealmless(db, "Zilloa Flintridge", "RP"), true)
+    eq(db.characters["Zilloa Flintridge-"], nil, "one entry of the character")
+    local zilloa = db.characters["Zilloa Flintridge-RP"]
+    eq(zilloa.professions.Tailoring.rank, 32, "the higher skill")
+    eq(zilloa.professions.Tailoring.recipes["spell:1"], true, "what each copy knew")
+    eq(zilloa.professions.Tailoring.recipes["spell:2"], true)
+end)
+
 -- Forgetting -----------------------------------------------------------------------------------
 
 local DAY = 24 * 60 * 60
