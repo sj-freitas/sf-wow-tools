@@ -320,7 +320,10 @@ h3 {
 
 /* ---- layout ---- */
 .page {
-  max-width: 1100px;
+  /* Every page gets the width the Raid setup asked for first: on a wide screen the content uses
+     the room it has instead of sitting in a 1100px column. Narrower screens are already narrower
+     than this, so it only shows on a desktop. */
+  max-width: 1440px;
   margin: 0 auto;
   padding: 1.5rem;
   display: grid;

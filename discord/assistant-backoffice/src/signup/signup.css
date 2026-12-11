@@ -475,11 +475,8 @@
   align-items: start;
 }
 @media (min-width: 900px) {
-  /* The page (1100px elsewhere) widens for the setup, as far as the screen allows, so four
-     groups still fit in a row beside the bench. */
-  .page:has(.setup-board) {
-    max-width: 1440px;
-  }
+  /* The page is this wide everywhere now (`.page` in index.css), which is what the setup needed:
+     four groups in a row beside the bench. */
   .setup-board {
     grid-template-columns: minmax(0, 1fr) 16rem;
   }
