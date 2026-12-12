@@ -3,7 +3,7 @@ import type { Prisma } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
 import { sniffImageType } from '../guilds/banner';
 import { MAX_IMAGE_BYTES } from '../officer-requests/attachments';
-import { characterArmoryLink, resolveServer, supportsBios } from '../game/games';
+import { characterArmoryLink, characterLogsLink, resolveServer, supportsBios } from '../game/games';
 import { guildPath } from '../guilds/guild-path';
 import { formatCharacterName } from './character-name';
 import { ROLE_LABELS } from './role-labels';
@@ -45,6 +45,11 @@ export interface CharacterProfile {
    * null when the version has no armory (or not yet: `armoryPending`).
    */
   armoryLink: string | null;
+  /**
+   * Its page on Warcraft Logs, from its own version, region, server and name (`logsLinkFor`); null
+   * when the version has no logs site.
+   */
+  logsLink: string | null;
   /** Whether this server offers bios at all (roleplay: 'RP' or 'RP-PVP'); hide the section if not. */
   bioSupported: boolean;
   bioVisible: boolean;
@@ -294,6 +299,11 @@ export class CharacterBioService {
       isOwner,
       verified: Boolean(character.verifiedAt),
       armoryLink: characterArmoryLink({
+        ...server,
+        firstName: character.firstName,
+        lastName: character.lastName,
+      }),
+      logsLink: characterLogsLink({
         ...server,
         firstName: character.firstName,
         lastName: character.lastName,

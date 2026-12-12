@@ -755,6 +755,14 @@ wrong. The shape (volatile: expect it to grow):
   armory's own search links a character: no realm and no rule set (a name is the region's), no locale
   (Blizzard picks the viewer's). It feeds `roster[i].armoryLink`, Import from armory and the character
   page's **Armory** (the Roster's row menu links to the character page instead, `?stats=open`).
+- `logsLink` (optional): an https link template for a character's Warcraft Logs page, with the
+  placeholders `{region}`, `{ruleset}` (the realm as Warcraft Logs and the armory name the server's rule
+  set: `RP` is `roleplay`, `RP-PVP` is `roleplay-pvp`), `{fullName}` (the first and last name in one
+  segment, as a name part is written: `shivan%20darkwhisp`), and `{name}`/`{lastName}`/`{server}` as
+  `armoryLink` takes them. Forever's is
+  `https://forever.warcraftlogs.com/character/{region}/{ruleset}/{fullName}`: unlike the armory, the realm
+  **is** in the address. It feeds the character page's **Logs**; left out, that button says the feature
+  isn't there yet.
 - `armoryNamespace` (optional): the Battle.net namespace of the version's characters, `{region}` for the
   guild's region (`profile-forever-{region}`). "Load from armory" asks it; left out, the version has none.
 - `allowedServers`: the servers a guild can be on, **per region** (`EU`, `US`, the regions of
@@ -971,8 +979,10 @@ bio's permission model is different from the rest of the character.
 - **`GET /api/game/:gameVersion/:region/:realm/characters/:namePath`** (anyone, logged in or not —
   `OptionalAuthGuard` only tells its player apart; no guild membership check at all) returns the
   whole page: class/race/level/roles plus the bio as this viewer
-  may see it, and `armoryLink`, its page in Blizzard's armory (`armoryLinkFor` with its own version,
-  region, server and name; null when the version has no armory, or `armoryPending`). The URL segments are case-insensitive (`resolveServer`, `src/game/games.ts`, matches
+  may see it, `armoryLink`, its page in Blizzard's armory (`armoryLinkFor` with its own version,
+  region, server and name; null when the version has no armory, or `armoryPending`), and `logsLink`, its
+  page on Warcraft Logs (`logsLinkFor` with the same, the realm included; null when the version has no
+  logs site). The URL segments are case-insensitive (`resolveServer`, `src/game/games.ts`, matches
   them to the exact stored casing); `namePath` is `Name-Lastname` for a version with last names,
   `Name` otherwise, split on the first dash, matched case-insensitively among **all** characters of
   that server — not scoped to any one guild, since the page isn't either. Character names are unique
@@ -1108,8 +1118,10 @@ changed), a silver crown for raid assists, and a bag for the master looter. Offi
 when they sign up; on the Raid setup tab organisers change the leader, the master
 looter (optional) and who has assist, saved with the setup (`signup_events.leader_discord_user_id`,
 `master_looter_discord_user_id`, `signup_entries.assist`). A name's menu in the setup also has
-**Check armory** (any event kind), which opens its character's armory page in a new tab (each
-sign-up's `armoryLink`, from `characterArmoryLink` in `src/game/games.ts`). On a Characters event
+**Character page**, which opens its character's page here with its stats open (from the sign-up's
+`characterPath`), and **Check armory**, which opens its character's armory page (each sign-up's
+`armoryLink`, from `characterArmoryLink` in `src/game/games.ts`); both in a new tab, so the setup
+stays as it is, and both on any event kind. On a Characters event
 the menu also switches the sign-up's role to another its character plays (`characterRoles`; any
 when the character's roles aren't known, as signing up allows), through
 `PUT /events/:eventId/entries/:entryId/role` (organisers), which refreshes the sign-up post; the top

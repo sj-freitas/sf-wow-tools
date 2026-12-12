@@ -830,8 +830,8 @@
   background: var(--border);
 }
 
-/* A setup name and its menu (Switch to a role, Make leader, Set assist, Set master looter, Check
-   armory). */
+/* A setup name and its menu (Switch to a role, Make leader, Set assist, Set master looter,
+   Character page, Check armory). */
 .setup-chip-wrap {
   position: relative;
   display: flex;

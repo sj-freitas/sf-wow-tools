@@ -29,6 +29,7 @@ describe('CharacterBioController', () => {
       roles: ['Tank'],
       isOwner: true,
       armoryLink: 'https://worldofwarcraft.blizzard.com/forever/eu/armory/character/merric-stone',
+      logsLink: 'https://forever.warcraftlogs.com/character/eu/roleplay/merric%20stone',
       bioSupported: true,
       bioVisible: false,
       bio: 'Text',

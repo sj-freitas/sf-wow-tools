@@ -13,6 +13,11 @@ export default defineGame({
   // is not in the address (a name is the region's). No locale: Blizzard picks the viewer's.
   armoryLink:
     'https://worldofwarcraft.blizzard.com/forever/{region}/armory/character/{name}-{lastName}',
+  // Warcraft Logs runs Forever's own site: a character's page is by region, realm and whole name
+  // (forever.warcraftlogs.com/character/eu/roleplay/shivan%20darkwhisp). The realm segment is the
+  // rule set under the name the armory gives it too ('RP' is Roleplay, so `roleplay`), and the
+  // name is the first and last name in one segment, never the first name alone.
+  logsLink: 'https://forever.warcraftlogs.com/character/{region}/{ruleset}/{fullName}',
   // Blizzard's API for "Load from armory": /profile/wow/character/<name>-<lastname>, per region.
   armoryNamespace: 'profile-forever-{region}',
   // Recipe and item links (professions): https://www.wowhead.com/forever/spell=20034/…

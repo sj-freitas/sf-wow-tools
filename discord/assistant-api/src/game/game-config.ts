@@ -49,7 +49,8 @@ export interface ServerConfig {
   ruleSet: string;
   /**
    * What Blizzard's armory calls its rule set, when not `ruleSet` itself (compared ignoring case):
-   * `'Roleplay'` for `'RP'`. "Verify with Battle.net" reads the player's characters on it.
+   * `'Roleplay'` for `'RP'`. "Verify with Battle.net" reads the player's characters on it, and it
+   * is also the realm's own name on Warcraft Logs (`logsLink`'s `{ruleset}`).
    */
   armoryRuleset?: string;
 }
@@ -76,6 +77,14 @@ export interface GameConfig<C extends string = string> {
    * the real armory is live.
    */
   armoryPending?: boolean;
+  /**
+   * Where a character's Warcraft Logs page is, as a link with placeholders: `{region}`,
+   * `{ruleset}` (the realm as the armory and Warcraft Logs name it: `RP` is `roleplay`),
+   * `{fullName}` (the first and last name in one segment, `shivan%20darkwhisp`), and
+   * `{name}`/`{lastName}`/`{server}` as `armoryLink` takes them. Left out, characters have no logs
+   * link and the character page's **Logs** says the feature isn't there yet.
+   */
+  logsLink?: string;
   /**
    * The Battle.net API namespace of the version's characters, `{region}` standing for the guild's
    * region in lower case (`profile-forever-{region}` is `profile-forever-eu`). "Load from armory"
@@ -141,6 +150,15 @@ export function gameConfigProblems(config: unknown): string[] {
   ) {
     problems.push(
       'armoryLink must be an https link (with {name}, {region}, {server} placeholders)',
+    );
+  }
+
+  if (
+    game.logsLink !== undefined &&
+    (typeof game.logsLink !== 'string' || !/^https:\/\/\S+$/.test(game.logsLink))
+  ) {
+    problems.push(
+      'logsLink must be an https link (with {region}, {ruleset}, {fullName} placeholders)',
     );
   }
 

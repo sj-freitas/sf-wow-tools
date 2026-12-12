@@ -9,8 +9,10 @@ import {
   type DragEvent,
   type ReactNode,
 } from 'react';
+import { Link } from 'react-router-dom';
 import { Help } from '../Help';
-import { ExternalIcon, WandIcon } from '../Icons';
+import { characterPagePath } from '../guildPath';
+import { ExternalIcon, UserIcon, WandIcon } from '../Icons';
 import type { Guild, Role } from '../types';
 import { useConfirm } from '../useConfirm';
 import { InlineSpinner } from '../Loading';
@@ -111,7 +113,8 @@ export function SetupEditor({
   const latest = useRef(0);
   const [saving, setSaving] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
-  // Whose menu is open (opened by clicking their name): switch role, raid roles, Check armory.
+  // Whose menu is open (opened by clicking their name): switch role, raid roles, its character
+  // page, Check armory.
   const [menuFor, setMenuFor] = useState<string | null>(null);
   const menu = useRef<HTMLDivElement>(null);
   // The menu closes on a click outside it or Escape; who was selected stays, to move them.
@@ -410,7 +413,7 @@ export function SetupEditor({
             )}
           </Fragment>
         ))}
-        {switches.length > 0 && (roles || entry.armoryLink) && (
+        {switches.length > 0 && (roles || entry.characterPath || entry.armoryLink) && (
           <div className="setup-chip-menu-divider" role="separator" />
         )}
         {roles &&
@@ -444,6 +447,24 @@ export function SetupEditor({
             </>,
             () => pickRole(() => setMasterLooter(isLooter ? null : entry.discordUserId)),
           )}
+        {/* Their character's page here, with its stats open (as the Roster's menu opens it), in a
+            new tab: the setup stays as it is, and a drag that hasn't saved yet isn't lost. */}
+        {entry.characterPath && (
+          <Link
+            role="menuitem"
+            className="dropdown-item dropdown-option"
+            to={`${characterPagePath(guild, entry.characterPath)}?stats=open`}
+            target="_blank"
+            rel="noreferrer"
+            onClick={(e) => {
+              e.stopPropagation();
+              setMenuFor(null);
+              setSelected(null);
+            }}
+          >
+            <UserIcon /> Character page
+          </Link>
+        )}
         {/* Their character's armory page, in a new tab; the setup stays as it is. */}
         {entry.armoryLink && (
           <a
@@ -473,10 +494,13 @@ export function SetupEditor({
     </div>
   );
 
-  // A name has a menu when there is something in it: roles to switch to, raid roles, or its armory
-  // page.
+  // A name has a menu when there is something in it: roles to switch to, raid roles, its character
+  // page or its armory page.
   const hasMenu = (entry: Entry) =>
-    otherRoles(entry).length > 0 || event.layout.hasRaidRoles || entry.armoryLink !== null;
+    otherRoles(entry).length > 0 ||
+    event.layout.hasRaidRoles ||
+    entry.characterPath !== null ||
+    entry.armoryLink !== null;
   const chipButton = (entry: Entry) => (
     <button
       type="button"
@@ -489,7 +513,7 @@ export function SetupEditor({
         e.stopPropagation();
         const deselect = selected === entry.id;
         setSelected(deselect ? null : entry.id);
-        // Raid roles and Check armory from a menu on the name.
+        // Raid roles, the character page and Check armory from a menu on the name.
         setMenuFor(deselect || !hasMenu(entry) ? null : entry.id);
       }}
       className={[

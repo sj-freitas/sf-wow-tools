@@ -10,14 +10,17 @@ import {
   armoryNamespaceFor,
   armoryRulesetOf,
   characterArmoryLink,
+  characterLogsLink,
   classesOf,
   gameVersions,
+  fullNamePart,
   games,
   getGame,
   isGameVersion,
   isWowClass,
   lastNameRequiredMessage,
   loadGames,
+  logsLinkFor,
   requiresLastName,
   resolveServer,
   rolesOfClass,
@@ -122,6 +125,14 @@ describe('checking a config', () => {
     assert.deepEqual(gameConfigProblems(config), []);
     config.armoryLink = 'http://armory.example/{name}';
     assert.match(gameConfigProblems(config).join(), /armoryLink/);
+  });
+
+  it('has logsLink as an optional https link', () => {
+    const config = valid();
+    config.logsLink = 'https://logs.example/character/{region}/{ruleset}/{fullName}';
+    assert.deepEqual(gameConfigProblems(config), []);
+    config.logsLink = 'http://logs.example/{fullName}';
+    assert.match(gameConfigProblems(config).join(), /logsLink/);
   });
 
   it('only lets a race list classes that the game has', () => {
@@ -317,6 +328,90 @@ describe('the armory link of a character', () => {
       armoryLinkFor('Retail', { name: 'A', lastName: '', region: 'EU', server: 'PVE' }),
       null,
     );
+  });
+});
+
+describe('the Warcraft Logs link of a character', () => {
+  const link = (name: string, lastName: string, region = 'EU', server = 'RP') =>
+    logsLinkFor('Forever', { name, lastName, region, server });
+
+  // As Forever's own Warcraft Logs addresses a character (the link Sérgio gave, 2026-12-12):
+  // forever.warcraftlogs.com/character/eu/roleplay/shivan%20darkwhisp.
+  it('is the character’s page by region, realm and whole name', () => {
+    assert.equal(
+      link('Shivan', 'Darkwhisp'),
+      'https://forever.warcraftlogs.com/character/eu/roleplay/shivan%20darkwhisp',
+    );
+    assert.equal(
+      link('Shivan', 'Darkwhisp', 'US'),
+      'https://forever.warcraftlogs.com/character/us/roleplay/shivan%20darkwhisp',
+    );
+  });
+
+  it('has the realm in it, under the name the armory gives the rule set', () => {
+    // Unlike the armory, the realm is part of the address: the stored server is 'RP', the realm
+    // Warcraft Logs and the armory name is Roleplay.
+    const realms: Record<string, string> = {
+      RP: 'roleplay',
+      PVP: 'pvp',
+      'RP-PVP': 'roleplay-pvp',
+      PVE: 'normal',
+      Hardcore: 'hardcore',
+    };
+    for (const server of serversOf('Forever', 'EU')) {
+      assert.equal(
+        link('Shivan', 'Darkwhisp', 'EU', server),
+        `https://forever.warcraftlogs.com/character/eu/${realms[server]}/shivan%20darkwhisp`,
+        server,
+      );
+      assert.equal(
+        realms[server],
+        armoryRulesetOf('Forever', 'EU', server)!.toLowerCase().replace(/ /g, '-'),
+        `${server} is the armory's rule set`,
+      );
+    }
+  });
+
+  it('is the whole name in one segment: the first name alone is never the address', () => {
+    assert.equal(fullNamePart('Shivan', 'Darkwhisp'), 'shivan%20darkwhisp');
+    assert.equal(fullNamePart('Merric', ''), 'merric', 'no last name: nothing to join');
+    assert.equal(fullNamePart('Merric', '  '), 'merric');
+    assert.ok(link('Shivan', 'Darkwhisp')!.endsWith(`/${fullNamePart('Shivan', 'Darkwhisp')}`));
+  });
+
+  it('keeps accents, encoded and in lower case, as the armory link does', () => {
+    assert.equal(
+      link('Zoë', 'Kéres'),
+      'https://forever.warcraftlogs.com/character/eu/roleplay/zo%C3%AB%20k%C3%A9res',
+    );
+    assert.notEqual(link('Zoë', 'Saldana'), link('Zoë', 'Saldaña'));
+    assert.equal(link('ÉLODIE', 'ØSTBY'), link('élodie', 'østby'));
+    assert.equal(link('Zoe\u0308', 'Ke\u0301res'), link('Zoë', 'Kéres'));
+    assert.equal(link(' Zoë ', ' Kéres '), link('Zoë', 'Kéres'));
+  });
+
+  it('links a stored character by its own version, region, server and name', () => {
+    const zoe = {
+      gameVersion: 'Forever',
+      region: 'US',
+      realm: 'RP-PVP',
+      firstName: 'Zoë',
+      lastName: 'Kéres',
+    };
+    assert.equal(
+      characterLogsLink(zoe),
+      'https://forever.warcraftlogs.com/character/us/roleplay-pvp/zo%C3%AB%20k%C3%A9res',
+    );
+    assert.equal(characterLogsLink({ ...zoe, gameVersion: 'Retail' }), null);
+  });
+
+  it('is null for a version with no template, and for a server we do not know', () => {
+    assert.equal(
+      logsLinkFor('Retail', { name: 'A', lastName: 'B', region: 'EU', server: 'PVE' }),
+      null,
+    );
+    // No rule set for it, so no realm to put in the address: better no link than a wrong one.
+    assert.equal(link('Shivan', 'Darkwhisp', 'EU', 'Nowhere'), null);
   });
 });
 

@@ -177,6 +177,7 @@ describe('CharacterBioService', () => {
       level: 60,
       roles: ['Tank'],
       armoryLink: 'https://worldofwarcraft.blizzard.com/forever/eu/armory/character/merric-stone',
+      logsLink: 'https://forever.warcraftlogs.com/character/eu/roleplay/merric%20stone',
       bioSupported: true,
     };
 
@@ -260,6 +261,8 @@ describe('CharacterBioService', () => {
       const result = await service.findProfile('forever', 'eu', 'pve', 'Merric-Stone', AS_OWNER);
       assert.deepEqual(page(result), {
         ...base,
+        // Unlike the armory, Warcraft Logs has the realm in the address: PVE is its Normal realm.
+        logsLink: 'https://forever.warcraftlogs.com/character/eu/normal/merric%20stone',
         bioSupported: false,
         isOwner: true,
         bioVisible: false,
@@ -289,6 +292,24 @@ describe('CharacterBioService', () => {
       );
     });
 
+    it('links its logs page by its realm and whole name', async () => {
+      // Warcraft Logs does have the realm in the address, under the name the armory gives the rule
+      // set: RP is Roleplay, RP-PVP is Roleplay PvP.
+      for (const [server, realmPart] of [
+        ['RP', 'roleplay'],
+        ['PVE', 'normal'],
+        ['RP-PVP', 'roleplay-pvp'],
+      ]) {
+        realm = server;
+        character!.realm = server;
+        const result = await service.findProfile('forever', 'eu', server, 'Merric-Stone', AS_OTHER);
+        assert.equal(
+          result !== 'not-found' && result.logsLink,
+          `https://forever.warcraftlogs.com/character/eu/${realmPart}/merric%20stone`,
+        );
+      }
+    });
+
     it('links a name with accents as the armory writes it', async () => {
       character!.firstName = 'Zoë';
       character!.lastName = 'Kéres';
@@ -296,6 +317,10 @@ describe('CharacterBioService', () => {
       assert.equal(
         result !== 'not-found' && result.armoryLink,
         'https://worldofwarcraft.blizzard.com/forever/eu/armory/character/zo%C3%AB-k%C3%A9res',
+      );
+      assert.equal(
+        result !== 'not-found' && result.logsLink,
+        'https://forever.warcraftlogs.com/character/eu/roleplay/zo%C3%AB%20k%C3%A9res',
       );
     });
 

@@ -67,6 +67,8 @@ export interface CharacterProfile {
   verified: boolean;
   /** Its page in Blizzard's armory (built by the API); null when its version has no armory. */
   armoryLink: string | null;
+  /** Its page on Warcraft Logs (built by the API); null when its version has no logs site. */
+  logsLink: string | null;
   bioSupported: boolean;
   bioVisible: boolean;
   bio: string | null;
@@ -354,6 +356,8 @@ export interface GameConfig {
   armoryLink?: string;
   /** The armory doesn't exist yet (`armoryLink` is a stand-in): no link to it is offered. */
   armoryPending?: boolean;
+  /** Link template of a character's Warcraft Logs page (`{region}`, `{ruleset}`, `{fullName}`). */
+  logsLink?: string;
   /** Battle.net namespace of its characters: set when "Load from armory" works for the version. */
   armoryNamespace?: string;
   /**

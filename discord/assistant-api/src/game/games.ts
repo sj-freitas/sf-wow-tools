@@ -217,7 +217,8 @@ export const ruleSetOf = (
 
 /**
  * What Blizzard's armory calls a server's rule set ("Roleplay" for RP): its `armoryRuleset`, else
- * its `ruleSet`; undefined if we don't know the server.
+ * its `ruleSet`; undefined if we don't know the server. Warcraft Logs names a Forever realm the
+ * same way, so a link template's `{ruleset}` is this.
  */
 export const armoryRulesetOf = (
   gameVersion: string,
@@ -241,8 +242,8 @@ export const supportsBios = (gameVersion: string, region: string, server: string
 export const requiresLastName = (gameVersion: string): boolean =>
   getGame(gameVersion)?.requiresLastName ?? false;
 
-/** Everything an armory link template can use. */
-export interface ArmoryLinkValues {
+/** Everything a character link template (`armoryLink`, `logsLink`) can fill in. */
+export interface CharacterLinkValues {
   name: string;
   lastName: string;
   /** The guild's region id, like `EU`. */
@@ -286,38 +287,100 @@ export function armoryCharacterSlug(name: string, lastName: string): string {
 }
 
 /**
- * The armory page of a character in a version, from its `armoryLink` template; null when the
- * version has none. Each value is made safe for an address: `{name}` and `{lastName}` as the
- * armory writes them (`armoryNamePart`), `{region}` and `{server}` lower case with hyphens.
+ * A character's whole name in one segment, as Warcraft Logs addresses it: the first name, a space
+ * and the last name, written like an armory name part (lower case, accents kept and encoded), so
+ * `Shivan Darkwhisp` is `shivan%20darkwhisp`. The first name alone is never the address.
  */
-export function armoryLinkFor(gameVersion: string, values: ArmoryLinkValues): string | null {
-  const template = getGame(gameVersion)?.armoryLink;
-  if (!template) return null;
-  const replacements: Record<string, string> = {
+export function fullNamePart(name: string, lastName: string): string {
+  return armoryNamePart(
+    [name, lastName]
+      .map((part) => part.trim())
+      .filter((part, i) => i === 0 || part)
+      .join(' '),
+  );
+}
+
+/**
+ * Fills a character link template (`armoryLink`, `logsLink`) for a character on a server of the
+ * version. Each value is made safe for an address: `{name}` and `{lastName}` as these sites write
+ * a name (`armoryNamePart`), `{fullName}` both of them in one segment (`shivan%20darkwhisp`),
+ * `{region}` and `{server}` lower case with hyphens, and `{ruleset}` the server's rule set under
+ * the name the armory and Warcraft Logs give it (`RP` is `roleplay`). Null when the template asks
+ * for a `{ruleset}` and the server isn't one we know: better no link than a wrong one.
+ */
+function fillCharacterLink(
+  gameVersion: string,
+  template: string,
+  values: CharacterLinkValues,
+): string | null {
+  const ruleset = armoryRulesetOf(gameVersion, values.region, values.server);
+  const replacements: Record<string, string | undefined> = {
     name: armoryNamePart(values.name),
     lastName: armoryNamePart(values.lastName),
+    fullName: fullNamePart(values.name, values.lastName),
     region: slug(values.region),
     server: slug(values.server),
+    ruleset: ruleset === undefined ? undefined : slug(ruleset),
   };
-  return template.replace(
-    /\{(name|lastName|region|server)\}/g,
-    (_match, key: string) => replacements[key],
+  let missing = false;
+  const link = template.replace(
+    /\{(name|lastName|fullName|region|server|ruleset)\}/g,
+    (_match, key: string) => {
+      const value = replacements[key];
+      if (value === undefined) missing = true;
+      return value ?? '';
+    },
   );
+  return missing ? null : link;
+}
+
+/**
+ * The armory page of a character in a version, from its `armoryLink` template
+ * (`fillCharacterLink`); null when the version has none.
+ */
+export function armoryLinkFor(gameVersion: string, values: CharacterLinkValues): string | null {
+  const template = getGame(gameVersion)?.armoryLink;
+  return template ? fillCharacterLink(gameVersion, template, values) : null;
+}
+
+/**
+ * The Warcraft Logs page of a character in a version, from its `logsLink` template
+ * (`fillCharacterLink`); null when the version has no logs site.
+ */
+export function logsLinkFor(gameVersion: string, values: CharacterLinkValues): string | null {
+  const template = getGame(gameVersion)?.logsLink;
+  return template ? fillCharacterLink(gameVersion, template, values) : null;
+}
+
+/** As much of a stored character as the link helpers need (a `characters` row has all of it). */
+export interface StoredCharacterName {
+  gameVersion: string;
+  region: string;
+  realm: string;
+  firstName: string;
+  lastName: string;
 }
 
 /**
  * A stored character's armory page: from its own version, region, server and name
  * (`armoryLinkFor`). Null when its version has no armory, or not yet (`armoryPending`).
  */
-export function characterArmoryLink(character: {
-  gameVersion: string;
-  region: string;
-  realm: string;
-  firstName: string;
-  lastName: string;
-}): string | null {
+export function characterArmoryLink(character: StoredCharacterName): string | null {
   if (getGame(character.gameVersion)?.armoryPending) return null;
   return armoryLinkFor(character.gameVersion, {
+    name: character.firstName,
+    lastName: character.lastName,
+    region: character.region,
+    server: character.realm,
+  });
+}
+
+/**
+ * A stored character's Warcraft Logs page: from its own version, region, server and name
+ * (`logsLinkFor`). Null when its version has no logs site, or its server isn't one we know.
+ */
+export function characterLogsLink(character: StoredCharacterName): string | null {
+  return logsLinkFor(character.gameVersion, {
     name: character.firstName,
     lastName: character.lastName,
     region: character.region,

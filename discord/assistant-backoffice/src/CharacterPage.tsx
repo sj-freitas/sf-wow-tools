@@ -293,14 +293,22 @@ function CharacterView({
                 Armory
               </button>
             )}
-            <button
-              type="button"
-              className="btn btn-sm disabled"
-              title="Coming soon"
-              onClick={comingSoon}
-            >
-              Logs
-            </button>
+            {/* Its page on Warcraft Logs, in a new tab (the API builds the link from its version,
+            region, realm and whole name); "Coming soon" for a version with no logs site. */}
+            {profile.logsLink ? (
+              <a className="btn btn-sm" href={profile.logsLink} target="_blank" rel="noreferrer">
+                <ExternalIcon /> Logs
+              </a>
+            ) : (
+              <button
+                type="button"
+                className="btn btn-sm disabled"
+                title="Coming soon"
+                onClick={comingSoon}
+              >
+                Logs
+              </button>
+            )}
           </div>
         </div>
       </div>
