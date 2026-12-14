@@ -2,9 +2,12 @@ import { Drawer } from '../Drawer';
 import { useGames } from '../game';
 import { Help } from '../Help';
 import { ClassMark } from '../ClassMark';
-import { XCircleIcon } from '../Icons';
+import { WandIcon, XCircleIcon } from '../Icons';
 import { Select } from '../Select';
+import { showToast } from '../toast';
 import type { Guild } from '../types';
+import { useConfirm } from '../useConfirm';
+import { describePlan, planBlessings } from './blessingPlan';
 import {
   BLESSING_CLASSES,
   BLESSING_LABEL,
@@ -43,7 +46,8 @@ export function PallyPowerDrawer({
   onClose: () => void;
 }) {
   const games = useGames();
-  // Only the blessings this version of the game has (Forever has no Salvation).
+  const { confirm, dialog } = useConfirm();
+  // Only the blessings this version of the game has (Forever: Wisdom, Might and Kings).
   const offered = (set?: Blessing | '') => blessingsOf(games, guild.gameVersion, set);
   const paladins = placed.filter(isPaladin);
   // Only the classes actually in the groups: a class nobody brings needs no blessing.
@@ -63,6 +67,29 @@ export function PallyPowerDrawer({
       return { ...was, classes: next };
     });
 
+  /**
+   * Fills the whole config in from the people in the groups (blessingPlan.ts), for the organiser to
+   * change afterwards. It replaces what is there, so anything already set is confirmed first.
+   */
+  const suggest = async () => {
+    const plan = planBlessings(placed, offered());
+    const alreadySet = Object.keys(blessings).length > 0;
+    if (
+      alreadySet &&
+      !(await confirm({
+        title: 'Suggest blessings',
+        message:
+          'This replaces the blessings set here with suggested ones. You can change them afterwards.',
+        confirmLabel: 'Suggest',
+      }))
+    ) {
+      return;
+    }
+    onChange(plan.blessings);
+    // A note over the page: a line in the drawer would push the paladins down.
+    showToast(describePlan(plan), 8000);
+  };
+
   const setPlayer = (paladinId: string, entryId: string, blessing: string) =>
     update(paladinId, (was) => {
       const next = { ...was.players };
@@ -73,7 +100,21 @@ export function PallyPowerDrawer({
 
   return (
     <Drawer title="Pally Power" onClose={onClose}>
+      {dialog}
       <div className="pally">
+        {paladins.length > 0 && (
+          <div className="settings-actions">
+            <button type="button" className="btn btn-sm" onClick={() => void suggest()}>
+              <WandIcon /> Suggest
+            </button>
+            <Help>
+              Works the whole config out from who is in the groups: every class gets what it lives
+              on from the first paladin, Kings from the second, and the rest from a third. A
+              Retribution paladin and a feral druid get Might of their own. Change anything
+              afterwards: nothing here is final.
+            </Help>
+          </div>
+        )}
         <p className="muted">
           What each paladin in the groups buffs. It goes out with <strong>Export for addon</strong>;
           in game, Raid Sort&rsquo;s <strong>Send Blessings</strong> loads it into PallyPower and

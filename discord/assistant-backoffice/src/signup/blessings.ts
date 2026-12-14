@@ -57,7 +57,7 @@ export function blessingClassOf(characterClass: string | null): BlessingClass | 
 
 /**
  * The blessings a guild's version has, in its own order: its config's `paladinBlessings`, or all of
- * them for a version that doesn't say (Forever has no Salvation, so it lists the rest). `set` is a
+ * them for a version that doesn't say (Forever has Wisdom, Might and Kings only). `set` is a
  * blessing already chosen, kept in the list even if the version no longer has it, so a config set
  * before it changed still shows what it says.
  */

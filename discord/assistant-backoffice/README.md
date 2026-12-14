@@ -43,11 +43,15 @@ them and how to change them: [`src/signup/autosort.md`](src/signup/autosort.md).
 
 The raid setup's **Pally Power** button sets what each paladin in the groups buffs
 ([`src/signup/PallyPowerDrawer.tsx`](src/signup/PallyPowerDrawer.tsx)): the blessing each class
-gets, and the players who get something else. It saves with the setup and is carried by **Export
-for addon**, which the Raid Sort addon sends to PallyPower in game. The exported text is the
-contract between the two: [`src/signup/addonExport.test.ts`](src/signup/addonExport.test.ts)
-compares it with `addons/dev/Raidsort/export.fixture.lua`, which the addon's own tests parse, so
-neither side can change the format alone.
+gets, and the players who get something else. **Suggest** fills it in from who is in the groups, by
+the rules in [`src/signup/blessingRules.ts`](src/signup/blessingRules.ts) — how it decides and how
+to change it: [`src/signup/blessings.md`](src/signup/blessings.md).
+
+It saves with the setup and is carried by **Export for addon**, which the Raid Sort addon sends to
+PallyPower in game. The exported text is the contract between the two:
+[`src/signup/addonExport.test.ts`](src/signup/addonExport.test.ts) compares it with
+`addons/dev/Raidsort/export.fixture.lua`, which the addon's own tests parse, so neither side can
+change the format alone.
 
 ## Logo
 

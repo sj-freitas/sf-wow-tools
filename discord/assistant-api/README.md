@@ -1198,7 +1198,9 @@ own form, everyone's list), **Raid setup**, **Assignments**, and **Not signed up
   own message replying to the sign-up post, optionally mentioning the players; saving later edits
   it, and it can be removed and posted again. **Pally Power** (there once a paladin is in the
   groups) sets what each paladin buffs: the blessing each class gets, and the players who get
-  something else. It is saved with the setup (`signup_events.blessings`, by sign-up id, read and
+  something else, with **Suggest** working a whole config out from the groups (the backoffice's
+  `src/signup/blessings.md`; which blessings a version's paladins have is its own config,
+  `paladinBlessings`). It is saved with the setup (`signup_events.blessings`, by sign-up id, read and
   checked in `signup-blessings.ts`), goes out in **Export for addon**, and the Raid Sort addon's
   **Send Blessings** hands it to the PallyPower addon in game (`addons/Raidsort/README.md`).
 - **Assignments**: each one is for **Everyone**, a **Raid** or a **Boss** (the raid/boss name is free

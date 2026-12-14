@@ -362,7 +362,7 @@ export interface GameConfig {
   armoryNamespace?: string;
   /**
    * The paladin blessings this version has, in the order the raid setup's Pally Power config offers
-   * them (`signup/blessings.ts`). Left out means all of them; Forever has no Salvation.
+   * them (`signup/blessings.ts`). Left out means all of them; Forever has only three.
    */
   paladinBlessings?: string[];
   /**

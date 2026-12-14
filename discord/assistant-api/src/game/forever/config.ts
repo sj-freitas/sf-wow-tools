@@ -22,8 +22,10 @@ export default defineGame({
   armoryNamespace: 'profile-forever-{region}',
   // Recipe and item links (professions): https://www.wowhead.com/forever/spell=20034/…
   wowheadPath: 'forever',
-  // Forever has no Blessing of Salvation, so a raid setup's Pally Power config never offers it.
-  paladinBlessings: ['wisdom', 'might', 'kings', 'light', 'sanctuary'],
+  // The only blessings a Forever paladin has (its spellbook, wowhead.com/forever/talent-calc/paladin:
+  // Wisdom, Might and Kings, each with a Greater version; no Salvation, Light or Sanctuary, and no
+  // Improved Blessing talents). Kings is a baseline spell here, so every paladin can give it.
+  paladinBlessings: ['wisdom', 'might', 'kings'],
   // Each server's name and the gameplay rules it enforces (several could share one; features
   // gate on the rule set, not the name, e.g. bios need 'RP'), and the armory's name for that rule
   // set (/data/wow/ruleset/<id>: 1 PvP, 2 Normal, 3 Roleplay, 15 Roleplay PvP; no Hardcore yet,
