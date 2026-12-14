@@ -1,5 +1,11 @@
 # GuildAssistant RaidSort
 
+## 2.4.0
+
+- **Raid warnings from the setup**: a setup can carry messages (Guild Assistant's export adds the
+  event's assignments, such as who buffs what). `/ga-rs` lists them, a button each: click one to
+  post it as raid warnings, a line at a time. `/ga-rs post <number>` does the same from a macro.
+
 ## 2.3.0
 
 - **Pally Power blessings** ride along with the setup: Guild Assistant's export can carry which
