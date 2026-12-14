@@ -126,37 +126,60 @@ describe("Forever's raids", () => {
   const tasks = (assignment: { lines: { entryIds: string[]; task: string }[] }) =>
     assignment.lines.map((line) => `${line.entryIds.join(', ')} ${line.task}`);
 
-  it("plan a full Hyjal raid: dispels, Gloomlurker's spotters and Kathris's interrupts, no more", () => {
+  it("plan a full Hyjal raid from Sérgio's posts: dispels, spotters, Shriek's interrupts", () => {
     const plan = planRaidAssignments(raidOf(forever.raids, 'Hyjal')!, twenty(), rules);
     assert.deepEqual(plan.notes, []);
-    const byBoss = new Map(plan.assignments.map((a) => [a.scopeLabel, a]));
     assert.deepEqual(
-      [...byBoss.keys()],
+      plan.assignments.map((a) => [a.scopeLabel, a.title, ...tasks(a)]),
       [
-        'Bandalar',
-        'Ancient of Decay',
-        'Time-Lost Battalion',
-        'Old Gloomlurker',
-        'Kathris the Haunted',
-        'Elder Minderel',
-        'Anara Chillwind',
-        'Council of Thorns',
-        'The Wild King',
+        [
+          'Ancient of Decay',
+          'Diseases',
+          "id-Priest7, id-Priest18, id-Paladin2 remove Mycosis (disease) once they've moved left to drop it, not right away",
+        ],
+        [
+          'Time-Lost Battalion',
+          'Magic',
+          'id-Priest7, id-Priest18, id-Paladin2 remove Fel Kindling (magic)',
+        ],
+        [
+          'Sylvestris Dusksong',
+          'Curses',
+          'id-Druid16, id-Druid11, id-Mage13 remove Ruination (curse)',
+        ],
+        [
+          'Anara Chillwind',
+          'Magic',
+          // The tanks' dispeller is dedicated: the marks go to the others.
+          "id-Priest7 removes Lunar and Umbral Fire (magic) off the tank once they're at the dispel point",
+          "id-Priest18, id-Paladin2 remove Lunar and Umbral Mark (magic) once they've moved out, anticlockwise",
+        ],
+        [
+          'Elder Minderel',
+          'Curses',
+          'id-Druid16, id-Druid11, id-Mage13 remove Prismatic Affliction (curse)',
+        ],
+        ['Old Gloomlurker', 'Spotters', 'id-Hunter10, id-Hunter15 spot the Horrors'],
+        [
+          'Kathris the Haunted',
+          'Interrupts, curses',
+          'id-Shaman12, id-Rogue4 interrupt Shriek',
+          'id-Druid16, id-Druid11, id-Mage13 remove Tortured Mind (curse)',
+        ],
+        [
+          'Council of Thorns',
+          'Magic, poisons',
+          'id-Priest7, id-Priest18, id-Paladin2 remove Moonfire (magic) off the tank instantly',
+          // Poisons: each group's shaman, nobody else.
+          'id-Shaman3, id-Shaman8, id-Shaman12, id-Shaman17 drop Poison Cleansing Totem for Mass Insect Swarm (poison)',
+        ],
+        [
+          'The Wild King',
+          'Poisons',
+          'id-Shaman3, id-Shaman8, id-Shaman12, id-Shaman17 drop Poison Cleansing Totem for poisons in Spider Form',
+        ],
       ],
     );
-    assert.deepEqual(tasks(byBoss.get('Old Gloomlurker')!), [
-      'id-Hunter10, id-Hunter15 spot the Horrors',
-    ]);
-    assert.equal(byBoss.get('Old Gloomlurker')!.title, 'Spotters');
-    assert.deepEqual(tasks(byBoss.get('Kathris the Haunted')!), [
-      'id-Shaman12, id-Rogue4 interrupt Kathris the Haunted',
-      'id-Druid16, id-Druid11, id-Mage13 remove Tortured Mind (curse)',
-    ]);
-    assert.equal(byBoss.get('Kathris the Haunted')!.title, 'Interrupts, curses');
-    // Poisons: each group's shaman, nobody else.
-    assert.deepEqual(tasks(byBoss.get('Council of Thorns')!), [
-      'id-Shaman3, id-Shaman8, id-Shaman12, id-Shaman17 drop Poison Cleansing Totem for Mass Insect Swarm (poison)',
-    ]);
     // Never more than 3, never by group.
     for (const assignment of plan.assignments) {
       for (const line of assignment.lines) {

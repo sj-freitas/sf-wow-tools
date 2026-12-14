@@ -60,13 +60,13 @@ export function raidOf(
 /**
  * Runs the raid's scripts on who is in the groups (in group and slot order), with the version's
  * rules on who removes and interrupts what (`rules`: its `cures`, `cureTotems`, `interrupts`).
+ * Within a boss, its scripts run in order, and each picks whoever the earlier ones named last.
  */
 export function planRaidAssignments(
   raid: RaidConfig,
   players: readonly RaidPlayer[],
   rules: RaidRules = {},
 ): RaidPlan {
-  const context = { ...rules, players };
   const parts: {
     key: string;
     scope: PlannedAssignment['scope'];
@@ -92,8 +92,11 @@ export function planRaidAssignments(
     if (part.uses.length === 0) continue;
     const lines: AssignmentLine[] = [];
     const titles: string[] = [];
+    // Whoever an earlier script named is picked last by the next: one job each, where possible.
+    const taken = new Set<string>();
     for (const use of part.uses) {
-      const output = runScript(use, context);
+      const output = runScript(use, { ...rules, players, taken });
+      for (const line of output.lines) line.entryIds.forEach((id) => taken.add(id));
       if (output.lines.length > 0) {
         lines.push(...output.lines);
         const title = scriptTitle(use);

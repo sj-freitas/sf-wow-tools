@@ -52,7 +52,7 @@ const NOTES_SHOWN = 3;
 
 /**
  * Autosort's message about the raid's assignments: "Hyjal Summit: 10 assignments written, 1 kept
- * as edited by hand. Kathris the Haunted: Only 1 of 2 to interrupt Kathris the Haunted." Empty
+ * as edited by hand. Kathris the Haunted: Only 1 of 2 to interrupt Shriek." Empty
  * without a raid.
  */
 export function describeRaidAssignments(result: RaidAssignmentsResult): string {

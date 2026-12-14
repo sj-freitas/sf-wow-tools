@@ -24,14 +24,14 @@ file says what it says and nothing more.
    and the backoffice asks before writing over it. One it has nothing for now (another raid, a
    boss nobody in the groups can cure) goes, unless edited by hand.
 4. **What a script couldn't do** comes back as notes ("Kathris the Haunted: Only 1 of 2 to
-   interrupt Kathris the Haunted.") for Autosort's message.
+   interrupt Shriek.") for Autosort's message.
 
 ## The base scripts (`scripts.ts`)
 
 | Script       | Options                                                                                 | Writes                                                                                                                                                                                                                            |
 | ------------ | --------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `cures`      | `type`: curse, poison, disease or magic; `debuff`: its name                             | Where the version has a totem for it (`cureTotems`: poison), each group's first of that class drops it, on one line. For the groups without one, or with no totem, at most 3 from the version's `cures`, best first, on one line, no groups: "Ann, Bo and Cy remove Tortured Mind (curse)". |
-| `interrupts` | `target`: what to interrupt; `count` (1)                                                | `count` from the version's `interrupts`, best first, on one line: "Ann and Bo interrupt Kathris the Haunted".                                                                                                                    |
+| `cures`      | `type`: curse, poison, disease or magic; `debuff`: its name; `count` (3, at most 3); `detail`: how, said after the debuff | Where the version has a totem for it (`cureTotems`: poison), each group's first of that class drops it, on one line. For the groups without one, or with no totem, `count` from the version's `cures`, best first, on one line, no groups: "Ann, Bo and Cy remove Tortured Mind (curse)", "Ann removes Moonfire (magic) off the tank instantly". |
+| `interrupts` | `target`: what to interrupt; `count` (1)                                                | `count` from the version's `interrupts`, best first, on one line: "Ann and Bo interrupt Shriek".                                                                                                                                 |
 | `task`       | `task`: what to do; `count` (1); `roles` (ranged, then melee DPS); `classes` (any)      | `count` players of those roles (and classes), on one line: "Ann, Bo spot the Horrors".                                                                                                                                           |
 | `tanks`      | `targets`: up to 8 names                                                                | A tank per target, with a raid marker in order (Skull, Cross, …). Then DPS whose character tanks (a flex, noted). No raid uses it now.                                                                                            |
 | `tank-swap`  | `on`: what forces the swap                                                              | The first tank "tanks first", the second "taunts after each `on`". No raid uses it now.                                                                                                                                          |
@@ -39,6 +39,10 @@ file says what it says and nothing more.
 `cures` and `interrupts` pick with `pickBy`: by the first entry of the version's list a player
 matches (a class, or a class as a role: a Boomkin is a Druid as RANGED_DPS), then healers, then
 group order, and never a tank. The lists are in Forever's `config.ts`, and the skill says why.
+
+A boss's scripts run in order, and each gets who the earlier ones named (`taken`): `pickBy` and
+`task` ask them only when nobody else can, so each player has one job on the boss where the raid
+has the people (Anara's dedicated dispeller for the tanks, listed first).
 
 Every script also takes a `title`, to name its part of the assignment's title instead of its own
 ("Curses", "Interrupts", "Jobs", "Tanks", "Tank swap"). The game config check (`gameConfigProblems`) refuses an
@@ -64,6 +68,7 @@ could then name one next to the base scripts. Not built yet.
 
 ## Where the bosses' needs come from
 
-Sérgio's strategy, in the **forever-raid-bosses** skill: change the skill, then the raid file.
-Never from a guide. The dispels' debuff names still come from the December 2026 guides until his
-post replaces them (marked _(guides)_ in the skill).
+Sérgio's strategy, in the **forever-raid-bosses** skill, written from his tactics posts (Hyjal
+Summit's since 2026-12-14): change the skill, then the raid file. Never from a guide. Barrow
+Deeps's one dispel still comes from the December 2026 guides until his post for it replaces it
+(marked _(guides)_ in the skill).

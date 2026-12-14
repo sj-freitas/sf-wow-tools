@@ -60,11 +60,17 @@ export interface RaidPlayer {
 export interface ScriptContext extends RaidRules {
   /** In group and slot order. */
   players: readonly RaidPlayer[];
+  /**
+   * Who the boss's earlier scripts already named (entry ids): asked only when nobody else can, so
+   * each player has one job where the raid has the people (Anara's "dedicated dispel for the
+   * tanks").
+   */
+  taken?: ReadonlySet<string>;
 }
 
 export interface ScriptOutput {
   lines: AssignmentLine[];
-  /** What it couldn't do, as a sentence each: "Nobody to interrupt Kathris the Haunted." */
+  /** What it couldn't do, as a sentence each: "Nobody to interrupt Shriek." */
   notes: string[];
 }
 
@@ -83,13 +89,17 @@ export type ScriptUse = { title?: string } & (
   | {
       /**
        * Who removes `type`: a totem in each group that has someone to drop it (`cureTotems`),
-       * then, for the groups without, at most 3 of the version's `cures`, best first. No groups:
-       * they remove it from whoever has it.
+       * then, for the groups without, `count` (at most 3) of the version's `cures`, best first. No
+       * groups: they remove it from whoever has it.
        */
       script: 'cures';
       type: CureType;
       /** What it is called in the fight: "Tortured Mind". */
       debuff?: string;
+      /** How many remove it, 1 to 3 (3 by default): 1 for a dedicated dispeller. */
+      count?: number;
+      /** Said after the debuff, when it isn't simply "at once": "off the tank instantly". */
+      detail?: string;
     }
   | {
       /** `count` players (1 by default) of the version's `interrupts`, best first. */
@@ -143,11 +153,16 @@ const whoMatches = (who: Who, player: RaidPlayer): boolean =>
 
 /**
  * The players `who` wants, best first: by the first entry each matches, then healers (they watch
- * everyone's health anyway), then group order. Never a tank: they are holding the boss.
+ * everyone's health anyway), then group order. Never a tank: they are holding the boss. Anyone
+ * `taken` (named for another job on the boss) only when nobody else would do.
  */
-export function pickBy(players: readonly RaidPlayer[], who: readonly Who[]): RaidPlayer[] {
+export function pickBy(
+  players: readonly RaidPlayer[],
+  who: readonly Who[],
+  taken: ReadonlySet<string> = new Set(),
+): RaidPlayer[] {
   const rank = (player: RaidPlayer) => who.findIndex((entry) => whoMatches(entry, player));
-  return players
+  const ranked = players
     .map((player, i) => ({ player, i, rank: rank(player) }))
     .filter(({ player, rank }) => player.role !== 'TANK' && rank >= 0)
     .sort(
@@ -157,7 +172,14 @@ export function pickBy(players: readonly RaidPlayer[], who: readonly Who[]): Rai
         a.i - b.i,
     )
     .map(({ player }) => player);
+  return freeFirst(ranked, taken);
 }
+
+/** Those not `taken`, when there are any; else all of them (someone with two jobs beats nobody). */
+const freeFirst = (players: RaidPlayer[], taken: ReadonlySet<string> = new Set()): RaidPlayer[] => {
+  const free = players.filter((player) => !taken.has(player.entryId));
+  return free.length > 0 ? free : players;
+};
 
 /** "Ann", "Ann and Bo", "Ann, Bo and Cy". */
 const listed = (names: readonly string[]): string =>
@@ -257,16 +279,28 @@ const CURE_WORDS: Record<CureType, { title: string; plural: string }> = {
 export const MAX_CURERS = 3;
 
 const cures: BaseScript<Extract<ScriptUse, { script: 'cures' }>> = {
-  options: ['type', 'debuff'],
+  options: ['type', 'debuff', 'count', 'detail'],
   title: ({ type }) => CURE_WORDS[type].title,
-  problems: ({ type, debuff }) => [
+  problems: ({ type, debuff, count, detail }) => [
     ...((CURE_TYPES as readonly unknown[]).includes(type)
       ? []
       : [`type must be one of ${CURE_TYPES.join(', ')}`]),
     ...(debuff === undefined || text(debuff) ? [] : ['debuff must be its name']),
+    ...(count === undefined ||
+    (typeof count === 'number' && Number.isInteger(count) && count >= 1 && count <= MAX_CURERS)
+      ? []
+      : [`count must be a whole number from 1 to ${MAX_CURERS}`]),
+    ...(detail === undefined || (text(detail) && detail.length <= MAX_TASK)
+      ? []
+      : [`detail must say how, in at most ${MAX_TASK} characters`]),
   ],
-  run: ({ type, debuff }, { players, cures: byType = {}, cureTotems = {} }) => {
+  run: (
+    { type, debuff, count = MAX_CURERS, detail },
+    { players, cures: byType = {}, cureTotems = {}, taken },
+  ) => {
     const what = debuff ? `${debuff} (${type})` : CURE_WORDS[type].plural;
+    // What the lines say: the debuff, then how ("Moonfire (magic) off the tank instantly").
+    const said = detail ? `${what} ${detail.trim()}` : what;
     const lines: AssignmentLine[] = [];
     const notes: string[] = [];
     // A totem first, where the group has someone to drop it: the group's first of that class.
@@ -285,7 +319,7 @@ const cures: BaseScript<Extract<ScriptUse, { script: 'cures' }>> = {
       if (droppers.length > 0) {
         lines.push({
           entryIds: droppers.map((player) => player.entryId),
-          task: `${verb(droppers.length, 'drops', 'drop')} ${totem.totem} for ${what}`,
+          task: `${verb(droppers.length, 'drops', 'drop')} ${totem.totem} for ${said}`,
           target: null,
         });
       }
@@ -295,14 +329,15 @@ const cures: BaseScript<Extract<ScriptUse, { script: 'cures' }>> = {
     const curers = pickBy(
       players.filter((player) => !droppers.includes(player)),
       byType[type] ?? [],
-    ).slice(0, MAX_CURERS);
+      taken,
+    ).slice(0, count);
     if (curers.length === 0) {
       notes.push(`Nobody in the groups removes ${what}.`);
       return { lines, notes };
     }
     lines.push({
       entryIds: curers.map((player) => player.entryId),
-      task: `${verb(curers.length, 'removes', 'remove')} ${what}`,
+      task: `${verb(curers.length, 'removes', 'remove')} ${said}`,
       target: null,
     });
     return { lines, notes };
@@ -318,8 +353,8 @@ const interrupts: BaseScript<Extract<ScriptUse, { script: 'interrupts' }>> = {
       : [`target must say what to interrupt, in at most ${MAX_TASK} characters`]),
     ...countProblems(count),
   ],
-  run: ({ target, count = 1 }, { players, interrupts: who = [] }) => {
-    const picked = pickBy(players, who).slice(0, count);
+  run: ({ target, count = 1 }, { players, interrupts: who = [], taken }) => {
+    const picked = pickBy(players, who, taken).slice(0, count);
     if (picked.length === 0) return { lines: [], notes: [`Nobody to interrupt ${target}.`] };
     return {
       lines: [
@@ -356,17 +391,16 @@ const task: BaseScript<Extract<ScriptUse, { script: 'task' }>> = {
       ? []
       : ['classes must be a list of classes']),
   ],
-  run: ({ task: what, count = 1, roles = DPS_FIRST, classes }, { players }) => {
-    const picked = roles
-      .flatMap((role) =>
-        players.filter(
-          (player) =>
-            player.role === role &&
-            (!classes ||
-              (player.characterClass !== null && classes.includes(player.characterClass))),
-        ),
-      )
-      .slice(0, count);
+  run: ({ task: what, count = 1, roles = DPS_FIRST, classes }, { players, taken }) => {
+    const wanted = roles.flatMap((role) =>
+      players.filter(
+        (player) =>
+          player.role === role &&
+          (!classes || (player.characterClass !== null && classes.includes(player.characterClass))),
+      ),
+    );
+    // Anyone with another job on the boss only when nobody else would do.
+    const picked = freeFirst(wanted, taken).slice(0, count);
     if (picked.length === 0) return { lines: [], notes: [`Nobody to ${what}.`] };
     return {
       lines: [{ entryIds: picked.map((player) => player.entryId), task: what, target: null }],

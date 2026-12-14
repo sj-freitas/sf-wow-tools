@@ -178,6 +178,61 @@ describe('the cures script', () => {
     assert.deepEqual(notes, ['Nobody in the groups removes curses.']);
   });
 
+  it('names as many as its count, and says how after the debuff', () => {
+    const players = [
+      player('Holy', 'Priest', 'HEALER', 1),
+      player('Holy2', 'Paladin', 'HEALER', 2),
+      player('Resto', 'Shaman', 'HEALER', 1),
+    ];
+    const tank = run(
+      {
+        script: 'cures',
+        type: 'magic',
+        debuff: 'Lunar and Umbral Fire',
+        count: 1,
+        detail: "off the tank once they're at the dispel point",
+      },
+      players,
+    );
+    assert.deepEqual(tank.lines.map(line), [
+      "id-Holy removes Lunar and Umbral Fire (magic) off the tank once they're at the dispel point",
+    ]);
+    const spider = run({ script: 'cures', type: 'poison', detail: 'in Spider Form' }, players);
+    assert.deepEqual(spider.lines.map(line), [
+      'id-Resto drops Poison Cleansing Totem for poisons in Spider Form',
+      'id-Holy2 removes poisons in Spider Form',
+    ]);
+    assert.deepEqual(spider.notes, ['No Shaman in group 2 for Poison Cleansing Totem.']);
+  });
+
+  it('asks someone with another job on the boss only when nobody else can', () => {
+    const players = [
+      player('Holy', 'Priest', 'HEALER', 1),
+      player('Holy2', 'Paladin', 'HEALER', 2),
+      player('Shadow', 'Priest', 'RANGED_DPS', 3),
+    ];
+    const taken = new Set(['id-Holy']);
+    const marks = runScript(
+      { script: 'cures', type: 'magic', debuff: 'Lunar Mark' },
+      {
+        ...RULES,
+        players,
+        taken,
+      },
+    );
+    // The dedicated tank dispeller (Holy) is left out: two others can.
+    assert.deepEqual(marks.lines.map(line), ['id-Shadow, id-Holy2 remove Lunar Mark (magic)']);
+    const alone = runScript(
+      { script: 'cures', type: 'magic' },
+      {
+        ...RULES,
+        players: [players[0]],
+        taken,
+      },
+    );
+    assert.deepEqual(alone.lines.map(line), ['id-Holy removes magic']);
+  });
+
   it('knows nobody for a kind the version lists no class for', () => {
     const { notes } = run({ script: 'cures', type: 'disease', debuff: 'Mycosis' }, [
       player('Holy', 'Priest', 'HEALER', 1),
@@ -246,6 +301,22 @@ describe('the task script', () => {
     assert.deepEqual(notes, []);
   });
 
+  it('leaves out who has another job on the boss, unless nobody else would do', () => {
+    const hunters = [
+      player('Hunter', 'Hunter', 'RANGED_DPS', 1),
+      player('Hunter2', 'Hunter', 'RANGED_DPS', 2),
+    ];
+    const use = { script: 'task', task: 'spot the Horrors', classes: ['Hunter'] } as const;
+    const busy = runScript(use, { ...RULES, players: hunters, taken: new Set(['id-Hunter']) });
+    assert.deepEqual(busy.lines[0].entryIds, ['id-Hunter2']);
+    const all = runScript(use, {
+      ...RULES,
+      players: hunters,
+      taken: new Set(['id-Hunter', 'id-Hunter2']),
+    });
+    assert.deepEqual(all.lines[0].entryIds, ['id-Hunter']);
+  });
+
   it('keeps to the roles it is given', () => {
     const { lines, notes } = run(
       { script: 'task', task: 'kites Khalith onto Arrax', roles: ['RANGED_DPS'] },
@@ -285,6 +356,18 @@ describe('checking a script in a raid config', () => {
     assert.match(
       scriptUseProblems({ script: 'task', task: 'x', classes: [] }).join(),
       /classes must/,
+    );
+    assert.deepEqual(
+      scriptUseProblems({ script: 'cures', type: 'magic', count: 1, detail: 'off the tank' }),
+      [],
+    );
+    assert.match(
+      scriptUseProblems({ script: 'cures', type: 'magic', count: 4 }).join(),
+      /count must be a whole number from 1 to 3/,
+    );
+    assert.match(
+      scriptUseProblems({ script: 'cures', type: 'magic', detail: ' ' }).join(),
+      /detail/,
     );
   });
 
