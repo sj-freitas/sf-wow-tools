@@ -253,6 +253,12 @@ export interface MissingPerson {
   name: string;
   /** Their characters in the guild, if any. */
   characters: string[];
+  /**
+   * Those that may sign up to the event: that meet its criteria (one of its flags, such as Main,
+   * and its level); all of them when it asks for neither. Empty on a members event.
+   */
+  eligible: string[];
+  /** Holds the guild's Raider role (a Discord rank): the filter on a members event. */
   isRaider: boolean;
   reminders: number;
   lastReminderAt: string | null;

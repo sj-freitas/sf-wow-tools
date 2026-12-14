@@ -20,18 +20,26 @@ import {
  * Officers, a button to remind them by DM (as often as needed; each reminder is recorded), "Remind
  * all" (the list one by one); the event's owner (an EventCreator) only sees the list. Signing someone
  * up is "+ Sign up a player" on the event's page.
+ *
+ * Who is listed by default: on a characters event, those with a character that could sign up (one
+ * of the event's flags, such as Main, and its level; any character when it asks for neither), each
+ * with just those characters. On a members event, which has no characters to go by, the Raiders
+ * (the guild's Raider role in Discord). Either filter can be turned off for everyone.
  */
 export function MissingTab({ guild, event }: { guild: Guild; event: SignupEvent }) {
   const [missing, setMissing] = useState<Missing | null>(null);
   const [error, setError] = useState<string | null>(null);
-  // "Raiders only" is on unless the address says `raiders=0`, so the filter can be linked to.
+  // The filter (who could sign up, or Raiders on a members event) is on unless the address says
+  // `who=all`, so the list can be linked to either way.
   const [params, setParams] = useSearchParams();
-  const raidersOnly = params.get('raiders') !== '0';
-  const setRaidersOnly = (on: boolean) => {
+  const filtered = params.get('who') !== 'all';
+  const setFiltered = (on: boolean) => {
     const next = new URLSearchParams(params);
-    next.set('raiders', on ? '1' : '0');
+    if (on) next.delete('who');
+    else next.set('who', 'all');
     setParams(next, { replace: true });
   };
+  const usesCharacters = event.layout.usesCharacters;
   const [query, setQuery] = useState('');
   const [sending, setSending] = useState<string | null>(null);
   const [bulk, setBulk] = useState<{ done: number; total: number } | null>(null);
@@ -47,15 +55,31 @@ export function MissingTab({ guild, event }: { guild: Guild; event: SignupEvent 
   // Reloaded whenever someone answers, so they drop off the list.
   useEffect(load, [load, answered]);
 
+  // The characters a card shows: only those that could sign up while the filter is on.
+  const charactersOf = (person: MissingPerson): string[] =>
+    usesCharacters && filtered ? person.eligible : person.characters;
+  const passes = (person: MissingPerson): boolean =>
+    !filtered ||
+    (usesCharacters
+      ? person.eligible.length > 0
+      : // Without a Raider role set for the guild there is nothing to filter on.
+        !missing?.hasRaiderRole || person.isRaider);
   const shown = (missing?.people ?? []).filter(
     (person) =>
-      // Without a Raider role set for the guild there is nothing to filter on.
-      (!raidersOnly || !missing?.hasRaiderRole || person.isRaider) &&
+      passes(person) &&
       (query.trim() === '' ||
-        `${person.name} ${person.characters.join(' ')}`
+        `${person.name} ${charactersOf(person).join(' ')}`
           .toLowerCase()
           .includes(query.trim().toLowerCase())),
   );
+  // The filter's label: the event's criteria ("Main, level 60 or higher") or any character.
+  const criteria = event.criteria.summary;
+  const filterLabel = usesCharacters
+    ? criteria
+      ? `Can sign up: ${criteria}`
+      : 'With a character in the guild'
+    : 'Raiders only';
+  const showFilter = usesCharacters || missing?.hasRaiderRole;
 
   const remind = async (person: MissingPerson): Promise<void> => {
     setSending(person.discordUserId);
@@ -161,14 +185,14 @@ export function MissingTab({ guild, event }: { guild: Guild; event: SignupEvent 
           placeholder="Search by name or character"
           aria-label="Search"
         />
-        {missing.hasRaiderRole && (
+        {showFilter && (
           <label className="field-toggle">
             <input
               type="checkbox"
-              checked={raidersOnly}
-              onChange={(e) => setRaidersOnly(e.target.checked)}
+              checked={filtered}
+              onChange={(e) => setFiltered(e.target.checked)}
             />
-            Raiders only
+            {filterLabel}
           </label>
         )}
       </div>
@@ -213,8 +237,8 @@ export function MissingTab({ guild, event }: { guild: Guild; event: SignupEvent 
                 )}
               </span>
               {/* Cut short when long: a tap shows them all. */}
-              {person.characters.length > 0 ? (
-                <OneLine className="signup-card-sub" text={person.characters.join(', ')} />
+              {charactersOf(person).length > 0 ? (
+                <OneLine className="signup-card-sub" text={charactersOf(person).join(', ')} />
               ) : (
                 <span className="signup-card-sub">No characters</span>
               )}

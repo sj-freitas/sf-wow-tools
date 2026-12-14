@@ -3,6 +3,8 @@ import { formatCharacterName } from '../characters/character-name';
 import { PrismaService } from '../database/prisma.service';
 import { DiscordBotService, type GuildMemberInfo } from '../discord/discord-bot.service';
 import { isDiscordError } from '../discord/discord-errors';
+import { EVENT_KINDS } from './event-kinds';
+import { meetsCriteria, type Criteria } from './signup-criteria';
 import type { EventRow, SignupGuild } from './signup-events.service';
 import { messageUrl, renderReminder } from './signup-messages';
 
@@ -14,6 +16,12 @@ export interface MissingPersonDto {
   name: string;
   /** Their characters in the guild, if any. */
   characters: string[];
+  /**
+   * Those of them that may sign up to the event: that meet its criteria (one of its flags, such as
+   * Main, and its minimum level); every one when it asks for neither. Empty on a members event,
+   * which takes people rather than characters.
+   */
+  eligible: string[];
   /** Holds the guild's Raider role in its main server. */
   isRaider: boolean;
   reminders: number;
@@ -41,8 +49,10 @@ export class SignupRemindersService {
   /**
    * Everyone in the guild's Discord servers (people, not bots) without a sign-up to the event,
    * characters or not. Without the bot's member list, falls back to people with characters.
+   * Each says which of their characters could sign up (`criteria`, the event's as they are now):
+   * the backoffice lists those people by default on a characters event.
    */
-  async missing(guild: SignupGuild, event: EventRow): Promise<MissingDto> {
+  async missing(guild: SignupGuild, event: EventRow, criteria: Criteria): Promise<MissingDto> {
     const main = guild.servers.find((server) => server.isMain)?.discordId;
     const [raider, players, contacts] = await Promise.all([
       this.prisma.guildRoleMapping.findUnique({
@@ -57,7 +67,12 @@ export class SignupRemindersService {
           discordUsername: true,
           characters: {
             where: { guilds: { some: { guildId: guild.id } } },
-            select: { firstName: true, lastName: true },
+            select: {
+              firstName: true,
+              lastName: true,
+              level: true,
+              attributes: { select: { attributeId: true } },
+            },
           },
         },
       }),
@@ -98,25 +113,43 @@ export class SignupRemindersService {
     }
 
     const answered = new Set(event.entries.map((entry) => entry.discordUserId));
+    const usesCharacters = EVENT_KINDS[event.kind].usesCharacters;
     const characters = new Map(
-      players.map((player) => [player.discordUserId, player.characters.map(formatCharacterName)]),
+      players.map((player) => [
+        player.discordUserId,
+        player.characters.map((character) => ({
+          name: formatCharacterName(character),
+          eligible:
+            usesCharacters &&
+            meetsCriteria(criteria, {
+              level: character.level,
+              attributeIds: character.attributes.map((held) => held.attributeId),
+            }),
+        })),
+      ]),
     );
     const result: MissingPersonDto[] = [];
     for (const [discordUserId, person] of people) {
       if (answered.has(discordUserId)) continue;
       const theirs = contacts.filter((contact) => contact.discordUserId === discordUserId);
+      const owned = characters.get(discordUserId) ?? [];
       result.push({
         discordUserId,
         name: person.name,
-        characters: characters.get(discordUserId) ?? [],
+        characters: owned.map((character) => character.name),
+        eligible: owned
+          .filter((character) => character.eligible)
+          .map((character) => character.name),
         isRaider: raider !== null && (person.roles ?? []).includes(raider.discordRoleId),
         reminders: theirs.length,
         lastReminderAt: theirs[0]?.sentAt.toISOString() ?? null,
         lastDelivered: theirs[0]?.delivered ?? null,
       });
     }
+    // Who could sign up first, then anyone with a character, then the rest; by name within each.
     result.sort(
       (a, b) =>
+        Number(b.eligible.length > 0) - Number(a.eligible.length > 0) ||
         Number(b.characters.length > 0) - Number(a.characters.length > 0) ||
         a.name.localeCompare(b.name),
     );

@@ -501,7 +501,7 @@ export class SignupController {
     @Param('eventId') eventId: string,
   ): Promise<MissingDto> {
     const { guild, event } = await this.eventContext(req, guildId, eventId, 'organize');
-    return this.reminders.missing(guild, event);
+    return this.reminders.missing(guild, event, await this.events.criteriaFor(event));
   }
 
   /**

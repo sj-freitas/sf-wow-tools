@@ -1189,7 +1189,10 @@ Officer can lock or unlock it by hand, or put it back on automatic.
 own form, everyone's list), **Raid setup**, **Assignments**, and **Not signed up**.
 
 - **Not signed up** lists everyone in the guild's Discord servers (people, not bots; characters or
-  not) who hasn't answered, filterable to the Raider role, each with their characters in the guild. **Remind** DMs one
+  not) who hasn't answered, each with their characters in the guild. On a characters event it opens
+  on those with a character that could sign up (the event's flags, such as Main, and its minimum
+  level; any character when it asks for neither), showing just those characters; on a members
+  event, on the Raider role. Either filter turns off for everyone. **Remind** DMs one
   person a link to the post; **Remind all** goes through the list one by one. Each reminder is
   recorded (`signup_contacts`: when, by whom, whether Discord delivered it), as many as you like.
   The owner and Officers can also sign someone up from here.
