@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
-import { toAddonSetup, type AddonExportInput } from './addonExport.ts';
+import { lineText, toAddonSetup, type AddonExportInput } from './addonExport.ts';
 import type { Blessings } from './blessings.ts';
-import type { Entry } from './signupApi.ts';
+import type { Assignment, AssignmentLine, Entry } from './signupApi.ts';
 
 /**
  * The addon reads this very text: `addons/dev/Raidsort/export.fixture.lua` is what this writes, and
@@ -31,6 +31,24 @@ const person = (over: Partial<Entry> & { id: string }): Entry => ({
   criteriaReason: null,
   createdAt: '2026-10-01T00:00:00.000Z',
   updatedAt: '2026-10-01T00:00:00.000Z',
+  ...over,
+});
+
+const assignment = (
+  title: string,
+  lines: AssignmentLine[],
+  over: Partial<Assignment> = {},
+): Assignment => ({
+  id: `assignment-${title}`,
+  scope: 'GLOBAL',
+  scopeLabel: '',
+  title,
+  lines,
+  mentions: false,
+  imageIds: [],
+  postUrl: null,
+  pluginKey: null,
+  editedManually: false,
   ...over,
 });
 
@@ -62,6 +80,27 @@ const INPUT: AddonExportInput = {
       players: { [TEARYN.id]: 'salvation' },
     },
   },
+  assignments: [
+    assignment('Buffs', [
+      { entryIds: [TEARYN.id], task: 'casts Prayer of Fortitude', target: null },
+      { entryIds: [SHIVAN.id], task: 'runs Devotion Aura (group 1)', target: null },
+    ]),
+    // Someone on the bench is still named (it is only read out); someone gone is left out.
+    assignment(
+      'Tanks',
+      [
+        {
+          entryIds: [WWOLF.id, BENCHED.id],
+          task: 'tanks',
+          target: { kind: 'marker', marker: 'SKULL' },
+        },
+        { entryIds: ['gone'], task: '', target: null },
+      ],
+      { scope: 'BOSS', scopeLabel: 'Ragnaros' },
+    ),
+    // Nothing left to say: not a message.
+    assignment('Empty', []),
+  ],
 };
 
 describe('toAddonSetup', () => {
@@ -89,6 +128,8 @@ describe('toAddonSetup', () => {
   it('leaves out, and says it left out, anyone not in a group', () => {
     const { text, notes } = toAddonSetup({
       ...INPUT,
+      // The messages may name the bench (they are only read out): not about them here.
+      assignments: [],
       blessings: {
         ...INPUT.blessings,
         // A paladin on the bench, and a player on the bench getting something of their own.
@@ -105,6 +146,22 @@ describe('toAddonSetup', () => {
       notes.some((note) => note.startsWith('2 people in the Pally Power config aren’t in a group')),
       `notes: ${notes.join(' | ')}`,
     );
+  });
+
+  it('writes no messages for an event without assignments', () => {
+    const { text } = toAddonSetup({ ...INPUT, assignments: [] });
+    assert.ok(!text.includes('messages'), text);
+  });
+
+  it('writes a line as the chat shows it: names, task, a marker as its icon code', () => {
+    const text = (target: AssignmentLine['target']) =>
+      lineText({ entryIds: [WWOLF.id, TEARYN.id], task: ' tanks ', target }, INPUT.entries);
+    assert.equal(text({ kind: 'marker', marker: 'CROSS' }), 'Wwolf Test, Tearyn tanks {cross}');
+    assert.equal(
+      text({ kind: 'player', entryId: SHIVAN.id }),
+      'Wwolf Test, Tearyn tanks Dark Shivan',
+    );
+    assert.equal(lineText({ entryIds: ['gone'], task: '', target: null }, INPUT.entries), null);
   });
 
   it('writes no blessings for an event that has none', () => {

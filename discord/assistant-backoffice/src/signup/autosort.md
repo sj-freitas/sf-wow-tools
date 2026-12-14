@@ -1,22 +1,46 @@
 # The raid setup's Autosort
 
-The **Autosort** button on an event's Raid setup tab rearranges the people already in the groups
-by a list of rules. It doesn't touch the bench: **Fill from the bench** picks who goes, and Autosort
-decides who goes with whom. Like a drag, the result saves by itself a moment later. A note over the
-page then says how each rule came out ("With a Shaman: Healers 3/3, Warlocks 1/1."). It was
-called the Magic wand at first.
+The **Autosort** button (the wand) on an event's Raid setup tab does four things, in order. It was
+called the Magic wand at first, and only did step 2.
 
-It is an **experimental feature**: the button's tooltip says so, and so does the setup's help text
-(the tap route on a phone, where there is no hover).
+1. **Fills the raid up to its size** (`raidComposition.md`): the event's **Raid size** (5, 10, 20
+   or 40, in the event's form) says how many people. Whoever is already in a group stays; the
+   bench fills the places left with the tanks, healers and DPS that size wants, Officers first,
+   then in the event's own pseudo-random order. Short of tanks or healers, it **asks** before
+   switching anyone whose character also plays one (a dialog with a box ticked per switch:
+   untick to go with fewer, Cancel to stop).
+2. **Sorts the groups** by a list of rules (below): who goes with whom.
+3. **Sets Pally Power** from the groups, as the Pally Power drawer's Suggest does
+   (`blessings.md`).
+4. **Writes who buffs what** (`buffs.md`) as the event's **Buffs** assignment. It owns that one
+   assignment (`pluginKey` "autosort-buffs"): running Autosort again rewrites it, never adds a
+   second. If it was edited by hand since, Autosort asks before writing over it.
 
-| File                 | What it is                                                                        |
-| -------------------- | --------------------------------------------------------------------------------- |
-| `raidGroupRules.ts`  | **The rules**: the only file to edit to change what Autosort does.                |
-| `raidGroups.ts`      | How Autosort applies them (`arrangeGroups`) and the note (`describeArrangement`). |
-| `raidGroups.test.ts` | Its tests: `npm test` in `discord/assistant-backoffice`.                          |
-| `SetupEditor.tsx`    | The button, and the setup's help text, which lists the rules' `why`.              |
+The groups save by themselves a moment later, like a drag. A note over the page then says how it
+came out ("Picked 7 from the bench (2 Officers first). Tanks 1/1, … With a Shaman: Healers 3/3.
+Buffs for 8 players."). The setup's help text says all this (the tap route on a phone, where
+there is no hover). Export for addon carries the Buffs assignment, with the event's others, to
+Raid Sort, which posts them as raid warnings.
 
-## The rules today
+| File                                            | What it is                                                                   |
+| ----------------------------------------------- | ---------------------------------------------------------------------------- |
+| `raidCompositionRules.ts`                       | **What each raid size wants**: the only file to edit to change step 1.       |
+| `raidComposition.ts`, `raidComposition.test.ts` | Step 1 (`pickRaid`, `describePick`) and its tests.                           |
+| `raidGroupRules.ts`                             | **The rules** of step 2: the only file to edit to change who goes with whom. |
+| `raidGroups.ts`, `raidGroups.test.ts`           | Step 2 (`arrangeGroups`, `describeArrangement`) and its tests.               |
+| `buffRules.ts`                                  | **Who buffs what**: the only file to edit to change step 4.                  |
+| `buffPlan.ts`, `buffPlan.test.ts`               | Step 4 (`planBuffs`, `describeBuffs`) and its tests.                         |
+| `RoleSwitchDialog.tsx`                          | Step 1's question about switching roles.                                     |
+| `SetupEditor.tsx`                               | The button (`autosort`), which runs the steps, and the setup's help text.    |
+
+The API side: `GET …/events/:id/officers` (who the Officers are, for step 1) and
+`PUT …/events/:id/owned-assignments/autosort-buffs` (step 4's assignment, replaced in place).
+
+Tests: `npm test` in `discord/assistant-backoffice`.
+
+## Step 2: sorting the groups
+
+### The rules today
 
 Most important first, as Sérgio set them on 2026-12-10:
 
@@ -25,7 +49,7 @@ Most important first, as Sérgio set them on 2026-12-10:
    Shamans, Hunters and Warlocks.
 3. **Each group should have a Paladin**, ideally. Nice to have, not urgent.
 
-## How Autosort weighs them
+### How Autosort weighs them
 
 The rules become a list of **goals**, in order: one per entry in each `with` rule's `for` list
 ("Healers with a Shaman", "Mages with a Shaman", …, "Healers with a Shadow Priest", …), then one per
@@ -45,7 +69,8 @@ More details:
 - **Spreading:** providers spread out by themselves when one group can't hold everyone they help.
   That's how two Shamans end up in two groups.
 - **Group count:** Autosort uses as few groups as hold everyone, from group 1 (10 people make 2
-  groups of 5).
+  groups of 5). The event's raid size decides how many people there are (step 1), so a 10-man
+  fills groups 1 and 2.
 - **Ties:** among equally good arrangements, it keeps the one that moves the fewest people out of
   their group. It also keeps the group numbers that match the most people, so rules that don't
   mind leave people where they are.
@@ -53,7 +78,7 @@ More details:
 - **Same result every time:** besides the current groups, it tries 24 random starts with a fixed
   seed, so the same groups always give the same result. A 40-person raid takes about 0.1 s.
 
-## Changing the rules
+### Changing the rules
 
 Edit `RAID_GROUP_RULES` in `raidGroupRules.ts`:
 

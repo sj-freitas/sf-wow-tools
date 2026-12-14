@@ -31,7 +31,7 @@ import { RealtimeService } from '../realtime/realtime.service';
 import { parseSnowflake } from '../tasks/post-task';
 import { EVENT_KINDS } from './event-kinds';
 import { SignupAccessService } from './signup-access.service';
-import { SignupAssignmentsService } from './signup-assignments.service';
+import { isOwnedAssignmentKey, SignupAssignmentsService } from './signup-assignments.service';
 import { SignupEntriesService, type Person } from './signup-entries.service';
 import {
   SignupEventsService,
@@ -504,6 +504,28 @@ export class SignupController {
     return this.reminders.missing(guild, event);
   }
 
+  /**
+   * The sign-ups whose player holds the guild's Officer role (in its main server): the setup's
+   * Autosort gives them a place first when it fills the raid.
+   */
+  @Get('events/:eventId/officers')
+  async officers(
+    @Req() req: AuthenticatedRequest,
+    @Param('guildId') guildId: string,
+    @Param('eventId') eventId: string,
+  ): Promise<{ entryIds: string[] }> {
+    const { guild, event } = await this.eventContext(req, guildId, eventId, 'organize');
+    const officers = await this.access.officersAmong(
+      guild,
+      event.entries.map((entry) => entry.discordUserId),
+    );
+    return {
+      entryIds: event.entries
+        .filter((entry) => officers.has(entry.discordUserId))
+        .map((entry) => entry.id),
+    };
+  }
+
   @Post('events/:eventId/reminders')
   async remind(
     @Req() req: AuthenticatedRequest,
@@ -549,6 +571,25 @@ export class SignupController {
     const { event } = await this.eventContext(req, guildId, eventId, 'organize');
     assertHasAssignments(event);
     await this.assignments.update(event, assignmentId, this.assignments.parseInput(event, body));
+  }
+
+  /**
+   * Writes the assignment the backoffice keeps under `key` (OWNED_ASSIGNMENT_KEYS, e.g. the
+   * setup's Autosort's buff plan): replaces the one written before, else adds it. Never two.
+   */
+  @Put('events/:eventId/owned-assignments/:key')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async saveOwnedAssignment(
+    @Req() req: AuthenticatedRequest,
+    @Param('guildId') guildId: string,
+    @Param('eventId') eventId: string,
+    @Param('key') key: string,
+    @Body() body: Body,
+  ): Promise<void> {
+    const { event } = await this.eventContext(req, guildId, eventId, 'organize');
+    assertHasAssignments(event);
+    if (!isOwnedAssignmentKey(key)) throw new BadRequestException('Unknown assignment.');
+    await this.assignments.saveOwned(event, key, this.assignments.parseInput(event, body));
   }
 
   /** Deletes the assignment, and its message if it is posted. */

@@ -28,12 +28,20 @@ import { StatusIcon } from './StatusIcon';
 import { toAddonSetup, type AddonExport } from './addonExport';
 import { AddonExportDialog } from './AddonExportDialog';
 import { PallyPowerDrawer } from './PallyPowerDrawer';
-import { isPaladin, type Blessings } from './blessings';
+import { blessingsOf, isPaladin, type Blessings } from './blessings';
+import { planBlessings } from './blessingPlan';
+import { describeBuffs, planBuffs } from './buffPlan.ts';
+import { useGames } from '../game';
+import { describePick, pickRaid, type Candidate } from './raidComposition.ts';
 import { arrangeGroups, describeArrangement } from './raidGroups.ts';
 import { RAID_GROUP_RULES } from './raidGroupRules.ts';
+import { RoleSwitchDialog } from './RoleSwitchDialog';
 import {
+  AUTOSORT_BUFFS_KEY,
+  fetchOfficerEntries,
   postSetup,
   removeSetupPost,
+  saveOwnedAssignment,
   saveSetup,
   setEntryRole,
   type Entry,
@@ -145,6 +153,14 @@ export function SetupEditor({
   const [blessings, setBlessings] = useState<Blessings>(event.blessings);
   const [pallyPower, setPallyPower] = useState(false);
   const [busy, setBusy] = useState(false);
+  // Autosort is on its way (it asks the API who the Officers are, and may ask about switches).
+  const [sorting, setSorting] = useState(false);
+  // Autosort's question about switching roles, while it waits for the answer.
+  const [switchQuestion, setSwitchQuestion] = useState<{
+    switches: { entry: Entry; to: Role }[];
+    answer: (accepted: string[] | null) => void;
+  } | null>(null);
+  const games = useGames();
   // The setup as the GuildAssistant RaidSort addon reads it, shown in a dialog to copy.
   const [exported, setExported] = useState<AddonExport | null>(null);
   const { confirm, dialog } = useConfirm();
@@ -252,30 +268,139 @@ export function SetupEditor({
     });
 
   /**
-   * Autosort (experimental): rearranges who is in the groups by `RAID_GROUP_RULES` (autosort.md),
-   * then says over the page how each rule came out. Saves like a drag.
+   * Autosort (autosort.md): fills the groups up to the event's raid size from the bench by the
+   * composition it wants (raidComposition.ts: Officers first, then the event's own pseudo-random
+   * order), asking before it switches anyone's role to fill a tank or healer place; rearranges the
+   * groups by `RAID_GROUP_RULES`; works the Pally Power config out from them; and writes who buffs
+   * what as the event's Buffs assignment (buffPlan.ts), over the one it wrote before. Then says over
+   * the page how it all came out. The groups save like a drag.
    */
-  const autosort = () => {
+  const autosort = async () => {
     if (groupSize === null) return;
-    const inGroups = placed
-      .map((entry) => ({ entry, place: places[entry.id] }))
-      .sort((a, b) => a.place.group - b.place.group || a.place.slot - b.place.slot);
-    const { groups: arranged, results } = arrangeGroups(
-      inGroups.map(({ entry, place }) => ({
-        id: entry.id,
-        characterClass: entry.characterClass,
-        role: entry.role,
-        group: place.group,
-      })),
-      groupSize,
-      groupCount,
-    );
-    change(() =>
-      Object.fromEntries(
-        arranged.flatMap((ids, group) => ids.map((id, slot) => [id, { group: group + 1, slot }])),
-      ),
-    );
-    showToast(describeArrangement(results) || 'Groups arranged.', 10000);
+    setSorting(true);
+    try {
+      // Officers come first, so ask who they are, only when the bench has anyone to pick.
+      const room = event.raidSize > placed.length && bench.length > 0;
+      const officers = new Set(
+        room
+          ? (await fetchOfficerEntries(guild.id, event.id).catch(() => ({ entryIds: [] }))).entryIds
+          : [],
+      );
+      const candidates = (list: readonly Entry[]): Candidate[] =>
+        list.map((entry) => ({
+          id: entry.id,
+          role: entry.role,
+          characterRoles: entry.characterRoles,
+          status: entry.status,
+          placed: Boolean(places[entry.id]),
+        }));
+      let roster: Entry[] = people;
+      const pickFrom = (list: readonly Entry[]) =>
+        pickRaid({ people: candidates(list), officers, seed: event.id, size: event.raidSize });
+      let pick = pickFrom(roster);
+
+      // Short of tanks or healers: switch someone whose character plays it, if the organiser agrees.
+      if (pick.switches.length > 0) {
+        const offered = pick.switches.map((s) => ({ entry: byId.get(s.entryId)!, to: s.to }));
+        const accepted = await new Promise<string[] | null>((answer) =>
+          setSwitchQuestion({ switches: offered, answer }),
+        );
+        setSwitchQuestion(null);
+        if (accepted === null) return;
+        const made = offered.filter((s) => accepted.includes(s.entry.id));
+        made.forEach(({ entry, to }) => switchRole(entry, to));
+        roster = roster.map((entry) => {
+          const made1 = made.find((s) => s.entry.id === entry.id);
+          return made1 ? { ...entry, role: made1.to } : entry;
+        });
+        pick = pickFrom(roster);
+      }
+
+      // Everyone in the groups: who was there, in setup order, then who joins.
+      const rosterById = new Map(roster.map((entry) => [entry.id, entry]));
+      const before = roster
+        .filter((entry) => places[entry.id])
+        .sort(
+          (a, b) =>
+            places[a.id].group - places[b.id].group || places[a.id].slot - places[b.id].slot,
+        );
+      const joining = pick.chosen.map((id) => rosterById.get(id)!);
+      const { groups: arranged, results } = arrangeGroups(
+        [...before, ...joining].map((entry) => ({
+          id: entry.id,
+          characterClass: entry.characterClass,
+          role: entry.role,
+          group: places[entry.id]?.group ?? null,
+        })),
+        groupSize,
+        groupCount,
+      );
+      const inGroups = arranged.flat().map((id) => rosterById.get(id)!);
+
+      // The Pally Power config, worked out from the groups as its Suggest does.
+      const blessingPlan =
+        event.layout.hasRaidRoles && inGroups.some(isPaladin)
+          ? planBlessings(inGroups, blessingsOf(games, guild.gameVersion))
+          : null;
+      const buffs = planBuffs(
+        arranged.flatMap((ids, group) =>
+          ids.map((id) => {
+            const entry = rosterById.get(id)!;
+            return { id, characterClass: entry.characterClass, role: entry.role, group: group + 1 };
+          }),
+        ),
+        blessingPlan?.blessings ?? blessings,
+      );
+
+      change(() =>
+        Object.fromEntries(
+          arranged.flatMap((ids, group) => ids.map((id, slot) => [id, { group: group + 1, slot }])),
+        ),
+      );
+      if (blessingPlan) setBlessings(blessingPlan.blessings);
+
+      // The Buffs assignment: rewritten each run (never a second one); asks first if it was edited.
+      let buffNote = describeBuffs(buffs);
+      if (event.layout.hasAssignments && buffs.lines.length > 0) {
+        const owned = event.assignments.find((a) => a.pluginKey === AUTOSORT_BUFFS_KEY);
+        const write =
+          !owned?.editedManually ||
+          (await confirm({
+            title: 'Replace the Buffs assignment?',
+            message:
+              'It was edited by hand since Autosort wrote it. Autosort writes it again from the new groups.',
+            confirmLabel: 'Replace',
+          }));
+        if (write) {
+          await saveOwnedAssignment(guild.id, event.id, AUTOSORT_BUFFS_KEY, {
+            scope: 'GLOBAL',
+            scopeLabel: '',
+            title: owned?.title ?? 'Buffs',
+            lines: buffs.lines,
+            mentions: owned?.mentions ?? false,
+            imageIds: owned?.imageIds ?? [],
+          });
+          buffNote += ' See the Buffs assignment.';
+        } else {
+          buffNote = 'The Buffs assignment was kept as it is.';
+        }
+      }
+      showToast(
+        [
+          describePick(pick, event.raidSize),
+          describeArrangement(results),
+          blessingPlan ? 'Pally Power set from the groups.' : '',
+          buffNote,
+        ]
+          .filter(Boolean)
+          .join(' '),
+        15000,
+      );
+    } catch (err) {
+      failed(err);
+    } finally {
+      setSorting(false);
+    }
   };
 
   const run = (action: () => Promise<unknown>) => {
@@ -342,6 +467,7 @@ export function SetupEditor({
         masterLooterDiscordUserId: masterLooter,
         assistEntryIds: assistIds,
         blessings,
+        assignments: event.layout.hasAssignments ? event.assignments : [],
       }),
     );
   const changeRoles = (update: () => void) => {
@@ -561,6 +687,13 @@ export function SetupEditor({
   return (
     <div className="tasks">
       {dialog}
+      {switchQuestion && (
+        <RoleSwitchDialog
+          gameVersion={guild.gameVersion}
+          switches={switchQuestion.switches}
+          onDone={switchQuestion.answer}
+        />
+      )}
       {exported && <AddonExportDialog exported={exported} onClose={() => setExported(null)} />}
       {pallyPower && (
         <PallyPowerDrawer
@@ -577,16 +710,19 @@ export function SetupEditor({
           <button type="button" className="btn btn-sm" onClick={fill} disabled={bench.length === 0}>
             Fill from the bench
           </button>
-          {/* Who goes with whom, by the rules in raidGroupRules.ts: raids only. */}
+          {/* Fills the groups up to the raid size, sorts them and plans the buffs: raids only. */}
           {event.layout.usesCharacters && groupSize !== null && (
             <button
               type="button"
-              className="btn btn-sm"
-              onClick={autosort}
-              disabled={placed.length < 2}
-              title="Experimental feature"
+              className="btn btn-sm setup-autosort"
+              onClick={() => void autosort()}
+              disabled={sorting || people.length < 2}
+              title={`Fills the groups up to ${event.raidSize}, sorts them and writes who buffs what.`}
             >
-              <WandIcon /> Autosort
+              <span className="setup-autosort-icon" aria-hidden="true">
+                {sorting ? <span className="spinner" /> : <WandIcon />}
+              </span>
+              Autosort
             </button>
           )}
           <button
@@ -634,9 +770,11 @@ export function SetupEditor({
             {event.layout.hasRaidRoles && ', and set their raid roles'}. Changes save by themselves
             and show for everyone with this event open.
             {event.layout.usesCharacters &&
-              ` Autosort (an experimental feature) rearranges who is in the groups, most important first: ${RAID_GROUP_RULES.map(
+              ` Autosort fills the groups up to the event's raid size (${event.raidSize}) from the bench, Officers first, with the tanks, healers and DPS that size wants; short of tanks or healers, it asks before switching someone whose character also plays one. It keeps who is already in a group. Then it rearranges the groups, most important first: ${RAID_GROUP_RULES.map(
                 (rule, i) => `(${i + 1}) ${rule.why}`,
-              ).join(' ')}`}
+              ).join(
+                ' ',
+              )} Last, it sets Pally Power from the groups and writes who buffs what as the Buffs assignment, replacing the one it wrote before.`}
           </Help>
         </div>
       </div>

@@ -1,4 +1,4 @@
-import { EVENT_KIND_LABELS, type EventKind } from './signupApi';
+import { EVENT_KIND_LABELS, RAID_SIZES, type EventKind, type RaidSize } from './signupApi';
 import { Help } from '../Help';
 import { MultiSelect } from '../MultiSelect';
 import { Select } from '../Select';
@@ -74,6 +74,52 @@ export function EventTextFields({
         </small>
       </label>
     </>
+  );
+}
+
+/** What each size is, in the picker. */
+const RAID_SIZE_LABELS: Record<RaidSize, string> = {
+  5: '5 (a dungeon)',
+  10: '10',
+  20: '20',
+  40: '40',
+};
+
+/**
+ * How many people the event is for. The setup always shows its 8 groups; Autosort fills them up to
+ * this size, with the tanks, healers and DPS it wants (raidComposition.md). Always shown, locked on
+ * a members event (no groups to fill), so picking a type moves nothing.
+ */
+export function RaidSizeField({
+  value,
+  onChange,
+  usesCharacters,
+}: {
+  value: RaidSize;
+  onChange: (value: RaidSize) => void;
+  usesCharacters: boolean;
+}) {
+  return (
+    <label className="field field-wide">
+      <span className="field-label">
+        Raid size
+        <Help>
+          How many people it is for. The setup still shows all 8 groups; Autosort fills them up to
+          this size, with the tanks, healers and DPS it wants.
+        </Help>
+      </span>
+      <Select
+        value={String(value)}
+        onChange={(v) => onChange(Number(v) as RaidSize)}
+        disabled={!usesCharacters}
+      >
+        {RAID_SIZES.map((size) => (
+          <option key={size} value={size}>
+            {RAID_SIZE_LABELS[size]}
+          </option>
+        ))}
+      </Select>
+    </label>
   );
 }
 

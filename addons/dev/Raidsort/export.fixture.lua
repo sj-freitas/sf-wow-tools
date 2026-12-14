@@ -12,4 +12,19 @@
   blessings = {
     ["Dark Shivan"] = { classes = { WARRIOR = "might", MAGE = "wisdom" }, players = { ["Tearyn"] = "salvation" } },
   },
+  messages = {
+    {
+      title = "Buffs",
+      lines = {
+        "Tearyn casts Prayer of Fortitude",
+        "Dark Shivan runs Devotion Aura (group 1)",
+      },
+    },
+    {
+      title = "Ragnaros: Tanks",
+      lines = {
+        "Wwolf Test, On The Bench tanks {skull}",
+      },
+    },
+  },
 }

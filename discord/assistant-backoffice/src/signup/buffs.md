@@ -1,0 +1,52 @@
+# Autosort step 4: who buffs what
+
+Once the groups are sorted, the setup's Autosort (`autosort.md`) works out who buffs what in a
+WoW Forever raid and writes it as the event's **Buffs** assignment: one line per player with a
+job, their jobs in it as what they do ("Tearyn casts Prayer of Fortitude; backs up Prayer of
+Spirit"). The game facts behind it, and what is still unverified, are the repo's
+**forever-buffs** skill (`.claude/skills/forever-buffs/SKILL.md`). The rules are `buffRules.ts`;
+`buffPlan.ts` applies them.
+
+## What it assigns
+
+1. **Cast once for the raid** (Prayer of Fortitude, Prayer of Spirit and Prayer of Shadow
+   Protection; Gift of the Wild; Arcane Brilliance): each to one caster of its class, with the
+   next caster as **backup**. A class's casters share the buffs out, so three priests carry one
+   Prayer each. DPS cast first, then healers, then tanks (a DPS has the free global cooldowns to
+   rebuff someone who died); then setup order. Four of the five need a dropped book: we don't know
+   who learned it, which is one more reason for the backup.
+2. **Raid totems** (Windfury, Strength of Earth, Grace of Air): one shaman each, never two of the
+   same element on one shaman (Windfury and Grace of Air are both Air), spread out: each goes to
+   the shaman with that element free who owns the fewest. Melee shamans first (the totems reach
+   30 yd), then healers, then the rest.
+3. **Per group**: each shaman's **Mana Spring** for their own group (a second shaman in the same
+   group: **Healing Stream**, as the same totem twice doesn't stack), and each paladin's aura for
+   their own group: **Devotion**, then **Concentration**, then **Retribution** for a second and
+   third paladin in the same group.
+4. **Greater Blessings**: each paladin's line says what Pally Power has them give (step 3 sets it
+   from the groups, as Suggest does). Raid Sort's Send Blessings sets them in PallyPower.
+
+Not assigned: Battle Shout, Trueshot Aura, Leader of the Pack and Moonkin (being there is enough),
+and the per-fight utility (Tremor, Poison or Disease Cleansing, Grounding, resistance totems and
+auras). A shaman's free Earth or Air slot is theirs for those. The note says which raid buffs or
+totems nobody in the groups can give ("Nobody for: Gift of the Wild").
+
+An assignment holds at most 30 lines of 200 characters (the API's `assignment-lines.ts`); the plan
+stays within that.
+
+## Into the game
+
+**Export for addon** writes every assignment of the event, Buffs among them, as the setup's
+`messages`. Raid Sort's window (`/ga-rs`) lists them, and clicking one posts it as raid warnings,
+a line at a time (`addons/Raidsort/README.md`). The contract is
+`addons/dev/Raidsort/export.fixture.lua`, checked by `addonExport.test.ts` and the addon's
+`core.spec.lua`.
+
+## Changing it
+
+- Who casts what, the totems, the auras and their order: `buffRules.ts`. How they are handed out:
+  `planBuffs` in `buffPlan.ts`.
+- When the game changes (a buff's reach, a talent), fix the **forever-buffs** skill first, with the
+  date and the source, then the rules.
+- Then: the tests in `buffPlan.test.ts` and this file. Run `npm test`, `npx tsc -b`,
+  `npm run lint` and `npm run build` in `discord/assistant-backoffice`.

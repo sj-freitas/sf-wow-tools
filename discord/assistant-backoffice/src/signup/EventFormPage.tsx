@@ -13,6 +13,7 @@ import { fetchAttributes } from '../api';
 import type { GuildAttribute } from '../types';
 import {
   EventCriteriaFields,
+  RaidSizeField,
   EventTextFields,
   type CriteriaValue,
   type EventText,
@@ -24,6 +25,7 @@ import {
   fetchSignupSettings,
   updateEvent,
   type SignupSettings,
+  type RaidSize,
 } from './signupApi';
 
 /**
@@ -65,6 +67,8 @@ export function EventFormPage({
     allowedAttributeIds: [],
   });
   const [flags, setFlags] = useState<GuildAttribute[]>([]);
+  // How many people it is for: what the setup's Autosort fills the groups up to.
+  const [raidSize, setRaidSize] = useState<RaidSize>(40);
   const [date, setDate] = useState('');
   const [time, setTime] = useState('20:00');
   // When raid invites start (optional): shown on the post, and GuildAssistant RaidSort's Auto-Invite uses it.
@@ -83,6 +87,7 @@ export function EventFormPage({
   const values = JSON.stringify([
     text,
     criteria,
+    raidSize,
     date,
     time,
     inviteTime,
@@ -124,6 +129,7 @@ export function EventFormPage({
           minLevel: event.criteria.minLevel === null ? '' : String(event.criteria.minLevel),
           allowedAttributeIds: event.criteria.allowedAttributeIds,
         });
+        setRaidSize(event.raidSize);
         setDate(event.local.date);
         setTime(event.local.time);
         setInviteTime(event.inviteTime ?? '');
@@ -169,6 +175,7 @@ export function EventFormPage({
         ? {
             minLevel: criteria.minLevel === '' ? ('' as const) : Number(criteria.minLevel),
             allowedAttributeIds: criteria.allowedAttributeIds,
+            raidSize,
           }
         : { minLevel: '' as const, allowedAttributeIds: [] }),
       ...(!editing && settings?.isOfficer && channel ? { channel: splitChannelKey(channel) } : {}),
@@ -203,6 +210,11 @@ export function EventFormPage({
       {!embedded && <h3>{editing ? 'Edit event' : 'New event'}</h3>}
       <div className="form-grid">
         <EventTextFields value={text} onChange={setText} showKind={!editing} />
+        <RaidSizeField
+          value={raidSize}
+          onChange={setRaidSize}
+          usesCharacters={text.kind === 'CHARACTERS'}
+        />
         <EventCriteriaFields
           value={criteria}
           onChange={setCriteria}

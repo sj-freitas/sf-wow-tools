@@ -26,6 +26,7 @@ const CONFIG: RecurringEventConfig = {
   timezone: 'ST',
   minLevel: null,
   allowedAttributeIds: [],
+  raidSize: 40,
 };
 
 /** The guild's flags the criteria are checked against (see signup-criteria.ts). */
@@ -203,6 +204,25 @@ describe('RecurringEventPlugin', () => {
       parse({ allowedAttributeIds: ['aaaaaaaa-0000-4000-8000-00000000ffff'] }),
       /not one of the guild/,
     );
+  });
+
+  it('takes a raid size of 5, 10, 20 or 40, and 40 when the config has none', async () => {
+    const { plugin, context } = setup();
+    const parse = (changes: Record<string, unknown>) =>
+      plugin.def.parseConfig({ ...CONFIG, ...changes }, context);
+    assert.equal((await parse({ raidSize: 10 })).raidSize, 10);
+    assert.equal((await parse({ raidSize: '20' })).raidSize, 20);
+    assert.equal((await parse({ raidSize: undefined })).raidSize, 40);
+    await assert.rejects(parse({ raidSize: 25 }), /5, 10, 20, 40/);
+  });
+
+  it('gives every event it posts the raid size from its form (40 for a config from before sizes)', async () => {
+    const sized = setup([]);
+    await sized.run({}, NOW + 60_000, { ...CONFIG, raidSize: 10 });
+    assert.equal(sized.created[0].input.raidSize, 10);
+    const older = setup([]);
+    await older.run({}, NOW + 60_000, { ...CONFIG, raidSize: undefined });
+    assert.equal(older.created[0].input.raidSize, 40);
   });
 
   it('gives every event it posts the criteria from its form', async () => {

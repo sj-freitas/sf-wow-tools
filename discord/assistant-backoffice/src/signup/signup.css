@@ -992,3 +992,35 @@
     grid-column: 1 / -1;
   }
 }
+
+/* Autosort's "Short of tanks" dialog: one ticked row per switch; names wrap, never scroll sideways. */
+.role-switch-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  margin-bottom: 1rem;
+  max-height: min(40vh, 320px);
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+.role-switch-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Autosort's icon and its spinner take the same room, so the button keeps its size while busy. */
+.setup-autosort {
+  white-space: nowrap;
+}
+.setup-autosort-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+}
+.setup-autosort-icon .spinner {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+}

@@ -28,6 +28,17 @@ export interface AssignmentInput {
 
 type AssignmentRow = SignupAssignment & { images: { id: string }[] };
 
+/**
+ * Assignments the backoffice itself writes and rewrites, by key (`SignupAssignment.pluginKey`):
+ * the setup's Autosort keeps its buff plan in one ("autosort-buffs"), so running it again
+ * replaces that assignment instead of adding another. Like a plugin's, editing one by hand sets
+ * `editedManually`, which the backoffice asks about before overwriting it.
+ */
+export const OWNED_ASSIGNMENT_KEYS = ['autosort-buffs'] as const;
+export type OwnedAssignmentKey = (typeof OWNED_ASSIGNMENT_KEYS)[number];
+export const isOwnedAssignmentKey = (value: unknown): value is OwnedAssignmentKey =>
+  typeof value === 'string' && (OWNED_ASSIGNMENT_KEYS as readonly string[]).includes(value);
+
 /** The order assignments are posted in: everyone's first, then per raid, then per boss. */
 export const byPostingOrder = (
   a: Pick<SignupAssignment, 'scope' | 'position'>,
@@ -92,14 +103,24 @@ export class SignupAssignmentsService {
     return { scope, scopeLabel, title, lines, mentions: body.mentions === true, imageIds };
   }
 
-  async create(event: EventRow, input: AssignmentInput): Promise<void> {
+  /** `pluginKey`: whose it is, for one the backoffice owns (saveOwned); null for one by hand. */
+  async create(
+    event: EventRow,
+    input: AssignmentInput,
+    pluginKey: string | null = null,
+  ): Promise<void> {
     await this.assertImagesUsable(event.id, null, input.imageIds);
     const last = await this.prisma.signupAssignment.aggregate({
       where: { eventId: event.id },
       _max: { position: true },
     });
     const created = await this.prisma.signupAssignment.create({
-      data: { eventId: event.id, ...this.fields(input), position: (last._max.position ?? -1) + 1 },
+      data: {
+        eventId: event.id,
+        ...this.fields(input),
+        pluginKey,
+        position: (last._max.position ?? -1) + 1,
+      },
     });
     await this.attachImages(event.id, created.id, input.imageIds);
     // While the event's assignments are in Discord, a new one goes there too.
@@ -117,6 +138,37 @@ export class SignupAssignmentsService {
     });
     await this.attachImages(event.id, assignmentId, input.imageIds);
     if (existing.messageId) await this.post(event, assignmentId);
+    this.realtime.publish(event.guildId, 'signup');
+  }
+
+  /**
+   * Writes the event's assignment for `key` (OWNED_ASSIGNMENT_KEYS): overwrites the one it wrote
+   * before, whether or not it was edited by hand since (no longer counted as edited), else adds it
+   * at the end. Only ever one per key: any other with the same key goes, with its message.
+   */
+  async saveOwned(event: EventRow, key: OwnedAssignmentKey, input: AssignmentInput): Promise<void> {
+    const owned = await this.prisma.signupAssignment.findMany({
+      where: { eventId: event.id, pluginKey: key },
+      orderBy: { position: 'asc' },
+    });
+    const [kept, ...extra] = owned;
+    for (const duplicate of extra) {
+      if (duplicate.messageId) {
+        await this.events.deleteQuietly(event.channelId, duplicate.messageId);
+      }
+      await this.prisma.signupAssignment.delete({ where: { id: duplicate.id } });
+    }
+    if (!kept) {
+      await this.create(event, input, key);
+      return;
+    }
+    await this.assertImagesUsable(event.id, kept.id, input.imageIds);
+    await this.prisma.signupAssignment.update({
+      where: { id: kept.id },
+      data: { ...this.fields(input), editedManually: false },
+    });
+    await this.attachImages(event.id, kept.id, input.imageIds);
+    if (kept.messageId) await this.post(event, kept.id);
     this.realtime.publish(event.guildId, 'signup');
   }
 

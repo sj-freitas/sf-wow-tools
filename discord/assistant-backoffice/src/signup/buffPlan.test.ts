@@ -1,0 +1,109 @@
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import type { Role } from '../types';
+import { describeBuffs, planBuffs, type Buffer } from './buffPlan.ts';
+import type { Blessings } from './blessings.ts';
+
+/** `id` is also the name the tests look people up by. */
+const member = (id: string, characterClass: string, role: Role, group: number): Buffer => ({
+  id,
+  characterClass,
+  role,
+  group,
+});
+
+const jobsOf = (plan: ReturnType<typeof planBuffs>) =>
+  Object.fromEntries(plan.lines.map((line) => [line.entryIds[0], line.task]));
+
+describe('Autosort: who buffs what (Forever)', () => {
+  it('shares the raid-wide casts out among a class, each with a backup, DPS casting first', () => {
+    const plan = planBuffs([
+      member('HolyPriest', 'Priest', 'HEALER', 1),
+      member('ShadowPriest', 'Priest', 'RANGED_DPS', 2),
+      member('Mage', 'Mage', 'RANGED_DPS', 2),
+    ]);
+    assert.deepEqual(jobsOf(plan), {
+      ShadowPriest:
+        'casts Prayer of Fortitude; backs up Prayer of Spirit; casts Prayer of Shadow Protection',
+      HolyPriest:
+        'backs up Prayer of Fortitude; casts Prayer of Spirit; backs up Prayer of Shadow Protection',
+      Mage: 'casts Arcane Brilliance',
+    });
+    // No druid, and no shaman for the raid totems.
+    assert.deepEqual(plan.missing, [
+      'Gift of the Wild',
+      'Windfury Totem',
+      'Strength of Earth Totem',
+      'Grace of Air Totem',
+    ]);
+    assert.match(describeBuffs(plan), /Nobody for: Gift of the Wild/);
+  });
+
+  it('gives each raid totem to one shaman, one per element, the melee shaman first', () => {
+    const plan = planBuffs([
+      member('RestoShaman', 'Shaman', 'HEALER', 1),
+      member('EnhShaman', 'Shaman', 'MELEE_DPS', 2),
+    ]);
+    assert.deepEqual(jobsOf(plan), {
+      EnhShaman: 'drops Windfury Totem (raid); drops Mana Spring Totem (group 2)',
+      RestoShaman:
+        'drops Strength of Earth Totem (raid); drops Grace of Air Totem (raid); drops Mana Spring Totem (group 1)',
+    });
+  });
+
+  it('with one shaman, Grace of Air has nobody: Windfury takes the Air slot', () => {
+    const plan = planBuffs([member('Shaman', 'Shaman', 'HEALER', 1)]);
+    assert.ok(plan.missing.includes('Grace of Air Totem'));
+    assert.equal(
+      jobsOf(plan).Shaman,
+      'drops Windfury Totem (raid); drops Strength of Earth Totem (raid); drops Mana Spring Totem (group 1)',
+    );
+  });
+
+  it('a second shaman or paladin in a group gives the group something else', () => {
+    const plan = planBuffs([
+      member('Shaman1', 'Shaman', 'HEALER', 3),
+      member('Shaman2', 'Shaman', 'HEALER', 3),
+      member('Paladin1', 'Paladin', 'HEALER', 3),
+      member('Paladin2', 'Paladin', 'TANK', 3),
+      member('Paladin3', 'Paladin', 'MELEE_DPS', 4),
+    ]);
+    const jobs = jobsOf(plan);
+    assert.match(jobs.Shaman1, /Mana Spring Totem \(group 3\)/);
+    assert.match(jobs.Shaman2, /Healing Stream Totem \(group 3\)/);
+    assert.equal(jobs.Paladin1, 'runs Devotion Aura (group 3)');
+    assert.equal(jobs.Paladin2, 'runs Concentration Aura (group 3)');
+    assert.equal(jobs.Paladin3, 'runs Devotion Aura (group 4)');
+  });
+
+  it('adds each paladin’s Greater Blessings from the Pally Power config', () => {
+    const blessings: Blessings = {
+      Paladin1: { classes: { WARRIOR: 'might', ROGUE: 'might', MAGE: 'wisdom' }, players: {} },
+      Paladin2: { classes: { WARRIOR: 'kings' }, players: {} },
+    };
+    const jobs = jobsOf(
+      planBuffs(
+        [member('Paladin1', 'Paladin', 'HEALER', 1), member('Paladin2', 'Paladin', 'HEALER', 2)],
+        blessings,
+      ),
+    );
+    assert.equal(
+      jobs.Paladin1,
+      'runs Devotion Aura (group 1); gives Greater Blessings of Might, Wisdom',
+    );
+    assert.equal(jobs.Paladin2, 'runs Devotion Aura (group 2); gives Greater Blessing of Kings');
+  });
+
+  it('leaves out who has nothing to give, and says so when nobody does', () => {
+    const plan = planBuffs([member('Rogue', 'Rogue', 'MELEE_DPS', 1)]);
+    assert.deepEqual(plan.lines, []);
+    assert.match(describeBuffs(plan), /Nobody in the groups gives a raid buff/);
+  });
+
+  it('stays within what an assignment holds', () => {
+    const paladins = Array.from({ length: 40 }, (_, i) =>
+      member(`Paladin${i}`, 'Paladin', 'HEALER', Math.floor(i / 5) + 1),
+    );
+    assert.ok(planBuffs(paladins).lines.length <= 30);
+  });
+});

@@ -26,6 +26,7 @@ sessions.
 | `/ga-rs invite`    | Invites everyone in the setup who isn't in your group yet              |
 | `/ga-rs auto`      | Turns [Auto-Invite](#auto-invite) on or off                            |
 | `/ga-rs blessings` | Sends the setup's [Pally Power config](#pally-power-blessings) to the paladins |
+| `/ga-rs post 2`    | Posts the setup's [message](#messages-raid-warnings) number 2 as raid warnings (no number: lists them) |
 | `/ga-rs help`      | Lists the commands                                                     |
 
 `/garaidsort` and `/ga-raidsort` work too (`/raidsort`, before 2.2.0, no longer does).
@@ -48,6 +49,8 @@ groups and players the setup has.
 - **Send Blessings**: there only when the setup carries a Pally Power config (see
   [Pally Power blessings](#pally-power-blessings)).
 - **Close**.
+- **Raid warnings**: when the setup carries [messages](#messages-raid-warnings), a button for each
+  (up to 12; the rest with `/ga-rs post <number>`). Click one to post it.
 
 **Upload window**: paste the setup into the text box.
 
@@ -198,12 +201,39 @@ config from nobody else. It goes to every paladin in the raid the same way Pally
 cleared. Your own saved preset is left as it was. Send it once everyone is in the raid: a paladin
 joining later tells the raid what their own PallyPower holds.
 
+### Messages (raid warnings)
+
+A setup can carry messages to post in the raid, such as who buffs what. The main window lists them,
+a button each; clicking one posts its title and then each line as **raid warnings**, a line at a
+time. `/ga-rs post 2` posts the second one (handy in a macro).
+
+```lua
+{
+  { "Dark Shivan", "Tearyn" },
+  messages = {
+    {
+      title = "Buffs",
+      lines = {
+        "Tearyn casts Prayer of Fortitude",
+        "Dark Shivan runs Devotion Aura (group 1)",
+      },
+    },
+  },
+}
+```
+
+A raid warning needs you to lead the raid or be an assistant; without that the message goes to
+raid chat (party chat in a party), and RaidSort says so. A line longer than the chat takes (255
+characters) is posted in pieces. Raid marks written as `{skull}`, `{cross}`, … show as their icons.
+While the game locks the chat (during some encounters), nothing is posted: post it after.
+
 ### What Guild Assistant exports
 
 The event's groups (not the bench), the leader, the master looter and the assists, as long as they're in
 a group, and when the event and its invites start (`startsAt`, `invitesAt`, Unix time, for
-Auto-Invite). The event's **Pally Power** blessings go in it too, when it has any. The export
-window says if anything was left out.
+Auto-Invite). The event's **Pally Power** blessings go in it too, when it has any, and its
+**assignments** as messages (the Buffs one that the raid setup's Autosort writes among them). The
+export window says if anything was left out.
 
 ## When Save says something is wrong
 
@@ -221,6 +251,8 @@ window says if anything was left out.
 | blessings: Name isn't in any group        | Put them in a group, or take them out of `blessings`       |
 | blessings: Name: "banana" isn't a blessing | Use wisdom, might, kings, salvation, light or sanctuary   |
 | Group 1: put each player in its own braces | Write `{ { name = "A", assist = true } }`, not `{ name = "A", assist = true }` |
+| messages: message 1 has no title          | Give it `title = "…"`                                      |
+| messages: Buffs: each line is text        | Put each line in quotes                                    |
 
 Quotes pasted from documents or chat (“ ”) are fine. The pasted text can only describe a setup:
 it can't run anything.

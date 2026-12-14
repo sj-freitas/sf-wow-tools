@@ -8,6 +8,7 @@ import { parseGuildChannel } from '../plugins/plugin-channel';
 import { PluginKindRegistry, type PluginKindDef } from '../plugins/plugin-kinds';
 import { nextOccurrence } from '../tasks/schedule';
 import { isEventKind } from './event-kinds';
+import { DEFAULT_RAID_SIZE, parseRaidSize, type RaidSize } from './raid-size';
 import { parseCriteria } from './signup-criteria';
 import { SignupEventsService } from './signup-events.service';
 import { MAX_DESCRIPTION_LENGTH, MAX_LOCATION_LENGTH, MAX_TITLE_LENGTH } from './signup-rules';
@@ -32,6 +33,8 @@ export interface RecurringEventConfig {
    */
   minLevel: number | null;
   allowedAttributeIds: string[];
+  /** How many people each event is for (raid-size.ts); 40 for a plugin saved before sizes. */
+  raidSize?: RaidSize;
 }
 
 /** Between runs: where an unfinished clearing of the channel carries on, and its counts. */
@@ -106,6 +109,8 @@ export class RecurringEventPlugin implements OnModuleInit {
       if (!resolveTimezone(timezone, 'UTC')) throw new BadRequestException('Unknown timezone.');
       // The events it posts carry these; a flag deleted later just drops out when they are read.
       const criteria = parseCriteria(config, await this.events.criteriaFlags(context.guildId));
+      const raidSize = parseRaidSize(config.raidSize);
+      if (typeof raidSize === 'string') throw new BadRequestException(raidSize);
       return {
         serverId,
         channelId,
@@ -118,6 +123,7 @@ export class RecurringEventPlugin implements OnModuleInit {
         timezone,
         minLevel: criteria.minLevel,
         allowedAttributeIds: [...criteria.allowedAttributeIds],
+        raidSize: raidSize ?? DEFAULT_RAID_SIZE,
       };
     },
 
@@ -183,6 +189,7 @@ export class RecurringEventPlugin implements OnModuleInit {
             minLevel: config.minLevel ?? null,
             allowedAttributeIds: config.allowedAttributeIds ?? [],
           },
+          raidSize: config.raidSize ?? DEFAULT_RAID_SIZE,
         },
         { serverId: config.serverId, channelId: config.channelId },
       );

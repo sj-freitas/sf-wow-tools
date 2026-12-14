@@ -122,6 +122,10 @@ model SignupEvent {
   // Plain ids, not a relation, so sign-ups stay removable on their own (no new reference from
   // schema.prisma); an id whose attribute is gone is ignored when the criteria are checked.
   allowedAttributeIds       String[]           @default([]) @map("allowed_attribute_ids") @db.Uuid
+  // How many people it is for: 5, 10, 20 or 40 (src/signup/raid-size.ts). The setup always has its
+  // 8 groups; Autosort fills them up to this, with the tanks, healers and DPS the size wants.
+  // Unused on a members event. 40 for every event made before sizes, the most the groups hold.
+  raidSize                  Int                @default(40) @map("raid_size")
   entries                   SignupEntry[]
   contacts                  SignupContact[]
   assignments               SignupAssignment[]

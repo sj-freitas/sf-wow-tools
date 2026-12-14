@@ -22,17 +22,21 @@ local calls
 local function loadMain()
     calls = {}
     local env = setmetatable({ SlashCmdList = {} }, { __index = _G })
-    env.print = function() end
     env.CreateFrame = function()
         return { RegisterEvent = function() end, UnregisterEvent = function() end, SetScript = function() end }
     end
     local ns = {
-        Raid = { say = function() end },
+        setup = { messages = { { title = "Buffs", lines = { "a" } } } },
+        Raid = {
+            say = function(text) calls[#calls + 1] = "say:" .. text end,
+            post = function(_, number) calls[#calls + 1] = "post:" .. number end,
+        },
         UI = {
             toggleMain = function() calls[#calls + 1] = "toggleMain" end,
             showUpload = function() calls[#calls + 1] = "showUpload" end,
         },
     }
+    env.print = function(text) calls[#calls + 1] = "print:" .. text end
     assert(loadfile("Raidsort/Main.lua", "t", env))("Raidsort", ns)
     return env
 end
@@ -48,6 +52,16 @@ it("answers to /ga-rs, /garaidsort and /ga-raidsort, no longer /raidsort", funct
     env.SlashCmdList.RAIDSORT("")
     env.SlashCmdList.RAIDSORT("upload")
     eq(table.concat(calls, ","), "toggleMain,showUpload", "the command still works")
+end)
+
+it("posts a message by its number, or lists them without one", function()
+    local env = loadMain()
+    env.SlashCmdList.RAIDSORT("post 1")
+    eq(calls[1], "post:1", "posted")
+    calls = {}
+    env.SlashCmdList.RAIDSORT("post")
+    eq(calls[1], "say:Messages: /ga-rs post <number>", "listed")
+    eq(calls[2], "print:  1. Buffs", "the list")
 end)
 
 print(("%d passed, %d failed"):format(passed, failed))

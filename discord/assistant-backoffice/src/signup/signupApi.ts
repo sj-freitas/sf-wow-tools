@@ -164,6 +164,11 @@ export interface SignupEvent {
   lockMode: LockMode;
   /** Who may sign up: nothing asked for = anyone. */
   criteria: EventCriteria;
+  /**
+   * How many people it is for: 5, 10, 20 or 40 (raidComposition.ts). The setup always shows its 8
+   * groups; Autosort fills them up to this, with the tanks, healers and DPS the size wants.
+   */
+  raidSize: RaidSize;
   closed: boolean;
   /** Archived (read-only, not in Discord) since then; null for an event that isn't. */
   archivedAt: string | null;
@@ -227,7 +232,13 @@ export interface EventForm {
    */
   minLevel?: number | '';
   allowedAttributeIds?: string[];
+  /** How many people it is for; left out = 40 when creating, unchanged when editing. */
+  raidSize?: RaidSize;
 }
+
+/** The sizes an event can be for: a dungeon, and the three raid sizes. */
+export const RAID_SIZES = [5, 10, 20, 40] as const;
+export type RaidSize = (typeof RAID_SIZES)[number];
 
 export interface SignupInput {
   /** Absent may leave it out. */
@@ -383,6 +394,26 @@ export const removeSetupPost = (guildId: string, eventId: string): Promise<void>
 
 export const fetchMissing = (guildId: string, eventId: string): Promise<Missing> =>
   request('GET', `${ev(guildId, eventId)}/missing`);
+
+/** The sign-ups of Officers (the guild's Officer role): the setup's Autosort picks them first. */
+export const fetchOfficerEntries = (
+  guildId: string,
+  eventId: string,
+): Promise<{ entryIds: string[] }> => request('GET', `${ev(guildId, eventId)}/officers`);
+
+/**
+ * Assignments the backoffice writes and rewrites itself, by key (`Assignment.pluginKey`): the
+ * setup's Autosort keeps its buff plan in "autosort-buffs".
+ */
+export const AUTOSORT_BUFFS_KEY = 'autosort-buffs';
+
+/** Writes the assignment kept under `key`: replaces the one written before, else adds it. */
+export const saveOwnedAssignment = (
+  guildId: string,
+  eventId: string,
+  key: string,
+  input: AssignmentInput,
+): Promise<void> => request('PUT', `${ev(guildId, eventId)}/owned-assignments/${key}`, input);
 
 export const sendReminder = (
   guildId: string,

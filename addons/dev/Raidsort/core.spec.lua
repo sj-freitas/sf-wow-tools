@@ -97,7 +97,7 @@ end)
 it("reads Guild Assistant's export (export.fixture.lua, written by the backoffice's addonExport.ts)", function()
     local setup = assert(Core.read(read("dev/Raidsort/export.fixture.lua")))
     eq(setup.event, "Molten Core", "event")
-    eq(Core.describe(setup), "Molten Core: 2 groups, 4 players, blessings for 1 paladin")
+    eq(Core.describe(setup), "Molten Core: 2 groups, 4 players, blessings for 1 paladin, 2 messages")
     eq(#setup.groups[1], 3, "group 1")
     eq(#setup.groups[2], 0, "group 2 is empty")
     eq(setup.groups[3][1].name, 'Some "Quoted" Name')
@@ -113,6 +113,61 @@ it("reads Guild Assistant's export (export.fixture.lua, written by the backoffic
     eq(setup.blessings[1].classes.MAGE, 1, "mages get wisdom")
     eq(setup.blessings[1].players[1].name, "Tearyn")
     eq(setup.blessings[1].players[1].blessing, 4, "Tearyn gets salvation")
+    -- The event's assignments, to post as raid warnings.
+    eq(#setup.messages, 2, "messages")
+    eq(setup.messages[1].title, "Buffs")
+    eq(setup.messages[1].lines[1], "Tearyn casts Prayer of Fortitude")
+    eq(setup.messages[2].title, "Ragnaros: Tanks")
+    eq(setup.messages[2].lines[1], "Wwolf Test, On The Bench tanks {skull}")
+end)
+
+-- Messages (raid warnings) ----------------------------------------------------------------------
+
+it("reads the messages to post, dropping empty lines and messages left with none", function()
+    local setup = assert(Core.read(
+        '{ { "Me" }, messages = { { title = " Buffs ", lines = { "a", " ", "b" } }, { title = "Empty", lines = {} } } }'))
+    eq(#setup.messages, 1, "messages")
+    eq(setup.messages[1].title, "Buffs")
+    eq(#setup.messages[1].lines, 2, "lines")
+    eq(Core.describe(setup), "1 group, 1 player, 1 message")
+    eq(Core.read('{ { "Me" } }').messages, nil, "a setup without messages")
+end)
+
+it("says what is wrong with the messages", function()
+    fails('{ { "Me" }, messages = "hi" }', "messages must be a list")
+    fails('{ { "Me" }, messages = { "hi" } }', "message 1 must be a table")
+    fails('{ { "Me" }, messages = { { lines = {} } } }', "message 1 has no title")
+    fails('{ { "Me" }, messages = { { title = "A", lines = "x" } } }', "A: lines must be a list")
+    fails('{ { "Me" }, messages = { { title = "A", lines = { 1 } } } }', "A: each line is text")
+    fails('{ { "Me" }, messages = { { title = "A", lines = {}, color = "red" } } }', 'unknown setting "color"')
+end)
+
+it("puts a line on one line for the chat, without the chat's escape character", function()
+    local pieces = Core.chatLines("  Tank|Two tanks\nSkull  ")
+    eq(#pieces, 1, "pieces")
+    eq(pieces[1], "Tank/Two tanks Skull")
+    eq(#Core.chatLines("   "), 0, "nothing to say")
+end)
+
+it("cuts a long line into pieces the chat takes, between words, never inside a letter", function()
+    local words = string.rep("word ", 60):sub(1, -2)
+    local pieces = Core.chatLines(words)
+    eq(#pieces, 2, "pieces")
+    for _, piece in ipairs(pieces) do assert(#piece <= Core.MAX_CHAT, "too long: " .. #piece) end
+    eq(table.concat(pieces, " "), words, "nothing lost")
+    -- No spaces, two-byte letters: cut hard, but between letters.
+    local letters = string.rep("\195\169", 200)
+    pieces = Core.chatLines(letters)
+    for _, piece in ipairs(pieces) do
+        assert(#piece <= Core.MAX_CHAT and #piece % 2 == 0, "cut inside a letter: " .. #piece)
+    end
+    eq(table.concat(pieces), letters, "nothing lost")
+end)
+
+it("shortens a long title for its button", function()
+    eq(Core.shortTitle("Buffs", 40), "Buffs")
+    eq(Core.shortTitle(string.rep("a", 50), 40), string.rep("a", 37) .. "...")
+    eq(Core.shortTitle(string.rep("\195\169", 50), 40), string.rep("\195\169", 37) .. "...")
 end)
 
 it("refuses an event that isn't a name", function()

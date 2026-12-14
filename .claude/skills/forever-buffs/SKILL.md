@@ -164,10 +164,16 @@ Seen nowhere first-hand; check in game before an algorithm depends on them:
   only thing to edit, a plan that applies it, a `.md` that explains it, and tests.
   `blessingRules.ts` / `blessingPlan.ts` / `blessings.md` (Pally Power's Suggest) and
   `raidGroupRules.ts` / `raidGroups.ts` / `autosort.md` (Autosort).
+- **The buff planner** built on this file: `buffRules.ts` (who casts, owns or runs what) and
+  `buffPlan.ts` (`planBuffs`), explained in `buffs.md`, all in
+  `discord/assistant-backoffice/src/signup/`. The setup's Autosort runs it after sorting the
+  groups and writes the result as the event's **Buffs** assignment (one it owns and rewrites).
+  It covers kinds 1, 2 (from Pally Power), 3 (the raid totems) and 4 (Water totems and auras);
+  per-fight utility is left to the players.
 - Into the game: **Export for addon** (`addonExport.ts`; the contract is
-  `addons/dev/Raidsort/export.fixture.lua`) carries `blessings`, and Raid Sort's Send Blessings hands
-  them to PallyPower. Totem or buff assignments would ride the same export (the **addon-change**
-  skill for the Raid Sort side).
+  `addons/dev/Raidsort/export.fixture.lua`) carries `blessings`, which Raid Sort's Send Blessings
+  hands to PallyPower, and the event's assignments as `messages`, which Raid Sort posts as raid
+  warnings from its window (`/ga-rs`).
 
 ## Keeping it true
 

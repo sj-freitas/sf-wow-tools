@@ -76,6 +76,35 @@ export class SignupAccessService {
     return (await this.mainServerRoles(guild, discordUserId)).includes(guild.officerRoleId);
   }
 
+  /**
+   * Which of these people hold the guild's Officer role in its main server. One read of the
+   * server's member list when the bot may list members (the Server Members Intent), else each
+   * person's roles on their own (cached as `isOfficer`'s).
+   */
+  async officersAmong(guild: SignupGuild, discordUserIds: readonly string[]): Promise<Set<string>> {
+    const main = guild.servers.find((server) => server.isMain)?.discordId;
+    const officerRole = guild.officerRoleId;
+    if (!main || !officerRole) return new Set();
+    const wanted = new Set(discordUserIds);
+    try {
+      const members = await this.discord.listGuildMembers(main);
+      const now = Date.now();
+      const officers = new Set<string>();
+      for (const member of members) {
+        if (!wanted.has(member.id)) continue;
+        this.roleCache.set(`${main}:${member.id}`, { roles: member.roles, at: now });
+        if (member.roles.includes(officerRole)) officers.add(member.id);
+      }
+      return officers;
+    } catch {
+      const officers = new Set<string>();
+      for (const id of wanted) {
+        if (await this.isOfficer(guild, id).catch(() => false)) officers.add(id);
+      }
+      return officers;
+    }
+  }
+
   private async eventCreatorRole(guildId: string): Promise<string | null> {
     const settings = await this.prisma.signupSettings.findUnique({
       where: { guildId },

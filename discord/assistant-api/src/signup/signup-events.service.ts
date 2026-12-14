@@ -29,6 +29,7 @@ const ROLE_ICON_NAME: Record<Role, string> = {
   RANGED_DPS: 'Ranged',
 };
 import { siteOrigin } from '../config/site-origin';
+import { DEFAULT_RAID_SIZE, type RaidSize } from './raid-size';
 import { addCharacterUrl, eventPageUrl } from './signup-links';
 import {
   renderEventMessage,
@@ -103,6 +104,11 @@ export interface EventInput {
    * updating.
    */
   criteria?: EventCriteria;
+  /**
+   * How many people it is for (raid-size.ts): what the setup's Autosort fills the groups up to.
+   * Left out: 40 when creating, unchanged when updating.
+   */
+  raidSize?: RaidSize;
 }
 
 export interface EventChannel {
@@ -375,6 +381,7 @@ export class SignupEventsService {
         createdByName: creator.name,
         minLevel: valid.criteria?.minLevel ?? null,
         allowedAttributeIds: [...(valid.criteria?.allowedAttributeIds ?? [])],
+        raidSize: valid.raidSize ?? DEFAULT_RAID_SIZE,
       },
       include: EVENT_INCLUDE,
     });
@@ -426,6 +433,7 @@ export class SignupEventsService {
               allowedAttributeIds: [...valid.criteria.allowedAttributeIds],
             }
           : {}),
+        ...(valid.raidSize !== undefined ? { raidSize: valid.raidSize } : {}),
         // Moved to later: the post opens again (AUTO) and the worker closes it at the new time.
         ...(valid.startsAt > new Date() ? { closedShown: false } : {}),
       },

@@ -1,5 +1,6 @@
 -- Raidsort: the two windows. The main one ("GuildAssistant RaidSort") uploads a setup and, once one is loaded,
--- sorts the raid; the upload one takes the pasted setup. Both are standard Blizzard frames and
+-- sorts the raid and lists the setup's messages, a button each that posts it as raid warnings;
+-- the upload one takes the pasted setup. Both are standard Blizzard frames and
 -- buttons, move by dragging the title, and close with Escape.
 
 local _, ns = ...
@@ -69,6 +70,10 @@ end
 
 local main, mainButtons, summary, autoInvite
 local uploadButton, reuploadButton, sortButton, blessingsButton, closeButton
+-- The setup's messages: a label, then one button each (made as needed, reused).
+local messagesLabel
+local messageButtons = {}
+local MESSAGE_GAP = 4
 
 local function buildMain()
     main = newWindow("RaidsortFrame", 320, 104)
@@ -96,6 +101,41 @@ local function buildMain()
     blessingsButton = newButton(main, "Send Blessings", function() ns.Raid.blessings(ns.setup) end)
     closeButton = newButton(main, CLOSE or "Close", function() main:Hide() end)
     mainButtons = { uploadButton, reuploadButton, sortButton, blessingsButton, closeButton }
+
+    messagesLabel = main:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+end
+
+--- Lists the setup's messages from `top` (pixels below the window's top): a label, then a button
+--- each, as wide as the window. Returns the height they take (0 for none).
+local function placeMessages(top)
+    local messages = ns.setup and ns.setup.messages or {}
+    for _, button in ipairs(messageButtons) do button:Hide() end
+    if #messages == 0 then
+        messagesLabel:Hide()
+        return 0
+    end
+    local shown = math.min(#messages, Core.MAX_MESSAGE_BUTTONS)
+    messagesLabel:SetText(#messages > shown
+        and ("Raid warnings: click one to post it (%d more: /ga-rs post <number>)"):format(#messages - shown)
+        or "Raid warnings: click one to post it")
+    messagesLabel:ClearAllPoints()
+    messagesLabel:SetPoint("TOP", main, "TOP", 0, -top)
+    messagesLabel:Show()
+    local y = top + 18
+    for i = 1, shown do
+        local button = messageButtons[i]
+        if not button then
+            button = newButton(main, "", function() ns.Raid.post(ns.setup, i) end)
+            messageButtons[i] = button
+        end
+        button:SetText(Core.shortTitle(messages[i].title, 40))
+        button:SetWidth(main:GetWidth() - 40)
+        button:ClearAllPoints()
+        button:SetPoint("TOP", main, "TOP", 0, -y)
+        button:Show()
+        y = y + BUTTON_HEIGHT + MESSAGE_GAP
+    end
+    return y - top + 6
 end
 
 --- Brings the main window up to date with the loaded setup (or its absence).
@@ -107,6 +147,7 @@ function UI.refresh()
         layoutButtons(main, mainButtons, ns.setup.blessings
             and { reuploadButton, sortButton, blessingsButton, closeButton }
             or { reuploadButton, sortButton, closeButton })
+        local top = 58
         if ns.setup.invitesAt then
             autoInvite.label:SetText(("Auto-Invite (from %s)"):format(date("%H:%M", ns.setup.invitesAt)))
             autoInvite:SetChecked(ns.Raid.autoInviting())
@@ -114,15 +155,16 @@ function UI.refresh()
             autoInvite:ClearAllPoints()
             autoInvite:SetPoint("TOPLEFT", main, "TOP", -width / 2, -56)
             autoInvite:Show()
-            main:SetHeight(132)
+            top = 86
         else
             autoInvite:Hide()
-            main:SetHeight(104)
         end
+        main:SetHeight(top + placeMessages(top) + 46)
     else
         main.title:SetText("GuildAssistant RaidSort")
         summary:SetText("No raid setup loaded yet.")
         autoInvite:Hide()
+        placeMessages(0)
         main:SetHeight(104)
         layoutButtons(main, mainButtons, { uploadButton, closeButton })
     end

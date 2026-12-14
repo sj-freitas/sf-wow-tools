@@ -52,6 +52,8 @@ export interface RecurringEventConfig {
    */
   minLevel: number | null;
   allowedAttributeIds: string[];
+  /** How many people each event is for (5, 10, 20 or 40); missing on a plugin saved before sizes = 40. */
+  raidSize?: 5 | 10 | 20 | 40;
 }
 
 /** Professions List (professions' kind, its form is in ../professions): where it posts. */

@@ -30,6 +30,19 @@ SlashCmdList.RAIDSORT = function(message)
         UI.refresh()
     elseif command == "blessings" then
         if not needsSetup() then Raid.blessings(ns.setup) end
+    elseif command == "post" then
+        -- `/ga-rs post 2` posts message 2 (handy in a macro); without a number, lists them.
+        if not needsSetup() then
+            local number = tonumber((message or ""):match("^%s*%S+%s+(%d+)"))
+            if number then
+                Raid.post(ns.setup, number)
+            elseif ns.setup.messages then
+                Raid.say("Messages: /ga-rs post <number>")
+                for i, preset in ipairs(ns.setup.messages) do print(("  %d. %s"):format(i, preset.title)) end
+            else
+                Raid.say("This setup has no messages.")
+            end
+        end
     else
         Raid.say("Commands:")
         print("  /ga-rs - open the GuildAssistant RaidSort window")
@@ -38,6 +51,7 @@ SlashCmdList.RAIDSORT = function(message)
         print("  /ga-rs invite - invite everyone in the setup")
         print("  /ga-rs auto - Auto-Invite on or off: every minute from the invite time to the start")
         print("  /ga-rs blessings - send the setup's Pally Power config to the raid's paladins")
+        print("  /ga-rs post <number> - post one of the setup's messages as raid warnings (no number: list them)")
     end
 end
 

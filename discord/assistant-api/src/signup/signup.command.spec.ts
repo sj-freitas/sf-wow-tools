@@ -84,6 +84,7 @@ function makeEvent(over: Partial<EventRow> = {}): EventRow {
     blessings: null,
     minLevel: null,
     allowedAttributeIds: [],
+    raidSize: 40,
     createdAt: new Date(),
     updatedAt: new Date(),
     entries: [],

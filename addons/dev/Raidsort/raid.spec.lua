@@ -54,6 +54,10 @@ local clock = 0
 function GetServerTime() return clock end
 function date(format, at) return ("%s@%d"):format(format, at) end
 function UnitName() return raid[1] and raid[1].name end
+-- The chat: what was sent ("CHANNEL:text"), and whether the client has it locked (an encounter).
+local chat, lockdown = {}, false
+function SendChatMessage(text, channel) chat[#chat + 1] = channel .. ":" .. text end
+C_ChatInfo = { InChatMessagingLockdown = function() return lockdown end }
 
 local ns = {}
 assert(loadfile("Raidsort/Core.lua"))("Raidsort", ns)
@@ -193,6 +197,41 @@ it("Auto-Invite stops once everyone is in, and needs an invite time", function()
     Raid.setAutoInvite(assert(Core.read('{ { "Me", "Tank" } }')), true)
     has(printed, "has no invite time")
     assert(not Raid.autoInviting())
+end)
+
+-- Messages (raid warnings) ----------------------------------------------------------------------
+
+local WITH_MESSAGES = '{ { "Me" }, messages = { { title = "Buffs", lines = { "Me casts Prayer of Fortitude", "Tank tanks {skull}" } } } }'
+
+it("posts a message as raid warnings, its title first, one line at a time", function()
+    reset({ { "Me", 1, 1 }, { "Tank", 1 } })
+    chat, lockdown = {}, false
+    assert(Raid.post(assert(Core.read(WITH_MESSAGES)), 1))
+    assert(#chat == 1 and chat[1] == "RAID_WARNING:Buffs", "the title at once, got " .. table.concat(chat, " | "))
+    runGame()
+    assert(#chat == 3, "then the lines, got " .. table.concat(chat, " | "))
+    assert(chat[2] == "RAID_WARNING:Me casts Prayer of Fortitude")
+    assert(chat[3] == "RAID_WARNING:Tank tanks {skull}")
+end)
+
+it("without lead or assist, posts in raid chat and says why", function()
+    reset({ { "Me", 1, 0 }, { "Tank", 1 } })
+    chat, lockdown = {}, false
+    assert(Raid.post(assert(Core.read(WITH_MESSAGES)), 1))
+    runGame()
+    assert(chat[1] == "RAID:Buffs", "got " .. tostring(chat[1]))
+    has(printed, "a raid warning needs lead or assist")
+end)
+
+it("posts nothing while the chat is locked, or for a message the setup doesn't have", function()
+    reset({ { "Me", 1, 1 } })
+    chat, lockdown = {}, true
+    assert(not Raid.post(assert(Core.read(WITH_MESSAGES)), 1))
+    has(printed, "The chat is locked right now")
+    lockdown = false
+    assert(not Raid.post(assert(Core.read(WITH_MESSAGES)), 2))
+    has(printed, "This setup has no message 2.")
+    assert(#chat == 0, "sent " .. table.concat(chat, " | "))
 end)
 
 io.write(("%d passed, %d failed\n"):format(passed, failed))

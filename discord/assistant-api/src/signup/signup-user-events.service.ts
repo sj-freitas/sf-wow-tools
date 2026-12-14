@@ -17,6 +17,7 @@ import { EVENT_KINDS, isEventKind } from './event-kinds';
 import { SignupAccessService } from './signup-access.service';
 import { SignupAssignmentsService } from './signup-assignments.service';
 import { describeCriteria, parseCriteria, reasonFor, type Criteria } from './signup-criteria';
+import { parseRaidSize } from './raid-size';
 import { toEntryDto } from './signup-dto';
 import { SignupEntriesService } from './signup-entries.service';
 import {
@@ -264,6 +265,8 @@ export class SignupUserEventsService {
         allowedFlags: criteria.allowedFlags.map((flag) => ({ id: flag.id, name: flag.name })),
         summary: describeCriteria(criteria),
       },
+      // How many people it is for (raid-size.ts): what the setup's Autosort fills the groups up to.
+      raidSize: event.raidSize,
       closed: isClosed(event),
       archivedAt: event.archivedAt?.toISOString() ?? null,
       // Scheduled: when the post goes out (and in the event's timezone, for the edit form), and
@@ -370,8 +373,9 @@ export class SignupUserEventsService {
   }
 
   /**
-   * Date, time and timezone (`ST` for server time) from the form, plus name, description and the
-   * sign-up criteria (`minLevel` and `allowedAttributeIds`, checked against the guild's flags).
+   * Date, time and timezone (`ST` for server time) from the form, plus name, description, the
+   * sign-up criteria (`minLevel` and `allowedAttributeIds`, checked against the guild's flags) and
+   * the raid size (`raidSize`).
    */
   async eventInput(guild: SignupGuild, body: EventBody): Promise<EventInput> {
     const zone = resolveTimezone(
@@ -411,10 +415,14 @@ export class SignupUserEventsService {
       body.minLevel === undefined && body.allowedAttributeIds === undefined
         ? undefined
         : parseCriteria(body, await this.events.criteriaFlags(guild.id));
+    // `raidSize`: 5, 10, 20 or 40; left out, 40 when creating and unchanged when editing.
+    const raidSize = parseRaidSize(body.raidSize);
+    if (typeof raidSize === 'string') throw new BadRequestException(raidSize);
     return {
       publishAt,
       invitesAt,
       criteria,
+      raidSize,
       title: typeof body.title === 'string' ? body.title : '',
       description: typeof body.description === 'string' ? body.description : '',
       location: typeof body.location === 'string' ? body.location : '',

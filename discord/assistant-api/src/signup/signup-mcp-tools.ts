@@ -199,6 +199,12 @@ export class SignupMcpTools implements OnModuleInit {
             .optional()
             .describe('Post it later instead of now: YYYY-MM-DD (with publishTime)'),
           publishTime: z.string().optional().describe('HH:mm'),
+          raidSize: z
+            .union([z.literal(5), z.literal(10), z.literal(20), z.literal(40)])
+            .optional()
+            .describe(
+              'How many people it is for (CHARACTERS events): 5, 10, 20 or 40 (default). The setup always has 8 groups; its Autosort fills them up to this size',
+            ),
         },
       },
       ({ guildId: id, ...body }) =>

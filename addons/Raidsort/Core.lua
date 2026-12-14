@@ -35,6 +35,11 @@ Core.CLASSES = {
     HUNTER = true, MAGE = true, WARLOCK = true, SHAMAN = true,
 }
 
+-- Raid warnings: the most a chat message holds (bytes), and the most messages a setup shows as
+-- buttons (the rest are posted with /ga-rs post <number>).
+Core.MAX_CHAT = 255
+Core.MAX_MESSAGE_BUTTONS = 12
+
 -- What a player entry can say besides its name.
 local FLAGS = { "leader", "assist", "masterLooter", "mainTank", "mainAssist" }
 local ENTRY_KEYS = { name = true, mark = true }
@@ -94,6 +99,8 @@ end
 --- `blessings` is a Pally Power config by paladin, sent to their PallyPower (see below and Pally.lua).
 --- `startsAt` and `invitesAt` (Unix seconds, from the same export) are when the raid starts and
 --- when invites start: Auto-Invite invites from one until the other.
+--- `messages` are texts to post as raid warnings (the event's assignments, from the same export):
+---   messages = { { title = "Buffs", lines = { "Dark Shivan casts Prayer of Fortitude" } } }
 function Core.read(text)
     for from, to in pairs(QUOTES) do text = text:gsub(from, to) end
     if not text:find("%S") then return nil, "Paste a raid setup first." end
@@ -173,6 +180,8 @@ function Core.read(text)
             -- Checked above.
         elseif k == "blessings" then
             -- Checked below, once the groups are read: its names have to be in one.
+        elseif k == "messages" then
+            -- Checked below.
         elseif not SINGLE_KEYS[k] and not LIST_KEYS[k] then
             return nil, ("Unknown setting %q."):format(tostring(k))
         end
@@ -286,6 +295,43 @@ function Core.read(text)
         if #configs > 0 then setup.blessings = configs end
     end
 
+    -- `messages`: what /ga-rs offers to post as raid warnings, each a title and its lines. Text
+    -- only, about anyone (a name in them needn't be in a group). Lines with nothing are dropped,
+    -- and so is a message left with none.
+    if value.messages ~= nil then
+        local usage = 'messages = { { title = "Buffs", lines = { "..." } } }'
+        if type(value.messages) ~= "table" then
+            return nil, "messages must be a list: " .. usage .. "."
+        end
+        local list = {}
+        for i, message in ipairs(value.messages) do
+            if type(message) ~= "table" then
+                return nil, ("messages: message %d must be a table: %s."):format(i, usage)
+            end
+            for k in pairs(message) do
+                if k ~= "title" and k ~= "lines" then
+                    return nil, ("messages: message %d: unknown setting %q (title or lines)."):format(i, tostring(k))
+                end
+            end
+            if type(message.title) ~= "string" or not message.title:find("%S") then
+                return nil, ("messages: message %d has no title."):format(i)
+            end
+            local title = message.title:match("^%s*(.-)%s*$")
+            if type(message.lines) ~= "table" then
+                return nil, ("messages: %s: lines must be a list of text."):format(title)
+            end
+            local lines = {}
+            for _, line in ipairs(message.lines) do
+                if type(line) ~= "string" then
+                    return nil, ("messages: %s: each line is text."):format(title)
+                end
+                if line:find("%S") then lines[#lines + 1] = line end
+            end
+            if #lines > 0 then list[#list + 1] = { title = title, lines = lines } end
+        end
+        if #list > 0 then setup.messages = list end
+    end
+
     for _, flag in ipairs({ "leader", "masterLooter" }) do
         local count = 0
         for _, member in ipairs(setup.members) do
@@ -318,8 +364,41 @@ function Core.describe(setup)
         text = text .. (", blessings for %d paladin%s"):format(#setup.blessings,
             #setup.blessings == 1 and "" or "s")
     end
+    if setup.messages then
+        text = text .. (", %d message%s"):format(#setup.messages, #setup.messages == 1 and "" or "s")
+    end
     if setup.event and setup.event:find("%S") then text = setup.event .. ": " .. text end
     return text
+end
+
+--- A text as the chat sends it: on one line, without "|" (the chat's escape character, which
+--- would get it refused), in pieces of at most Core.MAX_CHAT bytes, cut between words where it
+--- can and never inside a letter. An empty list for a text with nothing in it.
+function Core.chatLines(text)
+    text = text:gsub("[\r\n]+", " "):gsub("|", "/"):match("^%s*(.-)%s*$")
+    local pieces = {}
+    while #text > Core.MAX_CHAT do
+        -- The last space that leaves a piece short enough, else a hard cut.
+        local cut = Core.MAX_CHAT
+        local space = text:sub(1, Core.MAX_CHAT + 1):match(".*()%s")
+        if space and space > 1 then cut = space - 1 end
+        -- Not in the middle of a letter: a UTF-8 continuation byte is 128-191.
+        while cut > 1 and (text:byte(cut + 1) or 0) >= 128 and (text:byte(cut + 1) or 0) < 192 do
+            cut = cut - 1
+        end
+        pieces[#pieces + 1] = text:sub(1, cut):match("^(.-)%s*$")
+        text = text:sub(cut + 1):match("^%s*(.-)$")
+    end
+    if text ~= "" then pieces[#pieces + 1] = text end
+    return pieces
+end
+
+--- A message's title as its button shows it: at most `max` letters, "..." when cut.
+function Core.shortTitle(title, max)
+    local letters = {}
+    for letter in title:gmatch("[\1-\127\194-\244][\128-\191]*") do letters[#letters + 1] = letter end
+    if #letters <= max then return title end
+    return table.concat(letters, "", 1, max - 3) .. "..."
 end
 
 --- Pairs the people in the raid (`roster`, each with a `name`) with the setup's players: same

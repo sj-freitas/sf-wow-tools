@@ -39,3 +39,6 @@ finish. Tasks are on the Botlog board (project GA), not in TODO.md.
   a buff or totem planner, what Raid Sort exports for them): the **forever-buffs** skill has what
   reaches the raid or only the party, what needs a talent or a book, the totem slots, and what is
   still unverified.
+- How many tanks, healers and DPS a raid of each size takes, flex players, and who the raid setup's
+  Autosort picks from the bench (Officers first, the event's raid size): the **raid-composition**
+  skill.

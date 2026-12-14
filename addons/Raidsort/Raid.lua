@@ -193,6 +193,64 @@ function Raid.blessings(setup)
     say("Paladins the config says nothing about were cleared, as PallyPower's own Preset does.")
 end
 
+-- Raid warnings: a setup's messages (the event's assignments), posted line by line.
+-- Newer clients have the chat in C_ChatInfo; Classic has the global.
+local SendChat = (C_ChatInfo and C_ChatInfo.SendChatMessage) or SendChatMessage
+-- Between two lines: the chat drops a burst of messages.
+local CHAT_GAP = 0.3
+
+--- Where a message goes: raid warnings for the leader or an assistant of a raid, else the raid or
+--- party chat (a raid warning needs lead or assist); nil out of a group.
+function Raid.warningChannel()
+    if IsInRaid() then
+        if UnitIsGroupLeader("player") or UnitIsGroupAssistant("player") then return "RAID_WARNING" end
+        return "RAID"
+    end
+    if IsInGroup() then return "PARTY" end
+    return nil
+end
+
+--- Posts the setup's message number `index`: its title, then each line, one after the other.
+--- True when it started posting.
+function Raid.post(setup, index)
+    local message = setup and setup.messages and setup.messages[index]
+    if not message then
+        say("This setup has no message %s.", tostring(index))
+        return false
+    end
+    local channel = Raid.warningChannel()
+    if not channel then
+        say("Join a group first: there is nobody to post %s to.", message.title)
+        return false
+    end
+    -- Newer clients lock the chat for addons during some encounters.
+    if C_ChatInfo and C_ChatInfo.InChatMessagingLockdown and C_ChatInfo.InChatMessagingLockdown() then
+        say("The chat is locked right now (an encounter): post %s after it.", message.title)
+        return false
+    end
+    local queue = {}
+    local function add(text)
+        for _, piece in ipairs(Core.chatLines(text)) do queue[#queue + 1] = piece end
+    end
+    add(message.title)
+    for _, line in ipairs(message.lines) do add(line) end
+    local i = 0
+    local function sendNext()
+        i = i + 1
+        if not queue[i] then return end
+        if not pcall(SendChat, queue[i], channel) then
+            return say("Couldn't post: %s", queue[i])
+        end
+        if queue[i + 1] then C_Timer.After(CHAT_GAP, sendNext) end
+    end
+    sendNext()
+    if channel ~= "RAID_WARNING" then
+        say("Posted %s in %s chat: a raid warning needs lead or assist.", message.title,
+            channel == "RAID" and "raid" or "party")
+    end
+    return true
+end
+
 -- Inviting: a party holds 5, so invite 4, make it a raid once someone joins, then the rest.
 local inviting -- names still to invite
 

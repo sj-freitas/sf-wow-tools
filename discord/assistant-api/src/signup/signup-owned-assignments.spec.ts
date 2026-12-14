@@ -1,0 +1,155 @@
+import assert from 'node:assert/strict';
+import { beforeEach, describe, it } from 'node:test';
+import type { PrismaService } from '../database/prisma.service';
+import type { DiscordBotService } from '../discord/discord-bot.service';
+import type { ClassEmojiService } from '../discord/class-emojis.service';
+import type { RealtimeService } from '../realtime/realtime.service';
+import {
+  isOwnedAssignmentKey,
+  SignupAssignmentsService,
+  type AssignmentInput,
+} from './signup-assignments.service';
+import type { EventRow, SignupEventsService } from './signup-events.service';
+
+/** An assignment as stored, as far as owning one is concerned. */
+interface Row {
+  id: string;
+  eventId: string;
+  title: string;
+  pluginKey: string | null;
+  editedManually: boolean;
+  messageId: string | null;
+  position: number;
+}
+
+const EVENT = { id: 'event-1', guildId: 'guild-1', channelId: 'channel-1' } as EventRow;
+
+const input = (title: string): AssignmentInput => ({
+  scope: 'GLOBAL',
+  scopeLabel: '',
+  title,
+  lines: [],
+  mentions: false,
+  imageIds: [],
+});
+
+describe('assignments the backoffice owns (Autosort’s buff plan)', () => {
+  let rows: Row[];
+  let deletedMessages: string[];
+  let service: SignupAssignmentsService;
+
+  beforeEach(() => {
+    rows = [];
+    deletedMessages = [];
+    let next = 0;
+    const prisma = {
+      signupAssignment: {
+        findMany: ({ where }: { where: { eventId: string; pluginKey?: string } }) =>
+          Promise.resolve(
+            rows
+              .filter(
+                (row) =>
+                  row.eventId === where.eventId &&
+                  (where.pluginKey === undefined || row.pluginKey === where.pluginKey),
+              )
+              .sort((a, b) => a.position - b.position),
+          ),
+        aggregate: () =>
+          Promise.resolve({
+            _max: { position: rows.length ? Math.max(...rows.map((row) => row.position)) : null },
+          }),
+        create: ({ data }: { data: Omit<Row, 'id' | 'editedManually' | 'messageId'> }) => {
+          const row: Row = {
+            ...data,
+            id: `a${(next += 1)}`,
+            editedManually: false,
+            messageId: null,
+          };
+          rows.push(row);
+          return Promise.resolve(row);
+        },
+        update: ({ where, data }: { where: { id: string }; data: Partial<Row> }) => {
+          const row = rows.find((r) => r.id === where.id)!;
+          Object.assign(row, data);
+          return Promise.resolve(row);
+        },
+        delete: ({ where }: { where: { id: string } }) => {
+          rows = rows.filter((row) => row.id !== where.id);
+          return Promise.resolve();
+        },
+        count: () => Promise.resolve(0),
+      },
+      signupImage: { updateMany: () => Promise.resolve({ count: 0 }) },
+    };
+    const events = {
+      deleteQuietly: (_channel: string, messageId: string) => {
+        deletedMessages.push(messageId);
+        return Promise.resolve();
+      },
+    };
+    service = new SignupAssignmentsService(
+      prisma as unknown as PrismaService,
+      {} as DiscordBotService,
+      events as unknown as SignupEventsService,
+      { publish: () => undefined } as unknown as RealtimeService,
+      {} as ClassEmojiService,
+    );
+  });
+
+  it('knows only its own keys', () => {
+    assert.ok(isOwnedAssignmentKey('autosort-buffs'));
+    assert.ok(!isOwnedAssignmentKey('anything-else'));
+  });
+
+  it('adds it the first time, at the end, marked as its own', async () => {
+    rows.push({
+      id: 'by-hand',
+      eventId: EVENT.id,
+      title: 'Tanks',
+      pluginKey: null,
+      editedManually: false,
+      messageId: null,
+      position: 0,
+    });
+    await service.saveOwned(EVENT, 'autosort-buffs', input('Buffs'));
+    assert.deepEqual(
+      rows.map((row) => [row.title, row.pluginKey, row.position]),
+      [
+        ['Tanks', null, 0],
+        ['Buffs', 'autosort-buffs', 1],
+      ],
+    );
+  });
+
+  it('replaces it when run again, even after an edit by hand: never two', async () => {
+    await service.saveOwned(EVENT, 'autosort-buffs', input('Buffs'));
+    rows[0].editedManually = true;
+    await service.saveOwned(EVENT, 'autosort-buffs', input('Buffs again'));
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0].title, 'Buffs again');
+    assert.equal(rows[0].editedManually, false);
+  });
+
+  it('removes any duplicate of it (and its message), keeping the first', async () => {
+    for (const [id, messageId, position] of [
+      ['first', null, 0],
+      ['second', 'posted', 1],
+    ] as const) {
+      rows.push({
+        id,
+        eventId: EVENT.id,
+        title: id,
+        pluginKey: 'autosort-buffs',
+        editedManually: false,
+        messageId,
+        position,
+      });
+    }
+    await service.saveOwned(EVENT, 'autosort-buffs', input('Buffs'));
+    assert.deepEqual(
+      rows.map((row) => [row.id, row.title]),
+      [['first', 'Buffs']],
+    );
+    assert.deepEqual(deletedMessages, ['posted']);
+  });
+});

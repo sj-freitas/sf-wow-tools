@@ -15,8 +15,10 @@ import { useChannels } from '../useChannels';
 import { TimezoneField } from '../TimezoneField';
 import { fetchAttributes } from '../api';
 import type { GuildAttribute } from '../types';
+import type { RaidSize } from './signupApi';
 import {
   EventCriteriaFields,
+  RaidSizeField,
   EventTextFields,
   type CriteriaValue,
   type EventText,
@@ -53,6 +55,8 @@ export function RecurringEventForm({
     minLevel: config?.minLevel == null ? '' : String(config.minLevel),
     allowedAttributeIds: config?.allowedAttributeIds ?? [],
   });
+  // How many people each event is for (a plugin saved before sizes: 40).
+  const [raidSize, setRaidSize] = useState<RaidSize>(config?.raidSize ?? 40);
   const [flags, setFlags] = useState<GuildAttribute[]>([]);
   useEffect(() => {
     fetchAttributes(guild.id)
@@ -104,6 +108,7 @@ export function RecurringEventForm({
             ? {
                 minLevel: criteria.minLevel === '' ? null : Number(criteria.minLevel),
                 allowedAttributeIds: criteria.allowedAttributeIds,
+                raidSize,
               }
             : { minLevel: null, allowedAttributeIds: [] }),
         },
@@ -131,6 +136,11 @@ export function RecurringEventForm({
         <h4 className="tasks-section">The event</h4>
         <div className="form-grid">
           <EventTextFields value={text} onChange={setText} showKind />
+          <RaidSizeField
+            value={raidSize}
+            onChange={setRaidSize}
+            usesCharacters={text.kind === 'CHARACTERS'}
+          />
           <EventCriteriaFields
             value={criteria}
             onChange={setCriteria}
