@@ -142,6 +142,26 @@ resistance totems and auras are wanted only on some bosses. Each costs a shaman'
 them first to shamans who own no raid totem of that element, then per group where the fight needs
 it; the cost to the group is the totem it replaces (Mana Spring, usually).
 
+## Forever's raids and the resistance they want
+
+Open since 2026-12-09: **Barrow Deeps** (10), **Hyjal Summit** (20) and **Onyxia's Lair** (40).
+Molten Core, Blackwing Lair, Zul'Gurub, Ahn'Qiraj and Naxxramas are not in Forever; a revamped
+Molten Core is rumoured for summer 2027, unconfirmed. From fan guides of December 2026 (read
+2026-12-14; several were written before the raids opened and disagree), not seen in game:
+
+| Raid          | Wants resisted, most first  | Who deals it                                                                                                                                                                                       |
+| ------------- | --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Barrow Deeps  | Frost, Nature, Arcane, Fire | Well of Sorrow (Merciless Flood, Hydraulic Press); Khalith the Dreadspinner (Ruinous Blight); Amethrax (Geode Pulse); Elder Tangleclaw's Fire Nova totem. The three bosses behind the door: unread |
+| Hyjal Summit  | Nature, Shadow, Fire        | Nythus (Emerald Lightning), the Wild King; Sylvestris and Stormwraith's curse, Kathris; Tracker Stillwind's blades, the Time-Lost Battalion's Fel Fire                                             |
+| Onyxia's Lair | Fire                        | Flame Breath, Deep Breath (Blizzard advises fire resistance)                                                                                                                                       |
+
+Sources: wowforever.be (Barrow Deeps, Onyxia's Lair), mmonerds.com (Hyjal Summit, Onyxia's Lair),
+wowhandbook.com (Hyjal Summit), lfcarry.com (Barrow Deeps, pre-release). They are the `raids` of
+`discord/assistant-api/src/game/forever/config.ts`; change both together.
+
+Nature is Hyjal's main need, and no paladin aura covers it: the shaman's Nature Resistance Totem
+(Air, raid) does, which the planner doesn't assign yet.
+
 ## Open questions
 
 Seen nowhere first-hand; check in game before an algorithm depends on them:
@@ -173,8 +193,9 @@ Seen nowhere first-hand; check in game before an algorithm depends on them:
   `discord/assistant-backoffice/src/signup/`. The setup's Autosort runs it after sorting the
   groups and writes the result as the event's **Buffs** assignment (one it owns and rewrites).
   It covers kinds 1, 2 (from Pally Power), 3 (the raid totems, and a resistance aura from each
-  paladin in a group of only ranged DPS and healers: Shadow, then Fire, then Frost, as Sérgio
-  asked on 2026-12-14, since Devotion does little for casters) and 4 (Water totems, and the
+  paladin in a group of only ranged DPS and healers, since Devotion does little for casters: the
+  schools the event's raid wants, read from its free-text location by `raids.ts`, or Shadow, then
+  Fire, then Frost when it names no raid) and 4 (Water totems, and the
   auras of paladins in a group with a tank or melee DPS); per-fight utility is left to the
   players.
 - Into the game: **Export for addon** (`addonExport.ts`; the contract is

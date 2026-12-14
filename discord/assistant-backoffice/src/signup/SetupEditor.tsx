@@ -31,6 +31,7 @@ import { PallyPowerDrawer } from './PallyPowerDrawer';
 import { blessingsOf, isPaladin, type Blessings } from './blessings';
 import { planBlessings } from './blessingPlan';
 import { describeBuffs, planBuffs } from './buffPlan.ts';
+import { raidOf } from './raids.ts';
 import { useGames } from '../game';
 import { describePick, pickRaid, type Candidate } from './raidComposition.ts';
 import { arrangeGroups, describeArrangement } from './raidGroups.ts';
@@ -350,6 +351,8 @@ export function SetupEditor({
           }),
         ),
         blessingPlan?.blessings ?? blessings,
+        // The resistance auras follow the raid the event's location (or name) names.
+        raidOf(games, guild.gameVersion, event.location, event.title),
       );
 
       change(() =>

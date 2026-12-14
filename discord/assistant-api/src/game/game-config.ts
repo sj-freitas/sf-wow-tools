@@ -24,6 +24,38 @@ export const PALADIN_BLESSINGS = [
 ] as const;
 export type PaladinBlessing = (typeof PALADIN_BLESSINGS)[number];
 
+/**
+ * The schools of magic a raid can want resistance to, as a version's `raids` name them. Paladins
+ * have an aura for fire, frost and shadow; shamans a totem for fire, frost and nature.
+ */
+export const RESISTANCE_SCHOOLS = ['fire', 'frost', 'shadow', 'nature', 'arcane'] as const;
+export type ResistanceSchool = (typeof RESISTANCE_SCHOOLS)[number];
+
+/** One of a version's raids, as an event's free-text location or name may call it. */
+export interface RaidConfig {
+  /** As the game writes it ("Onyxia's Lair"). */
+  name: string;
+  /**
+   * Other ways people write it ("Onyxia", "Ony"). The name and these are found in an event's
+   * location or name as whole words, ignoring case, apostrophes and punctuation (`raidKey`).
+   */
+  aliases?: readonly string[];
+  /**
+   * The schools its bosses deal enough of to want resistance, the most first. The raid setup's
+   * buff plan gives a caster group's paladin the resistance auras in this order, those a paladin
+   * has. Left out or empty: none in particular.
+   */
+  resistances?: readonly ResistanceSchool[];
+}
+
+/** How a raid's name or alias is compared: "Onyxia's Lair" and "onyxias-lair" are the same. */
+export const raidKey = (text: string): string =>
+  text
+    .toLowerCase()
+    .replace(/['\u2019]/g, '')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim();
+
 /** The roles a specialization can play; the same names the roster shows. */
 export const GAME_ROLES = ['Tank', 'Healer', 'Melee DPS', 'Ranged DPS'] as const;
 export type GameRole = (typeof GAME_ROLES)[number];
@@ -121,6 +153,11 @@ export interface GameConfig<C extends string = string> {
    */
   paladinBlessings?: readonly PaladinBlessing[];
   /**
+   * The version's raids, so an event's free-text location (or its name) can be read as one: the
+   * raid setup's buff plan picks the resistance auras by it. Left out: no raid is known.
+   */
+  raids?: readonly RaidConfig[];
+  /**
    * The servers a guild of this version can be on, per region (the regions of `config/regions.ts`),
    * by name, each with its rule set. A region with no entry is not available for this version.
    */
@@ -193,6 +230,8 @@ export function gameConfigProblems(config: unknown): string[] {
       }
     }
   }
+
+  if (game.raids !== undefined) problems.push(...raidProblems(game.raids));
 
   if (
     game.logsLink !== undefined &&
@@ -288,5 +327,44 @@ export function gameConfigProblems(config: unknown): string[] {
         problems.push(`${faction} ${race} lists a class twice`);
     }
   }
+  return problems;
+}
+
+/** What is wrong with a version's `raids`: each needs a name, and no two may be called the same. */
+function raidProblems(raids: unknown): string[] {
+  if (!Array.isArray(raids)) return ['raids must be a list'];
+  const problems: string[] = [];
+  const named = new Map<string, string>();
+  raids.forEach((value: unknown, i) => {
+    const raid = value as Partial<RaidConfig> | null;
+    if (!raid || typeof raid !== 'object' || typeof raid.name !== 'string' || !raidKey(raid.name)) {
+      problems.push(`raid ${i + 1} must have a name`);
+      return;
+    }
+    const { name, aliases, resistances } = raid;
+    if (
+      aliases !== undefined &&
+      (!Array.isArray(aliases) ||
+        aliases.some((alias) => typeof alias !== 'string' || !raidKey(alias)))
+    ) {
+      problems.push(`${name}: aliases must be a list of names`);
+    } else {
+      for (const word of [name, ...(aliases ?? [])]) {
+        const other = named.get(raidKey(word));
+        if (other !== undefined) problems.push(`${name}: "${word}" also names ${other}`);
+        named.set(raidKey(word), name);
+      }
+    }
+    if (resistances !== undefined) {
+      if (
+        !Array.isArray(resistances) ||
+        resistances.some((school) => !(RESISTANCE_SCHOOLS as readonly unknown[]).includes(school))
+      ) {
+        problems.push(`${name}: resistances must be a list of ${RESISTANCE_SCHOOLS.join(', ')}`);
+      } else if (new Set(resistances).size !== resistances.length) {
+        problems.push(`${name}: resistances lists the same school twice`);
+      }
+    }
+  });
   return problems;
 }

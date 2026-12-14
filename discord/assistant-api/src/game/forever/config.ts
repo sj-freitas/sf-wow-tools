@@ -26,6 +26,23 @@ export default defineGame({
   // Wisdom, Might and Kings, each with a Greater version; no Salvation, Light or Sanctuary, and no
   // Improved Blessing talents). Kings is a baseline spell here, so every paladin can give it.
   paladinBlessings: ['wisdom', 'might', 'kings'],
+  // Its raids (open since 2026-12-09), so an event's location can be read as one, each with the
+  // damage it wants resistance to, the most first. From the guides of December 2026, not seen in
+  // game (the forever-buffs skill has the bosses and the sources). A raid that opens: add it here.
+  raids: [
+    // Frost: Well of Sorrow's Merciless Flood and Hydraulic Press. Nature: Khalith's Ruinous
+    // Blight. Arcane: Amethrax's Geode Pulse. Fire: Elder Tangleclaw's Fire Nova totem.
+    {
+      name: 'Barrow Deeps',
+      aliases: ['Barrow'],
+      resistances: ['frost', 'nature', 'arcane', 'fire'],
+    },
+    // Nature: Nythus's Emerald Lightning, the Wild King. Shadow: Sylvestris and Stormwraith's
+    // curse, Kathris. Fire: Tracker Stillwind's blades, the Battalion's Fel Fire.
+    { name: 'Hyjal Summit', aliases: ['Hyjal'], resistances: ['nature', 'shadow', 'fire'] },
+    // Fire: Flame Breath and Deep Breath (Blizzard advises fire resistance).
+    { name: "Onyxia's Lair", aliases: ['Onyxia', 'Ony'], resistances: ['fire'] },
+  ],
   // Each server's name and the gameplay rules it enforces (several could share one; features
   // gate on the rule set, not the name, e.g. bios need 'RP'), and the armory's name for that rule
   // set (/data/wow/ruleset/<id>: 1 PvP, 2 Normal, 3 Roleplay, 15 Roleplay PvP; no Hardcore yet,

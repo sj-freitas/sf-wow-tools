@@ -347,6 +347,19 @@ export interface SpecializationConfig {
   groupBuffs?: string[];
 }
 
+/** The schools a raid can want resistance to (the API's `RESISTANCE_SCHOOLS`). */
+export type ResistanceSchool = 'fire' | 'frost' | 'shadow' | 'nature' | 'arcane';
+
+/** One of a version's raids (the API's `game-config.ts`). */
+export interface RaidConfig {
+  /** "Onyxia's Lair". */
+  name: string;
+  /** Other ways people write it: "Onyxia", "Ony". */
+  aliases?: string[];
+  /** The schools its bosses deal enough of to want resistance, the most first. */
+  resistances?: ResistanceSchool[];
+}
+
 /** One version of the game, as the API sends it: what the guild and character forms render from. */
 export interface GameConfig {
   gameVersion: string;
@@ -365,6 +378,8 @@ export interface GameConfig {
    * them (`signup/blessings.ts`). Left out means all of them; Forever has only three.
    */
   paladinBlessings?: string[];
+  /** Its raids, so an event's free-text location can be read as one (`signup/raids.ts`). */
+  raids?: RaidConfig[];
   /**
    * Servers a guild can be on, per region id, each with the rule set it enforces (several servers
    * can share one, e.g. `'Normal'`); a region that is missing is not available.

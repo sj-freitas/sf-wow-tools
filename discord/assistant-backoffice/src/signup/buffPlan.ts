@@ -1,14 +1,15 @@
-import type { Role } from '../types';
+import type { RaidConfig, Role } from '../types';
 import { BLESSING_LABEL, type Blessing, type Blessings } from './blessings.ts';
 import {
   CASTER_GROUP_AURAS,
   CASTER_ROLE_ORDER,
+  DEFAULT_RESISTANCES,
   GROUP_WATER_TOTEMS,
   MELEE_GROUP_AURAS,
   MELEE_GROUP_ROLES,
   RAID_CASTS,
-  RAID_RESISTANCE_AURAS,
   RAID_TOTEMS,
+  RESISTANCE_AURAS,
   TOTEM_OWNER_ROLE_ORDER,
   type TotemElement,
 } from './buffRules.ts';
@@ -36,6 +37,10 @@ export interface BuffPlan {
   lines: AssignmentLine[];
   /** Raid buffs and totems nobody in the groups can give. */
   missing: string[];
+  /** The raid the resistance auras were chosen for; null when the event names none known. */
+  raid: string | null;
+  /** The resistance auras handed out, in order. */
+  resistanceAuras: string[];
 }
 
 /** The most an assignment holds (the API's assignment-lines.ts). */
@@ -48,10 +53,14 @@ const byRole = (order: readonly Role[]) => (a: Buffer, b: Buffer) =>
 /**
  * Who buffs what: each raid-wide cast to a caster and a backup, each raid totem to a shaman, each
  * shaman's Water totem to their own group, each paladin's aura (a melee group's for that group, a
- * caster group's a resistance aura for the raid), and each paladin's Greater Blessings as the Pally
- * Power config (`blessings`, by paladin id) has them.
+ * caster group's a resistance aura for the raid, in the order `raid` wants them), and each
+ * paladin's Greater Blessings as the Pally Power config (`blessings`, by paladin id) has them.
  */
-export function planBuffs(members: readonly Buffer[], blessings: Blessings = {}): BuffPlan {
+export function planBuffs(
+  members: readonly Buffer[],
+  blessings: Blessings = {},
+  raid: RaidConfig | null = null,
+): BuffPlan {
   const jobs = new Map<string, string[]>();
   const give = (who: Buffer, job: string) => jobs.set(who.id, [...(jobs.get(who.id) ?? []), job]);
   const missing: string[] = [];
@@ -99,19 +108,25 @@ export function planBuffs(members: readonly Buffer[], blessings: Blessings = {})
   }
 
   // Paladin auras. A melee group's paladin runs one for that group (Devotion first); a caster
-  // group's runs the first resistance aura nobody runs yet, for the whole raid, and once every one
-  // is running, one for their group.
+  // group's runs the first resistance aura nobody runs yet, for the whole raid (the raid's schools
+  // that have one, or the default order when no raid is known), and once every one is running, one
+  // for their group.
   const meleeGroups = new Set(
     members
       .filter((member) => member.role !== null && MELEE_GROUP_ROLES.includes(member.role))
       .map((member) => member.group),
   );
-  const resistances = [...RAID_RESISTANCE_AURAS];
+  const resistances = (raid ? (raid.resistances ?? []) : DEFAULT_RESISTANCES)
+    .map((school) => RESISTANCE_AURAS[school])
+    .filter((aura): aura is string => aura !== undefined);
+  const resistanceAuras: string[] = [];
   const auraSeen = new Map<number, number>();
   for (const paladin of ofClass('Paladin')) {
     const melee = meleeGroups.has(paladin.group);
     if (!melee && resistances.length > 0) {
-      give(paladin, `runs ${resistances.shift()} (raid)`);
+      const aura = resistances.shift()!;
+      resistanceAuras.push(aura);
+      give(paladin, `runs ${aura} (raid)`);
       continue;
     }
     const auras = melee ? MELEE_GROUP_AURAS : CASTER_GROUP_AURAS;
@@ -141,10 +156,14 @@ export function planBuffs(members: readonly Buffer[], blessings: Blessings = {})
       target: null,
     };
   });
-  return { lines, missing };
+  return { lines, missing, raid: raid?.name ?? null, resistanceAuras };
 }
 
-/** The note's part about buffs: "Buffs for 8 players. Nobody for: Gift of the Wild." */
+/**
+ * The note's part about buffs: "Buffs for 8 players. Nobody for: Gift of the Wild. Resistance
+ * auras for Onyxia's Lair: Fire." Without a raid, it says the location named none, so a typo in
+ * it shows.
+ */
 export function describeBuffs(plan: BuffPlan): string {
   const parts = [
     plan.lines.length === 0
@@ -152,5 +171,13 @@ export function describeBuffs(plan: BuffPlan): string {
       : `Buffs for ${plan.lines.length} player${plan.lines.length === 1 ? '' : 's'}.`,
   ];
   if (plan.missing.length > 0) parts.push(`Nobody for: ${plan.missing.join(', ')}.`);
+  if (plan.resistanceAuras.length > 0) {
+    const schools = plan.resistanceAuras.map((aura) => aura.replace(' Resistance Aura', ''));
+    parts.push(
+      plan.raid
+        ? `Resistance auras for ${plan.raid}: ${schools.join(', ')}.`
+        : `Resistance auras ${schools.join(', ')}: the location names no raid.`,
+    );
+  }
   return parts.join(' ');
 }

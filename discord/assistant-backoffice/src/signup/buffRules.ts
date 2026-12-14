@@ -1,4 +1,4 @@
-import type { Role } from '../types';
+import type { ResistanceSchool, Role } from '../types';
 
 /**
  * Who buffs what in a WoW Forever raid, for the Buffs assignment the setup's Autosort writes
@@ -85,14 +85,18 @@ export const MELEE_GROUP_AURAS: readonly string[] = [
 /**
  * A caster group's paladin runs a resistance aura instead: it reaches the whole raid within 30 yd,
  * where Devotion would only give casters armour they seldom need (Sérgio, 2026-12-14). One paladin
- * each, in this order, as the same aura twice doesn't stack. Which school a raid wants is per boss:
- * put it first.
+ * each, as the same aura twice doesn't stack, in the order the event's raid wants them (its
+ * `resistances` in the version's config, read from the event's location: `raids.ts`), only the
+ * schools a paladin has an aura for.
  */
-export const RAID_RESISTANCE_AURAS: readonly string[] = [
-  'Shadow Resistance Aura',
-  'Fire Resistance Aura',
-  'Frost Resistance Aura',
-];
+export const RESISTANCE_AURAS: Readonly<Partial<Record<ResistanceSchool, string>>> = {
+  shadow: 'Shadow Resistance Aura',
+  fire: 'Fire Resistance Aura',
+  frost: 'Frost Resistance Aura',
+};
+
+/** The order when the event names no raid the version knows: Shadow first (Sérgio, 2026-12-14). */
+export const DEFAULT_RESISTANCES: readonly ResistanceSchool[] = ['shadow', 'fire', 'frost'];
 
 /** A caster group's paladin once every resistance aura is running: for their own group. */
 export const CASTER_GROUP_AURAS: readonly string[] = ['Concentration Aura', 'Devotion Aura'];

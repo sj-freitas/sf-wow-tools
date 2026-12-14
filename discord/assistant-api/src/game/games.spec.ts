@@ -133,6 +133,25 @@ describe('checking a config', () => {
     assert.match(gameConfigProblems(config).join(), /paladinBlessings must be a list/);
   });
 
+  it('has raids as an optional list, each named once with the schools it wants resisted', () => {
+    const config = valid();
+    assert.equal(config.raids, undefined);
+    config.raids = [
+      { name: "Onyxia's Lair", aliases: ['Ony'], resistances: ['fire'] },
+      { name: 'Hyjal Summit' },
+    ];
+    assert.deepEqual(gameConfigProblems(config), []);
+    config.raids = [{ name: '  ' }];
+    assert.match(gameConfigProblems(config).join(), /raid 1 must have a name/);
+    // "onyxias lair" is "Onyxia's Lair" once case and punctuation are set aside.
+    config.raids = [{ name: "Onyxia's Lair" }, { name: 'Other', aliases: ['onyxias-lair'] }];
+    assert.match(gameConfigProblems(config).join(), /"onyxias-lair" also names Onyxia's Lair/);
+    config.raids = [{ name: 'Hyjal Summit', resistances: ['holy'] }];
+    assert.match(gameConfigProblems(config).join(), /resistances must be a list of fire, frost/);
+    config.raids = [{ name: 'Hyjal Summit', resistances: ['fire', 'fire'] }];
+    assert.match(gameConfigProblems(config).join(), /the same school twice/);
+  });
+
   it('has armoryLink as an optional https link', () => {
     const config = valid();
     config.armoryLink = 'https://armory.example/{region}/{server}/{name}';

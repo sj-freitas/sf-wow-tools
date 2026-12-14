@@ -29,7 +29,14 @@ Spirit"). The game facts behind it, and what is still unverified, are the repo's
      armour does little for casters, and a resistance aura reaches everyone (Sérgio, 2026-12-14).
      Once all three are running, **Concentration**, then **Devotion**, for their own group.
 
-   Which resistance a raid needs is per boss: put its school first in `RAID_RESISTANCE_AURAS`.
+   **Which resistances** follow the event's raid. There is no raid field yet: the event's
+   location is free text, so `raids.ts` reads it (then the event's name) for one of the
+   version's raids (`raids` in `assistant-api/src/game/<version>/config.ts`: a name, aliases such
+   as "Ony", and the schools it wants resisted, most first). Its schools that have an aura
+   (Shadow, Fire, Frost) go out in that order, and only those: Onyxia's Lair wants Fire alone, so a
+   second caster group's paladin runs Concentration. When the location names no raid the version
+   knows, it is Shadow, then Fire, then Frost (`DEFAULT_RESISTANCES`), and Autosort's note says
+   the location named none.
 
 5. **Greater Blessings**: each paladin's line says what Pally Power has them give (step 3 sets it
    from the groups, as Suggest does). Raid Sort's Send Blessings sets them in PallyPower.

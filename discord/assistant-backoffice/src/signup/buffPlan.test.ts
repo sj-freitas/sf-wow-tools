@@ -98,6 +98,39 @@ describe('Autosort: who buffs what (Forever)', () => {
     assert.equal(jobs.Holy5, 'runs Devotion Aura (group 4)');
   });
 
+  it('gives the resistance auras the raid wants, and only those', () => {
+    const casters = [
+      member('Holy1', 'Paladin', 'HEALER', 1),
+      member('Holy2', 'Paladin', 'HEALER', 2),
+      member('Holy3', 'Paladin', 'HEALER', 3),
+    ];
+    const onyxia = planBuffs(casters, {}, { name: "Onyxia's Lair", resistances: ['fire'] });
+    let jobs = jobsOf(onyxia);
+    assert.equal(jobs.Holy1, 'runs Fire Resistance Aura (raid)');
+    // Fire is all Onyxia wants: the others run an aura for their group.
+    assert.equal(jobs.Holy2, 'runs Concentration Aura (group 2)');
+    assert.match(describeBuffs(onyxia), /Resistance auras for Onyxia's Lair: Fire\./);
+
+    // Nature and arcane have no paladin aura: they are passed over.
+    const barrow = planBuffs(
+      casters,
+      {},
+      {
+        name: 'Barrow Deeps',
+        resistances: ['frost', 'nature', 'arcane', 'fire'],
+      },
+    );
+    jobs = jobsOf(barrow);
+    assert.equal(jobs.Holy1, 'runs Frost Resistance Aura (raid)');
+    assert.equal(jobs.Holy2, 'runs Fire Resistance Aura (raid)');
+    assert.equal(jobs.Holy3, 'runs Concentration Aura (group 3)');
+
+    // No raid known: Shadow, Fire, Frost, and the note says the location named none.
+    const unknown = planBuffs(casters);
+    assert.equal(jobsOf(unknown).Holy1, 'runs Shadow Resistance Aura (raid)');
+    assert.match(describeBuffs(unknown), /Shadow, Fire, Frost: the location names no raid/);
+  });
+
   it('adds each paladin’s Greater Blessings from the Pally Power config', () => {
     const blessings: Blessings = {
       Paladin1: { classes: { WARRIOR: 'might', ROGUE: 'might', MAGE: 'wisdom' }, players: {} },

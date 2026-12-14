@@ -765,6 +765,12 @@ wrong. The shape (volatile: expect it to grow):
   isn't there yet.
 - `armoryNamespace` (optional): the Battle.net namespace of the version's characters, `{region}` for the
   guild's region (`profile-forever-{region}`). "Load from armory" asks it; left out, the version has none.
+- `raids` (optional): the version's raids, each a `name` ("Onyxia's Lair"), optional `aliases`
+  (`['Onyxia', 'Ony']`) and optional `resistances`, the schools its bosses deal enough of to want
+  resistance, most first (`fire`, `frost`, `shadow`, `nature`, `arcane`). An event has no raid
+  field: the raid setup's Autosort reads its free-text location (then its name) for a raid's name
+  or alias, as whole words, and gives caster groups' paladins the resistance auras that raid wants
+  (the backoffice's `src/signup/raids.ts` and `buffs.md`). No two raids may share a name or alias.
 - `allowedServers`: the servers a guild can be on, **per region** (`EU`, `US`, the regions of
   `config/regions.ts`); a region that is missing is not available for that version. Each server is an
   object with a `ruleSet` (e.g. `'RP'`, `'PVP'`, `'Normal'`, `'Hardcore'`): the gameplay rules it
