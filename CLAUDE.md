@@ -35,3 +35,7 @@ finish. Tasks are on the Botlog board (project GA), not in TODO.md.
   emojis (the site's own icons, `Icons.tsx`).
 - A UI change Sérgio asked for in chat (not from a board task): when it's done, follow the
   **ui-test-ticket** skill: a "Test: …" ticket assigned to him, one per feature.
+- Buff, aura, blessing or totem assignments for WoW Forever (the raid setup's Suggest or Autosort,
+  a buff or totem planner, what Raid Sort exports for them): the **forever-buffs** skill has what
+  reaches the raid or only the party, what needs a talent or a book, the totem slots, and what is
+  still unverified.
