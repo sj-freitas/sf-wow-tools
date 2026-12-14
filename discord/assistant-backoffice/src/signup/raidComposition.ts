@@ -7,6 +7,14 @@ import type { RaidSize, SignupStatus } from './signupApi';
  * raid size, by the composition in `raidCompositionRules.ts`. How and why: `raidComposition.md`.
  */
 
+/**
+ * How many of the setup's groups make the raid: as many as hold its size, from group 1 (a 20-man
+ * raid's groups 1–4, in groups of 5). Anyone in a later group stands by, out of the raid: Autosort
+ * neither counts, moves nor assigns them. The API has the same (`raidGroupCount`, raid-size.ts).
+ */
+export const raidGroupCount = (size: number, groupSize: number, groupCount: number): number =>
+  Math.min(groupCount, Math.ceil(size / groupSize));
+
 /** Someone signed up (not absent), as the pick sees them. */
 export interface Candidate {
   id: string;
@@ -15,7 +23,7 @@ export interface Candidate {
   /** The roles their character plays; empty when not known (then never offered a switch). */
   characterRoles: readonly Role[];
   status: SignupStatus;
-  /** Already in a group: they stay, whatever the pick. */
+  /** Already in one of the raid's groups: they stay, whatever the pick. */
   placed: boolean;
 }
 

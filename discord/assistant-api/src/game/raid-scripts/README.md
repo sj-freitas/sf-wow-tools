@@ -14,7 +14,9 @@ the API works them out from the groups Autosort just arranged.
 2. **An event names its raid in its location** (free text; then its name): "Hyjal", "hyjal
    summit - first clear". `raidOf` reads it as whole words, ignoring case and punctuation.
 3. **Autosort calls** `POST …/events/:eventId/raid-assignments` with the groups it arranged
-   (`raid-assignments.ts` → `planRaidAssignments`). Each boss with lines becomes **one
+   (`raid-assignments.ts` → `planRaidAssignments`). Only the groups that hold the event's raid
+   size are the raid (`raidGroupCount`: groups 1–4 for a 20-man): someone in a later group stands
+   by, and no script sees them. Each boss with lines becomes **one
    assignment** "for the boss", titled after its scripts ("Tanks, poisons"), owned by Autosort
    under `raid/<raid>/<boss>`: running it again rewrites it. One edited by hand since is kept,
    and the backoffice asks before writing over it. One it has nothing for now (another raid, a

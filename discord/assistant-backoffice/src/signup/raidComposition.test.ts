@@ -1,7 +1,14 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { Role } from '../types';
-import { describePick, pickRaid, seatsFor, seededRank, type Candidate } from './raidComposition.ts';
+import {
+  describePick,
+  pickRaid,
+  raidGroupCount,
+  seatsFor,
+  seededRank,
+  type Candidate,
+} from './raidComposition.ts';
 import type { RaidSize, SignupStatus } from './signupApi';
 
 /** `id` is also the name the tests look people up by. */
@@ -206,5 +213,15 @@ describe('Autosort: picking who joins from the bench', () => {
     const result = pick(people, 10);
     assert.equal(result.missing, 7);
     assert.match(describePick(result, 10), /7 of the 10 places are left/);
+  });
+});
+
+describe('Autosort: the groups that make the raid', () => {
+  it('are those that hold the raid size; later groups stand by', () => {
+    assert.equal(raidGroupCount(5, 5, 8), 1);
+    assert.equal(raidGroupCount(10, 5, 8), 2);
+    assert.equal(raidGroupCount(20, 5, 8), 4);
+    assert.equal(raidGroupCount(40, 5, 8), 8);
+    assert.equal(raidGroupCount(40, 5, 4), 4);
   });
 });

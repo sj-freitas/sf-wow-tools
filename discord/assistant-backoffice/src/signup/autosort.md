@@ -4,7 +4,10 @@ The **Autosort** button (the wand) on an event's Raid setup tab does five things
 called the Magic wand at first, and only did step 2.
 
 1. **Fills the raid up to its size** (`raidComposition.md`): the event's **Raid size** (5, 10, 20
-   or 40, in the event's form) says how many people. Whoever is already in a group stays; the
+   or 40, in the event's form) says how many people, and so which groups make the raid: those
+   that hold it, from group 1 (groups 1–4 for a 20-man). Whoever is already in one of those stays.
+   Anyone in a **later group stands by**: left where they are, and out of every step here (not
+   counted, moved, buffed or given a boss task). The
    bench fills the places left with the tanks, healers and DPS that size wants, Officers first,
    then in the event's own pseudo-random order. Short of tanks or healers, it **asks** before
    switching anyone whose character also plays one (a dialog with a box ticked per switch:

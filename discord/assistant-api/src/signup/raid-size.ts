@@ -21,3 +21,17 @@ export function parseRaidSize(value: unknown): RaidSize | undefined | string {
   const size = typeof value === 'string' ? Number(value) : value;
   return isRaidSize(size) ? size : `The raid size is one of ${RAID_SIZES.join(', ')}.`;
 }
+
+/**
+ * How many of the setup's groups make the raid: as many as hold its size, from group 1 (a 20-man
+ * raid's groups 1–4, in groups of 5). Anyone in a later group is a standby, out of the raid: the
+ * setup's Autosort neither counts, moves nor assigns them, and the raid's scripts don't see them.
+ * Groups without a size limit: all of them.
+ */
+export const raidGroupCount = (
+  raidSize: number,
+  layout: { groupCount: number; groupSize: number | null },
+): number =>
+  layout.groupSize === null
+    ? layout.groupCount
+    : Math.min(layout.groupCount, Math.ceil(raidSize / layout.groupSize));

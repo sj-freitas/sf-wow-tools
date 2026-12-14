@@ -10,6 +10,7 @@ import {
   type AssignmentInput,
 } from './signup-assignments.service';
 import type { EventRow, SignupEventsService } from './signup-events.service';
+import type { PlannedAssignment } from '../game/raid-scripts/raid-assignments';
 
 /** An assignment as stored, as far as owning one is concerned. */
 interface Row {
@@ -261,5 +262,49 @@ describe('a raid’s assignments (Autosort runs the raid’s scripts)', () => {
     assert.deepEqual(result, { written: 1, kept: [], removed: 0 });
     assert.equal(rows[0].title, 'Tanks for bandalar');
     assert.equal(rows[0].editedManually, false);
+  });
+
+  it('leaves out anyone in a group past the raid size (group 5 of a 20-man raid)', async () => {
+    const entry = (id: string, characterClass: string, role: string) => ({
+      id,
+      discordName: id,
+      role,
+      character: { firstName: id, lastName: 'Test', class: characterClass, roles: [role] },
+    });
+    const raid = (raidSize: number) =>
+      ({
+        ...EVENT,
+        kind: 'CHARACTERS',
+        raidSize,
+        location: 'Hyjal Summit',
+        title: 'Raid night',
+        entries: [
+          entry('tank', 'Warrior', 'TANK'),
+          entry('priest', 'Priest', 'HEALER'),
+          entry('mage', 'Mage', 'RANGED_DPS'),
+        ],
+      }) as unknown as EventRow;
+    let planned: PlannedAssignment[] = [];
+    service.saveRaidAssignments = (_event, assignments) => {
+      planned = [...assignments];
+      return Promise.resolve({ written: assignments.length, kept: [], removed: 0 });
+    };
+    const placements = [
+      { entryId: 'tank', group: 1, slot: 0 },
+      { entryId: 'priest', group: 1, slot: 1 },
+      // The only one who removes curses, standing by in group 5.
+      { entryId: 'mage', group: 5, slot: 0 },
+    ];
+    const named = () => planned.flatMap((a) => a.lines.flatMap((line) => line.entryIds));
+
+    const twenty = await service.runRaidAssignments(raid(20), 'Forever', placements, false);
+    assert.ok(named().includes('tank'));
+    assert.ok(!named().includes('mage'));
+    assert.ok(!planned.some((a) => a.lines.some((line) => /group.*5/.test(line.task))));
+    assert.ok(twenty.notes.some((note) => /Nobody in the groups removes .*curse/.test(note)));
+
+    // In a 40-man raid, group 5 is in it.
+    await service.runRaidAssignments(raid(40), 'Forever', placements, false);
+    assert.ok(named().includes('mage'));
   });
 });

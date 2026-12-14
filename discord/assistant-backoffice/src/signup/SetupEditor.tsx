@@ -33,7 +33,7 @@ import { planBlessings } from './blessingPlan';
 import { describeBuffs, planBuffs } from './buffPlan.ts';
 import { describeRaidAssignments, raidOf } from './raids.ts';
 import { useGames } from '../game';
-import { describePick, pickRaid, type Candidate } from './raidComposition.ts';
+import { describePick, pickRaid, raidGroupCount, type Candidate } from './raidComposition.ts';
 import { arrangeGroups, describeArrangement } from './raidGroups.ts';
 import { RAID_GROUP_RULES } from './raidGroupRules.ts';
 import { RoleSwitchDialog } from './RoleSwitchDialog';
@@ -182,6 +182,9 @@ export function SetupEditor({
   const { groupCount, groupSize, groupName } = event.layout;
   const groupTitle = (group: number) => (groupCount === 1 ? groupName : `${groupName} ${group}`);
   const groups = Array.from({ length: groupCount }, (_, i) => i + 1);
+  // The groups that make the raid at its size (1–4 in a 20-man); anyone in a later one stands by.
+  const raidGroups =
+    groupSize === null ? groupCount : raidGroupCount(event.raidSize, groupSize, groupCount);
 
   // Someone signed up or changed meanwhile: take the saved setup, or (with unsaved changes) keep
   // ours, dropping anyone who left or became absent.
@@ -283,21 +286,30 @@ export function SetupEditor({
     if (groupSize === null) return;
     setSorting(true);
     try {
+      // Anyone in a group past the raid's (5 on in a 20-man) stands by: left where they are, and
+      // out of the pick, the sort, Pally Power, the buffs and the raid's scripts.
+      const inRaid = (entry: Entry) => (places[entry.id]?.group ?? Infinity) <= raidGroups;
+      const standingBy = people.filter((entry) => places[entry.id] && !inRaid(entry));
+      const standbyPlaces: Places = Object.fromEntries(
+        standingBy.map((entry) => [entry.id, places[entry.id]]),
+      );
       // Officers come first, so ask who they are, only when the bench has anyone to pick.
-      const room = event.raidSize > placed.length && bench.length > 0;
+      const room = event.raidSize > people.filter(inRaid).length && bench.length > 0;
       const officers = new Set(
         room
           ? (await fetchOfficerEntries(guild.id, event.id).catch(() => ({ entryIds: [] }))).entryIds
           : [],
       );
       const candidates = (list: readonly Entry[]): Candidate[] =>
-        list.map((entry) => ({
-          id: entry.id,
-          role: entry.role,
-          characterRoles: entry.characterRoles,
-          status: entry.status,
-          placed: Boolean(places[entry.id]),
-        }));
+        list
+          .filter((entry) => !standbyPlaces[entry.id])
+          .map((entry) => ({
+            id: entry.id,
+            role: entry.role,
+            characterRoles: entry.characterRoles,
+            status: entry.status,
+            placed: inRaid(entry),
+          }));
       let roster: Entry[] = people;
       const pickFrom = (list: readonly Entry[]) =>
         pickRaid({ people: candidates(list), officers, seed: event.id, size: event.raidSize });
@@ -323,7 +335,7 @@ export function SetupEditor({
       // Everyone in the groups: who was there, in setup order, then who joins.
       const rosterById = new Map(roster.map((entry) => [entry.id, entry]));
       const before = roster
-        .filter((entry) => places[entry.id])
+        .filter(inRaid)
         .sort(
           (a, b) =>
             places[a.id].group - places[b.id].group || places[a.id].slot - places[b.id].slot,
@@ -337,7 +349,7 @@ export function SetupEditor({
           group: places[entry.id]?.group ?? null,
         })),
         groupSize,
-        groupCount,
+        raidGroups,
       );
       const inGroups = arranged.flat().map((id) => rosterById.get(id)!);
 
@@ -358,9 +370,12 @@ export function SetupEditor({
         raidOf(games, guild.gameVersion, event.location, event.title),
       );
 
-      const arrangedPlaces: Record<string, { group: number; slot: number }> = Object.fromEntries(
-        arranged.flatMap((ids, group) => ids.map((id, slot) => [id, { group: group + 1, slot }])),
-      );
+      const arrangedPlaces: Places = {
+        ...standbyPlaces,
+        ...Object.fromEntries(
+          arranged.flatMap((ids, group) => ids.map((id, slot) => [id, { group: group + 1, slot }])),
+        ),
+      };
       change(() => arrangedPlaces);
       if (blessingPlan) setBlessings(blessingPlan.blessings);
 
@@ -420,6 +435,9 @@ export function SetupEditor({
       showToast(
         [
           describePick(pick, event.raidSize),
+          standingBy.length > 0
+            ? `${standingBy.length === 1 ? '1 person' : `${standingBy.length} people`} after group ${raidGroups} left out (standing by).`
+            : '',
           describeArrangement(results),
           blessingPlan ? 'Pally Power set from the groups.' : '',
           buffNote,
@@ -803,7 +821,7 @@ export function SetupEditor({
             {event.layout.hasRaidRoles && ', and set their raid roles'}. Changes save by themselves
             and show for everyone with this event open.
             {event.layout.usesCharacters &&
-              ` Autosort fills the groups up to the event's raid size (${event.raidSize}) from the bench, Officers first, with the tanks, healers and DPS that size wants; short of tanks or healers, it asks before switching someone whose character also plays one. It keeps who is already in a group. Then it rearranges the groups, most important first: ${RAID_GROUP_RULES.map(
+              ` Autosort fills the groups up to the event's raid size (${event.raidSize}) from the bench, Officers first, with the tanks, healers and DPS that size wants; short of tanks or healers, it asks before switching someone whose character also plays one. It keeps who is already in the raid's groups (${raidGroups === 1 ? 'group 1' : `groups 1–${raidGroups}`} for ${event.raidSize}); anyone in a later group stands by, left where they are and given nothing. Then it rearranges the groups, most important first: ${RAID_GROUP_RULES.map(
                 (rule, i) => `(${i + 1}) ${rule.why}`,
               ).join(
                 ' ',

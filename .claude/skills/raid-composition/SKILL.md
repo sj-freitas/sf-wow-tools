@@ -27,7 +27,11 @@ picks people from the bench to match. The code is `discord/assistant-backoffice/
 
 - An event has a **raid size** (5, 10, 20 or 40; 40 by default, which is every event made
   before). The setup still shows 8 groups; only Autosort uses the size.
-- Who is already in a group **stays**: Autosort only tops up to the size.
+- Who is already in one of the raid's groups **stays**: Autosort only tops up to the size. The
+  raid's groups are those that hold the size, from group 1 (groups 1–4 for a 20-man): anyone in
+  a **later group stands by**, and Autosort leaves them out of everything (the pick, the sort,
+  Pally Power, the buffs, the boss scripts). Sérgio, 2026-12-14: someone in group 5 of a 20-man
+  had been given a dispel.
 - **Officers first** (the guild's Officer role in its main Discord server), then the event's own
   **pseudo-random order**, seeded by the event's id, so the same event always gives the same
   pick. In between: Available or Late before Tentative (my tie-break, not Sérgio's), and among DPS,

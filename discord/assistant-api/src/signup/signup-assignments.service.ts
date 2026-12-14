@@ -17,6 +17,8 @@ import {
 } from '../game/raid-scripts/raid-assignments';
 import type { RaidPlayer } from '../game/raid-scripts/scripts';
 import type { Placement } from './signup-rules';
+import { EVENT_KINDS } from './event-kinds';
+import { raidGroupCount } from './raid-size';
 import { ClassEmojiService, emojiText } from '../discord/class-emojis.service';
 import { SignupEventsService, toEntryView, type EventRow } from './signup-events.service';
 import { renderAssignmentMessage } from './signup-messages';
@@ -203,8 +205,10 @@ export class SignupAssignmentsService {
   /**
    * The setup's Autosort, after arranging the groups (`placements`, already checked; maybe not
    * saved yet): reads the event's raid from its location, then its name, runs that raid's scripts
-   * on who is in the groups, and writes what they give (`saveRaidAssignments`). With no raid,
-   * nothing is written and what a raid wrote before goes (unless edited by hand).
+   * on who is in the raid's groups, and writes what they give (`saveRaidAssignments`). With no
+   * raid, nothing is written and what a raid wrote before goes (unless edited by hand). Only the
+   * groups that hold the event's raid size count (`raidGroupCount`): in a 20-man raid, someone in
+   * group 5 is a standby, never given a task, and group 5 is in nobody's share of the groups.
    */
   async runRaidAssignments(
     event: EventRow,
@@ -216,8 +220,11 @@ export class SignupAssignmentsService {
     const game = getGame(gameVersion);
     const raid = raidOf(game?.raids, event.location, event.title);
     const byId = new Map(event.entries.map((entry) => [entry.id, entry]));
+    const raidGroups = raidGroupCount(event.raidSize, EVENT_KINDS[event.kind]);
     const players: RaidPlayer[] = placements
-      .filter((place) => place.group !== null && byId.has(place.entryId))
+      .filter(
+        (place) => place.group !== null && place.group <= raidGroups && byId.has(place.entryId),
+      )
       .sort((a, b) => a.group! - b.group! || (a.slot ?? 0) - (b.slot ?? 0))
       .map((place) => {
         const entry = byId.get(place.entryId)!;

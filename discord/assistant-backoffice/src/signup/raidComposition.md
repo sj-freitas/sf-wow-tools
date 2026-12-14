@@ -27,8 +27,12 @@ As Sérgio gave them on 2026-12-14 (`raidCompositionRules.ts`):
 
 ## Who is picked
 
-- Everyone **already in a group stays**, whatever their role. Autosort only tops up to the size,
-  and adds nobody when the groups already hold it.
+- Everyone **already in one of the raid's groups stays**, whatever their role: the groups that
+  hold the size, from group 1 (`raidGroupCount`: groups 1–4 for a 20-man). Autosort only tops up
+  to the size, and adds nobody when those groups already hold it.
+- Anyone in a **later group stands by** (group 5 on, in a 20-man): not counted, not picked, not
+  moved, and left out of the buffs and the raid's scripts. That's where to put someone who should
+  come along without being in the raid.
 - Tank seats first, then healer seats, from people **signed up** as one. Then the DPS seats.
 - Among candidates for a seat, in this order:
   1. **Officers** (the guild's Officer role in its main Discord server: `GET
