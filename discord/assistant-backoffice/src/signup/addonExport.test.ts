@@ -1,0 +1,114 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, it } from 'node:test';
+import { toAddonSetup, type AddonExportInput } from './addonExport.ts';
+import type { Blessings } from './blessings.ts';
+import type { Entry } from './signupApi.ts';
+
+/**
+ * The addon reads this very text: `addons/dev/Raidsort/export.fixture.lua` is what this writes, and
+ * the addon's own test (`addons/dev/Raidsort/core.spec.lua`) parses that file. Changing the format
+ * on either side without the other breaks pasting a setup in game, so this test compares the two.
+ */
+const FIXTURE = join(import.meta.dirname, '../../../../addons/dev/Raidsort/export.fixture.lua');
+
+const person = (over: Partial<Entry> & { id: string }): Entry => ({
+  discordUserId: `discord-${over.id}`,
+  discordName: `discord-${over.id}`,
+  characterId: `character-${over.id}`,
+  characterName: null,
+  characterPath: null,
+  characterClass: null,
+  armoryLink: null,
+  role: 'MELEE_DPS',
+  characterRoles: [],
+  status: 'AVAILABLE',
+  note: null,
+  groupNumber: null,
+  groupSlot: null,
+  assist: false,
+  criteriaReason: null,
+  createdAt: '2026-10-01T00:00:00.000Z',
+  updatedAt: '2026-10-01T00:00:00.000Z',
+  ...over,
+});
+
+const SHIVAN = person({ id: '1', characterName: 'Dark Shivan', characterClass: 'Paladin' });
+const WWOLF = person({ id: '2', characterName: 'Wwolf Test', characterClass: 'Warrior' });
+const TEARYN = person({ id: '3', characterName: 'Tearyn', characterClass: 'Priest' });
+const QUOTED = person({ id: '4', characterName: 'Some "Quoted" Name', characterClass: 'Mage' });
+const BENCHED = person({ id: '5', characterName: 'On The Bench', characterClass: 'Rogue' });
+
+const INPUT: AddonExportInput = {
+  title: 'Molten Core',
+  when: 'Tue 20 Oct 2026, 20:00',
+  startsAt: '2026-10-20T18:00:00.000Z',
+  invitesAt: '2026-10-20T17:45:00.000Z',
+  entries: [SHIVAN, WWOLF, TEARYN, QUOTED, BENCHED],
+  places: {
+    [SHIVAN.id]: { group: 1, slot: 0 },
+    [WWOLF.id]: { group: 1, slot: 1 },
+    [TEARYN.id]: { group: 1, slot: 2 },
+    [QUOTED.id]: { group: 3, slot: 0 },
+  },
+  groupCount: 8,
+  leaderDiscordUserId: SHIVAN.discordUserId,
+  masterLooterDiscordUserId: QUOTED.discordUserId,
+  assistEntryIds: [WWOLF.id],
+  blessings: {
+    [SHIVAN.id]: {
+      classes: { MAGE: 'wisdom', WARRIOR: 'might' },
+      players: { [TEARYN.id]: 'salvation' },
+    },
+  },
+};
+
+describe('toAddonSetup', () => {
+  it('writes the setup the addon reads (addons/dev/Raidsort/export.fixture.lua)', () => {
+    const { text, notes } = toAddonSetup(INPUT);
+    assert.equal(text, readFileSync(FIXTURE, 'utf8').trimEnd());
+    assert.deepEqual(notes, ['The bench (1) isn’t in it: only people in groups are.']);
+  });
+
+  it('puts the classes in Pally Power’s order and the players by name, however they were set', () => {
+    const blessings: Blessings = {
+      [SHIVAN.id]: {
+        // Set in another order: the text comes out the same, so the same setup never looks edited.
+        classes: { MAGE: 'wisdom', WARRIOR: 'might' },
+        players: { [QUOTED.id]: 'light', [TEARYN.id]: 'salvation' },
+      },
+    };
+    const { text } = toAddonSetup({ ...INPUT, blessings });
+    assert.match(
+      text,
+      /blessings = \{\n {4}\["Dark Shivan"\] = \{ classes = \{ WARRIOR = "might", MAGE = "wisdom" \}, players = \{ \["Some \\"Quoted\\" Name"\] = "light", \["Tearyn"\] = "salvation" \} \},\n {2}\},/,
+    );
+  });
+
+  it('leaves out, and says it left out, anyone not in a group', () => {
+    const { text, notes } = toAddonSetup({
+      ...INPUT,
+      blessings: {
+        ...INPUT.blessings,
+        // A paladin on the bench, and a player on the bench getting something of their own.
+        [BENCHED.id]: { classes: { MAGE: 'wisdom' }, players: {} },
+        [SHIVAN.id]: {
+          classes: { WARRIOR: 'might' },
+          players: { [BENCHED.id]: 'light' },
+        },
+      },
+    });
+    assert.ok(!text.includes('On The Bench'), 'the bench is not in the setup');
+    assert.match(text, /\["Dark Shivan"\] = \{ classes = \{ WARRIOR = "might" \} \},/);
+    assert.ok(
+      notes.some((note) => note.startsWith('2 people in the Pally Power config aren’t in a group')),
+      `notes: ${notes.join(' | ')}`,
+    );
+  });
+
+  it('writes no blessings for an event that has none', () => {
+    const { text } = toAddonSetup({ ...INPUT, blessings: {} });
+    assert.ok(!text.includes('blessings'), text);
+  });
+});

@@ -97,7 +97,7 @@ end)
 it("reads Guild Assistant's export (export.fixture.lua, written by the backoffice's addonExport.ts)", function()
     local setup = assert(Core.read(read("dev/Raidsort/export.fixture.lua")))
     eq(setup.event, "Molten Core", "event")
-    eq(Core.describe(setup), "Molten Core: 2 groups, 4 players")
+    eq(Core.describe(setup), "Molten Core: 2 groups, 4 players, blessings for 1 paladin")
     eq(#setup.groups[1], 3, "group 1")
     eq(#setup.groups[2], 0, "group 2 is empty")
     eq(setup.groups[3][1].name, 'Some "Quoted" Name')
@@ -106,6 +106,13 @@ it("reads Guild Assistant's export (export.fixture.lua, written by the backoffic
     eq(setup.groups[3][1].masterLooter, true, "master looter")
     eq(setup.startsAt, 1792519200, "start")
     eq(setup.invitesAt, 1792518300, "invites")
+    -- The Pally Power config the backoffice's Setup tab wrote.
+    eq(#setup.blessings, 1, "paladins with blessings")
+    eq(setup.blessings[1].name, "Dark Shivan")
+    eq(setup.blessings[1].classes.WARRIOR, 2, "warriors get might")
+    eq(setup.blessings[1].classes.MAGE, 1, "mages get wisdom")
+    eq(setup.blessings[1].players[1].name, "Tearyn")
+    eq(setup.blessings[1].players[1].blessing, 4, "Tearyn gets salvation")
 end)
 
 it("refuses an event that isn't a name", function()
@@ -260,6 +267,55 @@ it("sorts random raids correctly", function()
         end
         sortOnce(setup, roster)
     end
+end)
+
+-- Pally Power blessings -------------------------------------------------------------------------
+
+it("reads a Pally Power config, by paladin and by player", function()
+    local setup = assert(Core.read([[{
+        { "Dark Shivan", "Holy Hands", "Tearyn" },
+        blessings = {
+            ["Holy Hands"] = {
+                classes = { WARRIOR = "might", mage = "Wisdom" },
+                players = { ["Tearyn"] = "salvation" },
+            },
+            ["Dark Shivan"] = { classes = { PRIEST = "wisdom" } },
+        },
+    }]]))
+    eq(#setup.blessings, 2, "paladins with a config")
+    -- Sorted by name, so the same setup always sends in the same order.
+    eq(setup.blessings[1].name, "Dark Shivan")
+    eq(setup.blessings[2].name, "Holy Hands")
+    local holy = setup.blessings[2]
+    eq(holy.classes.WARRIOR, 2, "might")
+    eq(holy.classes.MAGE, 1, "wisdom, however it was written")
+    eq(#holy.players, 1, "player overrides")
+    eq(holy.players[1].name, "Tearyn")
+    eq(holy.players[1].blessing, 4, "salvation")
+    eq(holy.players[1].member, setup.groups[1][3], "the player it means")
+    eq(Core.describe(setup), "1 group, 3 players, blessings for 2 paladins")
+end)
+
+it("takes a setup without blessings as before", function()
+    local setup = assert(Core.read('{ { "Dark Shivan" } }'))
+    eq(setup.blessings, nil, "no blessings")
+    eq(Core.describe(setup), "1 group, 1 player")
+end)
+
+it("says what is wrong with a Pally Power config", function()
+    local with = function(blessings)
+        return ('{ { "Dark Shivan", "Tearyn" }, blessings = %s }'):format(blessings)
+    end
+    fails(with('"might"'), "blessings must be a table of paladins")
+    fails(with('{ ["Nobody"] = { classes = {} } }'), "blessings: Nobody isn't in any group")
+    fails(with('{ ["Dark Shivan"] = "might" }'), "Dark Shivan must be a table of classes and players")
+    fails(with('{ ["Dark Shivan"] = { class = {} } }'), 'unknown setting "class"')
+    fails(with('{ ["Dark Shivan"] = { classes = "might" } }'), "classes must be a table")
+    fails(with('{ ["Dark Shivan"] = { classes = { BARD = "might" } } }'), '"BARD" isn\'t a class')
+    fails(with('{ ["Dark Shivan"] = { classes = { MAGE = "banana" } } }'), '"banana" isn\'t a blessing')
+    fails(with('{ ["Dark Shivan"] = { players = { ["Nobody"] = "might" } } }'),
+        "blessings: Dark Shivan: Nobody isn't in any group")
+    fails(with('{ ["Dark Shivan"] = { players = { ["Tearyn"] = 3 } } }'), '"3" isn\'t a blessing')
 end)
 
 -- Raid roles ------------------------------------------------------------------------------------

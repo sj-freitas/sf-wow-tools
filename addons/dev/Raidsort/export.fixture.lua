@@ -9,4 +9,7 @@
   leader = "Dark Shivan",
   masterLooter = "Some \"Quoted\" Name",
   assists = { "Wwolf Test" },
+  blessings = {
+    ["Dark Shivan"] = { classes = { WARRIOR = "might", MAGE = "wisdom" }, players = { ["Tearyn"] = "salvation" } },
+  },
 }

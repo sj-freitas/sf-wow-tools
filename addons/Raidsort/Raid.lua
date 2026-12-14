@@ -62,6 +62,8 @@ local function readRoster()
                 name = name,
                 group = group,
                 rank = rank,
+                -- "WARRIOR", "PALADIN", … (only the Pally Power config needs it).
+                class = UnitClassBase and UnitClassBase(unit) or (UnitClass and select(2, UnitClass(unit))) or nil,
                 mainTank = GetPartyAssignment and GetPartyAssignment("MAINTANK", unit) or false,
                 mainAssist = GetPartyAssignment and GetPartyAssignment("MAINASSIST", unit) or false,
                 mark = GetRaidTargetIndex(unit),
@@ -168,6 +170,27 @@ function Raid.sort(setup)
     if InCombatLockdown() then return say("You can't sort the raid in combat.") end
     sorting = { setup = setup, rounds = 0, token = 0 }
     round()
+end
+
+--- Sends the setup's Pally Power config to the paladins' PallyPower (see Pally.lua).
+function Raid.blessings(setup)
+    if not setup.blessings then
+        return say("This setup has no Pally Power blessings in it.")
+    end
+    if not IsInRaid() then return say("You need to be in a raid to send the blessings.") end
+    local roster = readRoster()
+    local plan = ns.Pally.plan(setup, roster, Core.match(setup, roster), ns.Pally.classColumn)
+    if plan.paladins == 0 then
+        return say("None of the setup's paladins is in the raid: %s.", list(plan.missing))
+    end
+    local ok, problem = ns.Pally.apply(plan)
+    if not ok then return say("Couldn't send the blessings: %s", problem) end
+    say("Blessings sent to PallyPower: %d paladin%s, %d player override%s.",
+        plan.paladins, plan.paladins == 1 and "" or "s",
+        plan.overrides, plan.overrides == 1 and "" or "s")
+    if #plan.missing > 0 then say("Not in the raid: %s.", list(plan.missing)) end
+    if #plan.unplaced > 0 then say("PallyPower has no column for: %s.", list(plan.unplaced)) end
+    say("Paladins the config says nothing about were cleared, as PallyPower's own Preset does.")
 end
 
 -- Inviting: a party holds 5, so invite 4, make it a raid once someone joins, then the rest.

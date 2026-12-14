@@ -1,10 +1,11 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import type { Role, SignupStatus } from '@prisma/client';
+import { Prisma, type Role, type SignupStatus } from '@prisma/client';
 import { formatCharacterName } from '../characters/character-name';
 import { PrismaService } from '../database/prisma.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import { SignupEventsService, type EventRow, type SignupGuild } from './signup-events.service';
 import { EVENT_KINDS } from './event-kinds';
+import { isEmpty, readBlessings } from './signup-blessings';
 import { reasonFor, type Criteria } from './signup-criteria';
 import { MAX_NOTE_LENGTH, isClosed, validatePlacements, type Placement } from './signup-rules';
 
@@ -38,7 +39,7 @@ export interface Person {
   isOfficer?: boolean;
 }
 
-/** The raid roles of the setup. Left out = unchanged. */
+/** The raid roles of the setup, and its Pally Power config. Left out = unchanged. */
 export interface RaidRoles {
   /** Discord account; null = back to the event's creator. */
   leaderDiscordUserId?: string | null;
@@ -46,6 +47,8 @@ export interface RaidRoles {
   masterLooterDiscordUserId?: string | null;
   /** Exactly the sign-ups that have assist. */
   assistEntryIds?: readonly string[];
+  /** The whole Pally Power config (signup-blessings.ts); null or {} = none. */
+  blessings?: unknown;
 }
 
 export const CLOSED_MESSAGE = 'Sign-ups for this event are closed.';
@@ -266,6 +269,19 @@ export class SignupEntriesService {
     if (roles.assistEntryIds?.some((id) => !ids.has(id))) {
       throw new BadRequestException('Someone with assist is no longer signed up. Reload the page.');
     }
+    // The Pally Power config: nothing set is stored as null, so an event without one holds no JSON.
+    let blessings: Prisma.InputJsonValue | typeof Prisma.DbNull | undefined;
+    if (roles.blessings !== undefined) {
+      if (roles.blessings === null) {
+        blessings = Prisma.DbNull;
+      } else {
+        const read = readBlessings(roles.blessings, ids);
+        if ('problem' in read) throw new BadRequestException(read.problem);
+        blessings = isEmpty(read.blessings)
+          ? Prisma.DbNull
+          : (read.blessings as unknown as Prisma.InputJsonValue);
+      }
+    }
     // The leader (the creator when none is set) never also has assist.
     const leader =
       (roles.leaderDiscordUserId !== undefined
@@ -275,7 +291,9 @@ export class SignupEntriesService {
       (id) => event.entries.find((entry) => entry.id === id)?.discordUserId !== leader,
     );
     await this.prisma.$transaction([
-      ...(roles.leaderDiscordUserId !== undefined || roles.masterLooterDiscordUserId !== undefined
+      ...(roles.leaderDiscordUserId !== undefined ||
+      roles.masterLooterDiscordUserId !== undefined ||
+      blessings !== undefined
         ? [
             this.prisma.signupEvent.update({
               where: { id: event.id },
@@ -286,6 +304,7 @@ export class SignupEntriesService {
                 ...(roles.masterLooterDiscordUserId !== undefined
                   ? { masterLooterDiscordUserId: roles.masterLooterDiscordUserId }
                   : {}),
+                ...(blessings !== undefined ? { blessings } : {}),
               },
             }),
           ]

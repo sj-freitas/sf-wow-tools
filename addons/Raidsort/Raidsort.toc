@@ -1,6 +1,6 @@
 ## Interface: 16001, 11509
 ## Title: GuildAssistant RaidSort
-## Notes: Sorts your raid's groups from a pasted setup, with assists, master looter, main tanks and marks, and auto-invites from the invite time.
+## Notes: Sorts your raid's groups from a pasted setup, with assists, master looter, main tanks and marks, auto-invites from the invite time, and sends a preloaded Pally Power config to PallyPower.
 ## Version: 2.2.1
 ## Author: Sérgio Freitas
 ## X-License: MIT
@@ -9,6 +9,7 @@
 # 16001 is WoW Forever (client 1.60.1), 11509 Classic Era. Nothing is saved between sessions.
 
 Core.lua
+Pally.lua
 Raid.lua
 UI.lua
 Main.lua

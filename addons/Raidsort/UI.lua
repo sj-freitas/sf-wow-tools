@@ -68,7 +68,7 @@ end
 -- The main window ------------------------------------------------------------------------------
 
 local main, mainButtons, summary, autoInvite
-local uploadButton, reuploadButton, sortButton, closeButton
+local uploadButton, reuploadButton, sortButton, blessingsButton, closeButton
 
 local function buildMain()
     main = newWindow("RaidsortFrame", 320, 104)
@@ -92,8 +92,10 @@ local function buildMain()
     uploadButton = newButton(main, "Upload Config", function() UI.showUpload() end)
     reuploadButton = newButton(main, "Re-upload Config", function() UI.showUpload() end)
     sortButton = newButton(main, "Invite & Sort", function() ns.Raid.inviteAndSort(ns.setup) end)
+    -- Only for a setup that carries a Pally Power config (see Pally.lua).
+    blessingsButton = newButton(main, "Send Blessings", function() ns.Raid.blessings(ns.setup) end)
     closeButton = newButton(main, CLOSE or "Close", function() main:Hide() end)
-    mainButtons = { uploadButton, reuploadButton, sortButton, closeButton }
+    mainButtons = { uploadButton, reuploadButton, sortButton, blessingsButton, closeButton }
 end
 
 --- Brings the main window up to date with the loaded setup (or its absence).
@@ -102,7 +104,9 @@ function UI.refresh()
     if ns.setup then
         main.title:SetText("GuildAssistant RaidSort (Config Loaded)")
         summary:SetText(Core.describe(ns.setup))
-        layoutButtons(main, mainButtons, { reuploadButton, sortButton, closeButton })
+        layoutButtons(main, mainButtons, ns.setup.blessings
+            and { reuploadButton, sortButton, blessingsButton, closeButton }
+            or { reuploadButton, sortButton, closeButton })
         if ns.setup.invitesAt then
             autoInvite.label:SetText(("Auto-Invite (from %s)"):format(date("%H:%M", ns.setup.invitesAt)))
             autoInvite:SetChecked(ns.Raid.autoInviting())

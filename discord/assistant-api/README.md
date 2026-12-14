@@ -1196,7 +1196,11 @@ own form, everyone's list), **Raid setup**, **Assignments**, and **Not signed up
 - **Raid setup**: drag signed-up characters (not the absent) into groups 1-8, five places each;
   everyone else is on the **bench**. On a phone, tap someone and then a place. It is posted as its
   own message replying to the sign-up post, optionally mentioning the players; saving later edits
-  it, and it can be removed and posted again.
+  it, and it can be removed and posted again. **Pally Power** (there once a paladin is in the
+  groups) sets what each paladin buffs: the blessing each class gets, and the players who get
+  something else. It is saved with the setup (`signup_events.blessings`, by sign-up id, read and
+  checked in `signup-blessings.ts`), goes out in **Export for addon**, and the Raid Sort addon's
+  **Send Blessings** hands it to the PallyPower addon in game (`addons/Raidsort/README.md`).
 - **Assignments**: each one is for **Everyone**, a **Raid** or a **Boss** (the raid/boss name is free
   text for now) and has lines giving players a task, optionally aimed at a raid marker (Skull,
   Cross, … shown as text for now) or another player — "Darkshivan heals Tearyn", "Darkshivan tanks

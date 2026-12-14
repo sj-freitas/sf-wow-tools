@@ -1,5 +1,6 @@
+import { BLESSING_CLASSES, type Blessings } from './blessings.ts';
+import { entryName } from './labels.ts';
 import type { Entry } from './signupApi';
-import { entryName } from './labels';
 
 /**
  * The raid setup as the GuildAssistant RaidSort addon reads it (addons/Raidsort, see its README): a Lua table
@@ -21,6 +22,18 @@ import { entryName } from './labels';
  * from `invitesAt` until `startsAt`. Only people in a group are in it (not the bench). The addon
  * also takes `mainTanks`,
  * `mainAssists` and per-player marks, which the setup doesn't have.
+ *
+ * The event's Pally Power config, when it has one, goes in as `blessings`, by paladin:
+ *
+ *   blessings = {
+ *     ["Holy Hands"] = {
+ *       classes = { WARRIOR = "might" },
+ *       players = { ["Tearyn"] = "salvation" },
+ *     },
+ *   }
+ *
+ * The addon's Send Blessings hands that to PallyPower. Only paladins and players in a group are in
+ * it, the same as the roles.
  */
 export interface AddonExport {
   text: string;
@@ -42,6 +55,8 @@ export interface AddonExportInput {
   leaderDiscordUserId: string;
   masterLooterDiscordUserId: string | null;
   assistEntryIds: readonly string[];
+  /** The Pally Power config, by sign-up id; empty for an event that has none. */
+  blessings?: Blessings;
 }
 
 /** A Lua string literal. */
@@ -109,6 +124,45 @@ export function toAddonSetup(input: AddonExportInput): AddonExport {
   if (benchedAssists > 0) {
     notes.push(
       `${benchedAssists} ${benchedAssists === 1 ? 'person' : 'people'} with assist ${benchedAssists === 1 ? 'isn’t' : 'aren’t'} in a group, so ${benchedAssists === 1 ? 'isn’t' : 'aren’t'} in it.`,
+    );
+  }
+  // `blessings`: what each paladin buffs (PallyPowerDrawer.tsx). Written by name, as the rest of
+  // the setup is, and only for people in a group: in game the addon matches names against the raid.
+  const blessingLines: string[] = [];
+  let leftOut = 0;
+  for (const [paladinId, config] of Object.entries(input.blessings ?? {})) {
+    const paladin = placed.find((entry) => entry.id === paladinId);
+    if (!paladin) {
+      leftOut += 1;
+      continue;
+    }
+    const parts: string[] = [];
+    // Always in the same order (the classes as Pally Power lists them, players by name), so the
+    // same setup exports the same text whatever order it was set in.
+    const classes = BLESSING_CLASSES.filter((name) => config.classes[name]);
+    if (classes.length > 0) {
+      const set = classes.map((name) => `${name} = ${luaString(config.classes[name]!)}`);
+      parts.push(`classes = { ${set.join(', ')} }`);
+    }
+    const players = Object.entries(config.players)
+      .map(([entryId, blessing]) => ({ who: placed.find((e) => e.id === entryId), blessing }))
+      .filter((player) => player.who && player.blessing)
+      .sort((a, b) => entryName(a.who!).localeCompare(entryName(b.who!)));
+    leftOut += Object.keys(config.players).length - players.length;
+    if (players.length > 0) {
+      const set = players.map(
+        (player) => `[${luaString(entryName(player.who!))}] = ${luaString(player.blessing!)}`,
+      );
+      parts.push(`players = { ${set.join(', ')} }`);
+    }
+    if (parts.length > 0) {
+      blessingLines.push(`    [${luaString(entryName(paladin))}] = { ${parts.join(', ')} },`);
+    }
+  }
+  if (blessingLines.length > 0) lines.push('  blessings = {', ...blessingLines, '  },');
+  if (leftOut > 0) {
+    notes.push(
+      `${leftOut} ${leftOut === 1 ? 'person' : 'people'} in the Pally Power config ${leftOut === 1 ? 'isn’t' : 'aren’t'} in a group, so ${leftOut === 1 ? 'isn’t' : 'aren’t'} in it.`,
     );
   }
   lines.push('}');

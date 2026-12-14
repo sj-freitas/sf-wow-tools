@@ -27,6 +27,8 @@ import { ROLE_CATEGORIES, ROLE_NAME, entryName, errorText, formatEventTime } fro
 import { StatusIcon } from './StatusIcon';
 import { toAddonSetup, type AddonExport } from './addonExport';
 import { AddonExportDialog } from './AddonExportDialog';
+import { PallyPowerDrawer } from './PallyPowerDrawer';
+import { isPaladin, type Blessings } from './blessings';
 import { arrangeGroups, describeArrangement } from './raidGroups.ts';
 import { RAID_GROUP_RULES } from './raidGroupRules.ts';
 import {
@@ -139,6 +141,9 @@ export function SetupEditor({
   const [assists, setAssists] = useState<string[]>(() =>
     event.entries.filter((entry) => entry.assist).map((entry) => entry.id),
   );
+  // The Pally Power config, saved with the setup and carried by the addon export.
+  const [blessings, setBlessings] = useState<Blessings>(event.blessings);
+  const [pallyPower, setPallyPower] = useState(false);
   const [busy, setBusy] = useState(false);
   // The setup as the GuildAssistant RaidSort addon reads it, shown in a dialog to copy.
   const [exported, setExported] = useState<AddonExport | null>(null);
@@ -304,6 +309,7 @@ export function SetupEditor({
                 ? masterLooter
                 : null,
             assistEntryIds: assistIds,
+            blessings,
           },
     ).then(() => {
       if (latest.current === saved) setDirty(false);
@@ -335,6 +341,7 @@ export function SetupEditor({
         leaderDiscordUserId: leader,
         masterLooterDiscordUserId: masterLooter,
         assistEntryIds: assistIds,
+        blessings,
       }),
     );
   const changeRoles = (update: () => void) => {
@@ -555,6 +562,16 @@ export function SetupEditor({
     <div className="tasks">
       {dialog}
       {exported && <AddonExportDialog exported={exported} onClose={() => setExported(null)} />}
+      {pallyPower && (
+        <PallyPowerDrawer
+          guild={guild}
+          placed={placed}
+          everyone={people}
+          blessings={blessings}
+          onChange={(next) => changeRoles(() => setBlessings(next))}
+          onClose={() => setPallyPower(false)}
+        />
+      )}
       <div className="tasks-head">
         <div className="settings-actions">
           <button type="button" className="btn btn-sm" onClick={fill} disabled={bench.length === 0}>
@@ -580,6 +597,17 @@ export function SetupEditor({
           >
             {groupCount === 1 ? 'Clear' : 'Clear groups'}
           </button>
+          {/* Pally Power: only worth opening once a paladin is in the groups. */}
+          {event.layout.hasRaidRoles && placed.some(isPaladin) && (
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() => setPallyPower(true)}
+              title="What each paladin buffs: sent to PallyPower in game by the addon's Send Blessings."
+            >
+              Pally Power
+            </button>
+          )}
           {/* The addon sorts raids: only for events with raid groups and roles. */}
           {event.layout.hasRaidRoles && (
             <button

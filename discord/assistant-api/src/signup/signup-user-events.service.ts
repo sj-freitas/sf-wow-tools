@@ -12,6 +12,7 @@ import { PrismaService } from '../database/prisma.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import { parseSnowflake } from '../tasks/post-task';
 import { readLines } from './assignment-lines';
+import { storedBlessings } from './signup-blessings';
 import { EVENT_KINDS, isEventKind } from './event-kinds';
 import { SignupAccessService } from './signup-access.service';
 import { SignupAssignmentsService } from './signup-assignments.service';
@@ -287,6 +288,8 @@ export class SignupUserEventsService {
       // Raid roles: the leader (its creator unless changed) and the master looter (or null).
       leaderDiscordUserId: event.leaderDiscordUserId ?? event.createdByDiscordId,
       masterLooterDiscordUserId: event.masterLooterDiscordUserId,
+      // The setup's Pally Power config, by sign-up (signup-blessings.ts); {} when it has none.
+      blessings: storedBlessings(event.blessings, new Set(event.entries.map((entry) => entry.id))),
       permissions: {
         canManage: canManageEvent(viewer, event),
         canOrganize: organizer,

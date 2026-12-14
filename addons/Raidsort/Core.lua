@@ -15,6 +15,26 @@ Core.MARKS = {
     MOON = 5, SQUARE = 6, CROSS = 7, SKULL = 8,
 }
 
+-- Pally Power blessings, as a setup names them and as PallyPower stores them
+-- (PallyPowerValues.lua: the same 1-6 on WoW Forever and Classic Era).
+Core.BLESSINGS = {
+    wisdom = 1, might = 2, kings = 3, salvation = 4, light = 5, sanctuary = 6,
+}
+Core.BLESSING_NAMES = "wisdom, might, kings, salvation, light or sanctuary"
+
+--- The number PallyPower stores for a blessing written in a setup ("Might", "might"), or nil.
+function Core.blessing(value)
+    if type(value) ~= "string" then return nil end
+    return Core.BLESSINGS[value:lower()]
+end
+
+-- The classes a blessing can be set for. Which column each one is in is PallyPower's own
+-- (`PallyPower.ClassToID`, read when the config is sent): these are only the names a setup may use.
+Core.CLASSES = {
+    WARRIOR = true, ROGUE = true, PRIEST = true, DRUID = true, PALADIN = true,
+    HUNTER = true, MAGE = true, WARLOCK = true, SHAMAN = true,
+}
+
 -- What a player entry can say besides its name.
 local FLAGS = { "leader", "assist", "masterLooter", "mainTank", "mainAssist" }
 local ENTRY_KEYS = { name = true, mark = true }
@@ -71,6 +91,7 @@ end
 --- ("skull", "cross", … or 1-8). The same can be said for the whole setup instead:
 ---   leader = "Name", masterLooter = "Name", assists = { … }, mainTanks = { … }, mainAssists = { … }
 --- and `event = "Name"` names it (Guild Assistant's "Export for addon" writes exactly this format).
+--- `blessings` is a Pally Power config by paladin, sent to their PallyPower (see below and Pally.lua).
 --- `startsAt` and `invitesAt` (Unix seconds, from the same export) are when the raid starts and
 --- when invites start: Auto-Invite invites from one until the other.
 function Core.read(text)
@@ -150,6 +171,8 @@ function Core.read(text)
             if type(value.event) ~= "string" then return nil, "event must be the event's name." end
         elseif k == "startsAt" or k == "invitesAt" then
             -- Checked above.
+        elseif k == "blessings" then
+            -- Checked below, once the groups are read: its names have to be in one.
         elseif not SINGLE_KEYS[k] and not LIST_KEYS[k] then
             return nil, ("Unknown setting %q."):format(tostring(k))
         end
@@ -202,6 +225,67 @@ function Core.read(text)
         end
     end
 
+    -- `blessings`: a Pally Power config, by paladin (Pally.lua sends it to their PallyPower):
+    --   blessings = {
+    --     ["Dark Shivan"] = { classes = { WARRIOR = "might" }, players = { ["Tearyn"] = "salvation" } },
+    --   }
+    -- `classes` is the blessing each class gets; `players` overrides it for one player. Every name
+    -- has to be in a group. Blessings are kept as PallyPower's numbers, classes as their names
+    -- (PallyPower owns which column a class is).
+    if value.blessings ~= nil then
+        if type(value.blessings) ~= "table" then
+            return nil, 'blessings must be a table of paladins: blessings = { ["Name"] = { classes = { … } } }.'
+        end
+        local configs = {}
+        for pally, config in pairs(value.blessings) do
+            if type(pally) ~= "string" then
+                return nil, 'blessings: each paladin is a name: blessings = { ["Name"] = { … } }.'
+            end
+            local member, problem = find(pally, "blessings")
+            if not member then return nil, problem end
+            if type(config) ~= "table" then
+                return nil, ("blessings: %s must be a table of classes and players."):format(pally)
+            end
+            for k in pairs(config) do
+                if k ~= "classes" and k ~= "players" then
+                    return nil, ("blessings: %s: unknown setting %q (classes or players)."):format(pally, tostring(k))
+                end
+                if type(config[k]) ~= "table" then
+                    return nil, ("blessings: %s: %s must be a table."):format(pally, k)
+                end
+            end
+            local entry = { member = member, name = member.name, classes = {}, players = {} }
+            for class, blessing in pairs(config.classes or {}) do
+                local id = type(class) == "string" and Core.CLASSES[class:upper()] and class:upper()
+                if not id then
+                    return nil, ("blessings: %s: %q isn't a class."):format(pally, tostring(class))
+                end
+                local gift = Core.blessing(blessing)
+                if not gift then
+                    return nil, ("blessings: %s: %q isn't a blessing (%s)."):format(pally, tostring(blessing), Core.BLESSING_NAMES)
+                end
+                entry.classes[id] = gift
+            end
+            for name, blessing in pairs(config.players or {}) do
+                if type(name) ~= "string" then
+                    return nil, ("blessings: %s: each player is a name."):format(pally)
+                end
+                local target, trouble = find(name, "blessings: " .. pally)
+                if not target then return nil, trouble end
+                local gift = Core.blessing(blessing)
+                if not gift then
+                    return nil, ("blessings: %s: %q isn't a blessing (%s)."):format(pally, tostring(blessing), Core.BLESSING_NAMES)
+                end
+                entry.players[#entry.players + 1] = { member = target, name = target.name, blessing = gift }
+            end
+            -- By name, so the same setup always sends and reports in the same order.
+            table.sort(entry.players, function(a, b) return a.name < b.name end)
+            configs[#configs + 1] = entry
+        end
+        table.sort(configs, function(a, b) return a.name < b.name end)
+        if #configs > 0 then setup.blessings = configs end
+    end
+
     for _, flag in ipairs({ "leader", "masterLooter" }) do
         local count = 0
         for _, member in ipairs(setup.members) do
@@ -230,6 +314,10 @@ function Core.describe(setup)
     end
     local text = ("%d group%s, %d player%s"):format(groups, groups == 1 and "" or "s",
         #setup.members, #setup.members == 1 and "" or "s")
+    if setup.blessings then
+        text = text .. (", blessings for %d paladin%s"):format(#setup.blessings,
+            #setup.blessings == 1 and "" or "s")
+    end
     if setup.event and setup.event:find("%S") then text = setup.event .. ": " .. text end
     return text
 end

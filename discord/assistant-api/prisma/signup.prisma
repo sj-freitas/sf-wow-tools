@@ -106,6 +106,12 @@ model SignupEvent {
   // the master looter (null = none), by Discord account. Assists are on each sign-up.
   leaderDiscordUserId       String?            @map("leader_discord_user_id")
   masterLooterDiscordUserId String?            @map("master_looter_discord_user_id")
+  // The Pally Power config set in the setup, which Raid Sort's export carries and its Send
+  // Blessings sends to PallyPower (addons/Raidsort/README.md). By sign-up:
+  // { "<entryId>": { classes: { WARRIOR: "might" }, players: { "<entryId>": "salvation" } } }
+  // Null and {} both mean none. The sign-ups are this event's; one that is gone is ignored when
+  // the config is read, so removing a sign-up never has to rewrite it.
+  blessings                 Json?
   // Who may sign up (src/signup/signup-criteria.ts), each part optional. Null and empty mean no
   // restriction, which is how every event behaved before: Discord's menu offers only characters
   // that meet them, and on the website Officers may still sign up one that doesn't (shown with a

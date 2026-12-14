@@ -417,7 +417,10 @@ export class SignupController {
     await this.entries.setRole(event, entryId, role);
   }
 
-  /** `placements`: [{ entryId, group (1-8, or null for the bench), slot (0-4, or null) }]. */
+  /**
+   * `placements`: [{ entryId, group (1-8, or null for the bench), slot (0-4, or null) }].
+   * The raid roles and `blessings` (the Pally Power config) are saved with it when sent.
+   */
   @Put('events/:eventId/setup')
   @HttpCode(HttpStatus.NO_CONTENT)
   async saveSetup(
@@ -455,6 +458,9 @@ export class SignupController {
                   (id): id is string => typeof id === 'string',
                 )
               : undefined,
+            // The Pally Power config, by sign-up (signup-blessings.ts): left out = unchanged,
+            // null or {} = none.
+            blessings: body.blessings,
           },
     );
   }

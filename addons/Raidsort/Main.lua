@@ -28,6 +28,8 @@ SlashCmdList.RAIDSORT = function(message)
     elseif command == "auto" then
         if not needsSetup() then Raid.setAutoInvite(ns.setup, not Raid.autoInviting()) end
         UI.refresh()
+    elseif command == "blessings" then
+        if not needsSetup() then Raid.blessings(ns.setup) end
     else
         Raid.say("Commands:")
         print("  /ga-rs - open the GuildAssistant RaidSort window")
@@ -35,6 +37,7 @@ SlashCmdList.RAIDSORT = function(message)
         print("  /ga-rs sort - sort the raid by the setup")
         print("  /ga-rs invite - invite everyone in the setup")
         print("  /ga-rs auto - Auto-Invite on or off: every minute from the invite time to the start")
+        print("  /ga-rs blessings - send the setup's Pally Power config to the raid's paladins")
     end
 end
 

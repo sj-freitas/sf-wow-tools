@@ -927,3 +927,68 @@
   margin: 0;
   line-height: 1.35;
 }
+
+/* The setup's Pally Power config (PallyPowerDrawer.tsx), in a drawer: one card per paladin in the
+   groups, the blessing each class gets, then the players who get something else. */
+.pally {
+  display: grid;
+  gap: 1.25rem;
+}
+.pally-paladin {
+  display: grid;
+  gap: 0.6rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border);
+}
+.pally-paladin-name {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
+  margin: 0;
+}
+/* A long character name wraps rather than widening the drawer. */
+.pally-paladin-name span {
+  overflow-wrap: anywhere;
+}
+/* The classes in the groups, as many per row as fit (one on a phone). */
+.pally-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  gap: 0.6rem;
+}
+.pally-class {
+  min-width: 0;
+  gap: 0.25rem;
+}
+.pally-players-title {
+  margin-top: 0.25rem;
+}
+/* A player with a blessing of their own: name, blessing, remove. The add row below is always
+   there, so adding or removing one never moves what follows. */
+.pally-player {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(7rem, 9rem) auto;
+  gap: 0.5rem;
+  align-items: center;
+}
+.pally-player-name {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
+  /* A long character name wraps onto a second line instead of being cut or scrolling sideways. */
+  overflow-wrap: anywhere;
+}
+.pally-player-add {
+  grid-template-columns: minmax(0, 1fr);
+}
+@media (max-width: 480px) {
+  /* The name takes its own line, the blessing and remove the next: three columns don't fit. */
+  .pally-player {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .pally-player-name {
+    grid-column: 1 / -1;
+  }
+}

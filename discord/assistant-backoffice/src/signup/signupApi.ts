@@ -1,3 +1,4 @@
+import type { Blessings } from './blessings';
 import { request } from '../api';
 import type { Role } from '../types';
 
@@ -184,6 +185,8 @@ export interface SignupEvent {
   /** Raid roles shown in the setup: the leader (its creator unless changed) and master looter. */
   leaderDiscordUserId: string;
   masterLooterDiscordUserId: string | null;
+  /** The setup's Pally Power config, by sign-up id; empty when it has none. */
+  blessings: Blessings;
   /** Manage: edit, lock, delete, anyone's sign-up. Organise: setup, assignments, reminders. */
   permissions: {
     canManage: boolean;
@@ -353,11 +356,15 @@ export const setEntryRole = (
   role: Role,
 ): Promise<void> => request('PUT', `${ev(guildId, eventId)}/entries/${entryId}/role`, { role });
 
-/** The raid roles saved with the setup: leader and master looter (Discord accounts), assists. */
+/**
+ * The raid roles saved with the setup: leader and master looter (Discord accounts), assists, and
+ * the Pally Power config (left out = unchanged).
+ */
 export interface RaidRoles {
   leaderDiscordUserId: string;
   masterLooterDiscordUserId: string | null;
   assistEntryIds: string[];
+  blessings?: Blessings;
 }
 
 export const saveSetup = (

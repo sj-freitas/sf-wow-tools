@@ -81,6 +81,7 @@ function makeEvent(over: Partial<EventRow> = {}): EventRow {
     publishError: null,
     leaderDiscordUserId: null,
     masterLooterDiscordUserId: null,
+    blessings: null,
     minLevel: null,
     allowedAttributeIds: [],
     createdAt: new Date(),

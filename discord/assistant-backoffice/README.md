@@ -39,6 +39,16 @@ The raid setup's **Autosort** rearranges who is in the groups by rules in
 [`src/signup/raidGroupRules.ts`](src/signup/raidGroupRules.ts). What they are, how Autosort weighs
 them and how to change them: [`src/signup/autosort.md`](src/signup/autosort.md).
 
+## Pally Power
+
+The raid setup's **Pally Power** button sets what each paladin in the groups buffs
+([`src/signup/PallyPowerDrawer.tsx`](src/signup/PallyPowerDrawer.tsx)): the blessing each class
+gets, and the players who get something else. It saves with the setup and is carried by **Export
+for addon**, which the Raid Sort addon sends to PallyPower in game. The exported text is the
+contract between the two: [`src/signup/addonExport.test.ts`](src/signup/addonExport.test.ts)
+compares it with `addons/dev/Raidsort/export.fixture.lua`, which the addon's own tests parse, so
+neither side can change the format alone.
+
 ## Logo
 
 The source artwork is `../static/logo.png`. `public/logo.png` (256px, used in the header and login

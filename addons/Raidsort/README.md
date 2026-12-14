@@ -18,14 +18,15 @@ sessions.
 
 ## Commands
 
-| Command         | What it does                                              |
-| --------------- | --------------------------------------------------------- |
-| `/ga-rs`        | Opens (or closes) the RaidSort window                     |
-| `/ga-rs upload` | Opens the window to paste a setup                         |
-| `/ga-rs sort`   | Sorts the raid by the loaded setup                        |
-| `/ga-rs invite` | Invites everyone in the setup who isn't in your group yet |
-| `/ga-rs auto`   | Turns [Auto-Invite](#auto-invite) on or off               |
-| `/ga-rs help`   | Lists the commands                                        |
+| Command            | What it does                                                           |
+| ------------------ | ---------------------------------------------------------------------- |
+| `/ga-rs`           | Opens (or closes) the RaidSort window                                  |
+| `/ga-rs upload`    | Opens the window to paste a setup                                      |
+| `/ga-rs sort`      | Sorts the raid by the loaded setup                                     |
+| `/ga-rs invite`    | Invites everyone in the setup who isn't in your group yet              |
+| `/ga-rs auto`      | Turns [Auto-Invite](#auto-invite) on or off                            |
+| `/ga-rs blessings` | Sends the setup's [Pally Power config](#pally-power-blessings) to the paladins |
+| `/ga-rs help`      | Lists the commands                                                     |
 
 `/garaidsort` and `/ga-raidsort` work too (`/raidsort`, before 2.2.0, no longer does).
 
@@ -44,6 +45,8 @@ groups and players the setup has.
 - **Re-upload Config**: opens the upload window with the current setup in it, to change or replace.
 - **Invite & Sort**: invites everyone in the setup who isn't in the group, turns the party into a
   raid, and sorts it (see [Invite & Sort](#invite--sort)).
+- **Send Blessings**: there only when the setup carries a Pally Power config (see
+  [Pally Power blessings](#pally-power-blessings)).
 - **Close**.
 
 **Upload window**: paste the setup into the text box.
@@ -164,11 +167,41 @@ Everyone named in a role must be in one of the groups.
 `event = "Molten Core"` names the setup; it's shown in the window. Guild Assistant's export adds
 it, along with a comment line at the top (`-- …`), which is fine to keep.
 
+### Pally Power blessings
+
+A setup can carry a Pally Power config, which **Send Blessings** (or `/ga-rs blessings`) hands to
+the [PallyPower](https://www.curseforge.com/wow/addons/pally-power) addon:
+
+```lua
+{
+  { "Holy Hands", "Dark Shivan", "Tearyn" },
+  blessings = {
+    ["Holy Hands"] = {
+      classes = { WARRIOR = "might", ROGUE = "might", HUNTER = "might" },
+      players = { ["Tearyn"] = "salvation" },
+    },
+    ["Dark Shivan"] = { classes = { MAGE = "wisdom", PRIEST = "wisdom", WARLOCK = "wisdom" } },
+  },
+}
+```
+
+`classes` is the blessing each class gets from that paladin; `players` gives one player something
+else. Blessings are `wisdom`, `might`, `kings`, `salvation`, `light` and `sanctuary`; the classes
+are `WARRIOR`, `ROGUE`, `PRIEST`, `DRUID`, `PALADIN`, `HUNTER`, `MAGE`, `WARLOCK` and `SHAMAN`.
+Every name, paladin or player, must be in one of the groups.
+
+Sending it needs PallyPower running and you as the raid leader or an assistant: PallyPower takes a
+config from nobody else. It goes to every paladin in the raid the same way PallyPower's own
+**Preset** button sends one, so, as with Preset, a paladin the config says nothing about is
+cleared. Your own saved preset is left as it was. Send it once everyone is in the raid: a paladin
+joining later tells the raid what their own PallyPower holds.
+
 ### What Guild Assistant exports
 
 The event's groups (not the bench), the leader, the master looter and the assists, as long as they're in
 a group, and when the event and its invites start (`startsAt`, `invitesAt`, Unix time, for
-Auto-Invite). The export window says if anything was left out.
+Auto-Invite). The event's **Pally Power** blessings go in it too, when it has any. The export
+window says if anything was left out.
 
 ## When Save says something is wrong
 
@@ -183,6 +216,8 @@ Auto-Invite). The export window says if anything was left out.
 | "banana" isn't a raid mark                | Use one of the mark names, or 1-8                          |
 | leader: Name isn't in any group           | Put them in a group, or remove the role                    |
 | Only one player can be leader             | One leader and one master looter at most                   |
+| blessings: Name isn't in any group        | Put them in a group, or take them out of `blessings`       |
+| blessings: Name: "banana" isn't a blessing | Use wisdom, might, kings, salvation, light or sanctuary   |
 | Group 1: put each player in its own braces | Write `{ { name = "A", assist = true } }`, not `{ name = "A", assist = true }` |
 
 Quotes pasted from documents or chat (“ ”) are fine. The pasted text can only describe a setup:
