@@ -117,7 +117,9 @@ An algorithm sorts every buff into one of these. They need different answers:
    Protection, Gift of the Wild, Arcane Brilliance. Decide **one caster and a backup** per buff,
    not groups. Four of the five come from a dropped book, so only a player who learned it can; the
    single-target version is the fallback. We don't know who learned a book unless the addon
-   reports it (`IsSpellKnown(<id>)`).
+   reports it (`IsSpellKnown(<id>)`). **Except the priests' (Sérgio, 2026-12-14): they get
+   groups**, each priest Fortitude, Spirit and Shadow Protection on a run of the raid's groups,
+   as a Classic raid does it.
 2. **By class for the raid**: Greater Blessings. Already done: Suggest (`blessingPlan.ts`).
 3. **Being there, in range**: the raid totems, resistance auras, Battle Shout, Trueshot Aura,
    Leader of the Pack, Moonkin, Aspect of the Wild. Nothing is cast on anyone, so groups don't
@@ -155,10 +157,10 @@ opened and disagree), not seen in game:
 | Barrow Deeps | Frost, Nature, Arcane, Fire | Well of Sorrow (Merciless Flood, Hydraulic Press); Khalith the Dreadspinner (Ruinous Blight); Amethrax (Geode Pulse); Elder Tangleclaw's Fire Nova totem. The three bosses behind the door: unread |
 | Hyjal Summit | Nature, Shadow, Fire        | Nythus (Emerald Lightning), the Wild King; Sylvestris and Stormwraith's curse, Kathris; Tracker Stillwind's blades, the Time-Lost Battalion's Fel Fire                                             |
 
-Each raid is a file, `discord/assistant-api/src/game/forever/raids/<raid>.ts`: its resistances,
-its bosses in order (Hyjal's after Bandalar are the client's order; the raid picks its own path),
-and what the setup's Autosort assigns per boss (tanks, tank swaps, cures, jobs:
-`src/game/raid-scripts/README.md`). Change both the file and this table together.
+Each raid is a file, `discord/assistant-api/src/game/forever/raids/<raid>.ts`: its resistances
+(this table: change both together), its bosses in order, and what the setup's Autosort assigns
+per boss. **The bosses and their assignments are the forever-raid-bosses skill's**, from Sérgio's
+strategy, never from these guides.
 
 Sources: wowforever.be (Barrow Deeps), talentsforever.com (Barrow Deeps), timesaver.gg (both),
 mmonerds.com (Hyjal Summit), metammo.com (Hyjal Summit), wowhandbook.com (Hyjal Summit),
@@ -168,10 +170,8 @@ statistic) or Darkhollow (Timesaver); Barrow's open bosses' order depends on the
 Nature is Hyjal's main need, and no paladin aura covers it: the shaman's Nature Resistance Totem
 (Air, raid) does, which the planner doesn't assign yet.
 
-**Who removes what** (`cures` in Forever's config) is Classic's: curses Druid and Mage, poisons
-Druid, Paladin and Shaman, diseases Paladin, Priest and Shaman, magic Paladin and Priest. Not
-checked against Forever's spells. Nor are the debuff types of Elder Minderel's Enfeeble and Bloom,
-the Council's Mass Insect Swarm and the Wild King's Malignancy, which the guides don't state.
+**Who removes what and who interrupts**, best first (`cures`, `cureTotems` and `interrupts` in
+Forever's config): the forever-raid-bosses skill.
 
 ## Open questions
 

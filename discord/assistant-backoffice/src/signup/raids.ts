@@ -52,7 +52,8 @@ const NOTES_SHOWN = 3;
 
 /**
  * Autosort's message about the raid's assignments: "Hyjal Summit: 10 assignments written, 1 kept
- * as edited by hand. Council of Thorns: Nobody to tank Mave Whisperwind." Empty without a raid.
+ * as edited by hand. Kathris the Haunted: Only 1 of 2 to interrupt Kathris the Haunted." Empty
+ * without a raid.
  */
 export function describeRaidAssignments(result: RaidAssignmentsResult): string {
   if (result.raid === null) return '';

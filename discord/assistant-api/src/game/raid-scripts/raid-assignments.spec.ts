@@ -62,7 +62,9 @@ describe('planRaidAssignments', () => {
   ];
 
   it('writes one assignment for the raid and one per boss its scripts give lines for', () => {
-    const plan = planRaidAssignments(raid, players, { poison: ['Shaman'], curse: ['Mage'] });
+    const plan = planRaidAssignments(raid, players, {
+      cures: { poison: ['Shaman'], curse: ['Mage'] },
+    });
     assert.deepEqual(
       plan.assignments.map((a) => [a.key, a.scope, a.scopeLabel, a.title, a.lines.length]),
       [
@@ -88,46 +90,91 @@ describe("Forever's raids", () => {
     );
   });
 
-  it('plan a full Hyjal raid without a problem', () => {
-    const hyjal = raidOf(forever.raids, 'Hyjal')!;
+  // A 20 with a shaman in each group, as the raid is sorted.
+  const twenty = (): RaidPlayer[] => {
     const classes: [string, Role][] = [
       ['Warrior', 'TANK'],
-      ['Paladin', 'TANK'],
-      ['Druid', 'TANK'],
-      ['Warrior', 'TANK'],
-      ['Priest', 'HEALER'],
       ['Paladin', 'HEALER'],
       ['Shaman', 'HEALER'],
-      ['Druid', 'HEALER'],
-      ['Mage', 'RANGED_DPS'],
-      ['Mage', 'RANGED_DPS'],
-      ['Hunter', 'RANGED_DPS'],
-      ['Warlock', 'RANGED_DPS'],
       ['Rogue', 'MELEE_DPS'],
       ['Warrior', 'MELEE_DPS'],
-      ['Priest', 'RANGED_DPS'],
+      ['Druid', 'TANK'],
+      ['Priest', 'HEALER'],
+      ['Shaman', 'MELEE_DPS'],
       ['Rogue', 'MELEE_DPS'],
-      ['Shaman', 'RANGED_DPS'],
       ['Hunter', 'RANGED_DPS'],
-      ['Warlock', 'RANGED_DPS'],
+      ['Druid', 'HEALER'],
+      ['Shaman', 'RANGED_DPS'],
       ['Mage', 'RANGED_DPS'],
+      ['Mage', 'RANGED_DPS'],
+      ['Hunter', 'RANGED_DPS'],
+      ['Druid', 'RANGED_DPS'],
+      ['Shaman', 'HEALER'],
+      ['Priest', 'RANGED_DPS'],
+      ['Warlock', 'RANGED_DPS'],
+      ['Warlock', 'RANGED_DPS'],
     ];
-    const raid = classes.map(([characterClass, role], i) =>
-      member(`P${i + 1}`, characterClass, role, Math.floor(i / 5) + 1),
+    return classes.map(([characterClass, role], i) =>
+      member(`${characterClass}${i + 1}`, characterClass, role, Math.floor(i / 5) + 1),
     );
-    const plan = planRaidAssignments(hyjal, raid, forever.cures);
+  };
+  const rules = {
+    cures: forever.cures,
+    cureTotems: forever.cureTotems,
+    interrupts: forever.interrupts,
+  };
+  const tasks = (assignment: { lines: { entryIds: string[]; task: string }[] }) =>
+    assignment.lines.map((line) => `${line.entryIds.join(', ')} ${line.task}`);
+
+  it("plan a full Hyjal raid: dispels, Gloomlurker's spotters and Kathris's interrupts, no more", () => {
+    const plan = planRaidAssignments(raidOf(forever.raids, 'Hyjal')!, twenty(), rules);
     assert.deepEqual(plan.notes, []);
-    // Every boss with assignments gets one; Sylvestris, Gharalis and Stillwind have none yet.
-    assert.equal(plan.assignments.length, 10);
-    const council = plan.assignments.find((a) => a.scopeLabel === 'Council of Thorns')!;
+    const byBoss = new Map(plan.assignments.map((a) => [a.scopeLabel, a]));
     assert.deepEqual(
-      council.lines.slice(0, 4).map((line) => line.task),
+      [...byBoss.keys()],
       [
-        'tanks Elder Sendariel',
-        'tanks Lady Starsong',
-        'tanks Baelin Ashleaf',
-        'tanks Mave Whisperwind',
+        'Bandalar',
+        'Ancient of Decay',
+        'Time-Lost Battalion',
+        'Old Gloomlurker',
+        'Kathris the Haunted',
+        'Elder Minderel',
+        'Anara Chillwind',
+        'Council of Thorns',
+        'The Wild King',
       ],
+    );
+    assert.deepEqual(tasks(byBoss.get('Old Gloomlurker')!), [
+      'id-Hunter10, id-Hunter15 spot the Horrors',
+    ]);
+    assert.equal(byBoss.get('Old Gloomlurker')!.title, 'Spotters');
+    assert.deepEqual(tasks(byBoss.get('Kathris the Haunted')!), [
+      'id-Shaman12, id-Rogue4 interrupt Kathris the Haunted',
+      'id-Druid16, id-Druid11, id-Mage13 remove Tortured Mind (curse)',
+    ]);
+    assert.equal(byBoss.get('Kathris the Haunted')!.title, 'Interrupts, curses');
+    // Poisons: each group's shaman, nobody else.
+    assert.deepEqual(tasks(byBoss.get('Council of Thorns')!), [
+      'id-Shaman3, id-Shaman8, id-Shaman12, id-Shaman17 drop Poison Cleansing Totem for Mass Insect Swarm (poison)',
+    ]);
+    // Never more than 3, never by group.
+    for (const assignment of plan.assignments) {
+      for (const line of assignment.lines) {
+        if (!line.task.includes('Totem')) assert.ok(line.entryIds.length <= 3, line.task);
+        assert.doesNotMatch(line.task, /group/);
+      }
+    }
+  });
+
+  it("plan Barrow Deeps: only Khalith's poison", () => {
+    const plan = planRaidAssignments(
+      raidOf(forever.raids, 'Barrow')!,
+      twenty().slice(0, 10),
+      rules,
+    );
+    assert.deepEqual(
+      plan.assignments.map((a) => [a.scopeLabel, a.title]),
+      [['Khalith the Dreadspinner', 'Poisons']],
     );
   });
 });

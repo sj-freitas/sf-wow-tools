@@ -5,8 +5,9 @@ import { MARKERS, type AssignmentLine } from '../../signup/assignment-lines';
  * The base scripts: what a raid's config can have the setup's Autosort assign for a boss (or the
  * whole raid), by name and with options (`ScriptUse`). A raid's file lists them as data
  * (`src/game/<version>/raids/`); the code that runs each is here. Each takes the players in the
- * groups and gives assignment lines, plus notes for what it couldn't do ("Nobody to tank …").
- * The README beside this file says how to add one.
+ * groups and gives assignment lines, plus notes for what it couldn't do ("Nobody to interrupt
+ * …"). The README beside this file says how to add one. What each boss gets is Sérgio's: the
+ * repo's forever-raid-bosses skill.
  *
  * A script only sees plain data and gives plain data back, so a guild's own scripts, kept in the
  * database and run in a sandbox, can follow the same contract later.
@@ -15,10 +16,31 @@ import { MARKERS, type AssignmentLine } from '../../signup/assignment-lines';
 export const CURE_TYPES = ['curse', 'poison', 'disease', 'magic'] as const;
 export type CureType = (typeof CURE_TYPES)[number];
 
-/** Which classes remove each kind of debuff: the version's config, `cures`. */
-export type Cures = Partial<Record<CureType, readonly string[]>>;
+export const ROLES: readonly Role[] = ['TANK', 'HEALER', 'MELEE_DPS', 'RANGED_DPS'];
 
-const ROLES: readonly Role[] = ['TANK', 'HEALER', 'MELEE_DPS', 'RANGED_DPS'];
+/**
+ * Who is wanted for a kind of job: a class ("Mage"), or a class signed up as a role (a Boomkin is
+ * a Druid as RANGED_DPS, a Resto druid a Druid as HEALER). Characters have no spec, so the role
+ * they signed up as stands for it.
+ */
+export type Who = string | { class: string; role: Role };
+
+/** Who removes each kind of debuff, best first: the version's config, `cures`. */
+export type Cures = Partial<Record<CureType, readonly Who[]>>;
+
+/**
+ * A kind of debuff a totem removes for its group, before anyone casts: the version's config,
+ * `cureTotems` (Forever: Poison Cleansing Totem, a shaman in every group).
+ */
+export type CureTotems = Partial<Record<CureType, { class: string; totem: string }>>;
+
+/** What the version's config says about who does what, for the scripts. */
+export interface RaidRules {
+  cures?: Cures;
+  cureTotems?: CureTotems;
+  /** Who interrupts, best first. */
+  interrupts?: readonly Who[];
+}
 
 /** Someone in the raid's groups, as a script sees them. */
 export interface RaidPlayer {
@@ -35,15 +57,14 @@ export interface RaidPlayer {
   slot: number;
 }
 
-export interface ScriptContext {
+export interface ScriptContext extends RaidRules {
   /** In group and slot order. */
   players: readonly RaidPlayer[];
-  cures: Cures;
 }
 
 export interface ScriptOutput {
   lines: AssignmentLine[];
-  /** What it couldn't do, as a sentence each: "Nobody to tank Mave Whisperwind." */
+  /** What it couldn't do, as a sentence each: "Nobody to interrupt Kathris the Haunted." */
   notes: string[];
 }
 
@@ -60,18 +81,33 @@ export type ScriptUse = { title?: string } & (
       on: string;
     }
   | {
-      /** The players who can remove `type`, healers first, each given some of the groups. */
+      /**
+       * Who removes `type`: a totem in each group that has someone to drop it (`cureTotems`),
+       * then, for the groups without, at most 3 of the version's `cures`, best first. No groups:
+       * they remove it from whoever has it.
+       */
       script: 'cures';
       type: CureType;
       /** What it is called in the fight: "Tortured Mind". */
       debuff?: string;
     }
   | {
-      /** `count` players (1 by default) of `roles` (DPS by default, ranged first) do `task`. */
+      /** `count` players (1 by default) of the version's `interrupts`, best first. */
+      script: 'interrupts';
+      /** What they interrupt: "Kathris the Haunted". */
+      target: string;
+      count?: number;
+    }
+  | {
+      /**
+       * `count` players (1 by default) of `roles` (DPS by default, ranged first), and of
+       * `classes` when given ("Hunter"), do `task`.
+       */
       script: 'task';
       task: string;
       count?: number;
       roles?: readonly Role[];
+      classes?: readonly string[];
     }
 );
 export type ScriptName = ScriptUse['script'];
@@ -89,6 +125,39 @@ interface BaseScript<U extends ScriptUse> {
 const text = (value: unknown): value is string => typeof value === 'string' && value.trim() !== '';
 
 const MAX_TASK = 150;
+const MAX_COUNT = 10;
+
+const countProblems = (count: unknown): string[] =>
+  count === undefined ||
+  (typeof count === 'number' && Number.isInteger(count) && count >= 1 && count <= MAX_COUNT)
+    ? []
+    : [`count must be a whole number from 1 to ${MAX_COUNT}`];
+
+/** "removes" for one, "remove" for more: the line reads "Ann removes …", "Ann, Bo remove …". */
+const verb = (count: number, one: string, more: string) => (count === 1 ? one : more);
+
+const whoMatches = (who: Who, player: RaidPlayer): boolean =>
+  typeof who === 'string'
+    ? player.characterClass === who
+    : player.characterClass === who.class && player.role === who.role;
+
+/**
+ * The players `who` wants, best first: by the first entry each matches, then healers (they watch
+ * everyone's health anyway), then group order. Never a tank: they are holding the boss.
+ */
+export function pickBy(players: readonly RaidPlayer[], who: readonly Who[]): RaidPlayer[] {
+  const rank = (player: RaidPlayer) => who.findIndex((entry) => whoMatches(entry, player));
+  return players
+    .map((player, i) => ({ player, i, rank: rank(player) }))
+    .filter(({ player, rank }) => player.role !== 'TANK' && rank >= 0)
+    .sort(
+      (a, b) =>
+        a.rank - b.rank ||
+        Number(b.player.role === 'HEALER') - Number(a.player.role === 'HEALER') ||
+        a.i - b.i,
+    )
+    .map(({ player }) => player);
+}
 
 /** "Ann", "Ann and Bo", "Ann, Bo and Cy". */
 const listed = (names: readonly string[]): string =>
@@ -184,8 +253,8 @@ const CURE_WORDS: Record<CureType, { title: string; plural: string }> = {
   magic: { title: 'Magic', plural: 'magic' },
 };
 
-/** At most this many players share the groups for one kind of debuff. */
-const MAX_CURERS = 4;
+/** At most this many remove one kind of debuff: dispels are instant, easy to share out. */
+export const MAX_CURERS = 3;
 
 const cures: BaseScript<Extract<ScriptUse, { script: 'cures' }>> = {
   options: ['type', 'debuff'],
@@ -196,64 +265,107 @@ const cures: BaseScript<Extract<ScriptUse, { script: 'cures' }>> = {
       : [`type must be one of ${CURE_TYPES.join(', ')}`]),
     ...(debuff === undefined || text(debuff) ? [] : ['debuff must be its name']),
   ],
-  run: ({ type, debuff }, { players, cures: byType }) => {
+  run: ({ type, debuff }, { players, cures: byType = {}, cureTotems = {} }) => {
     const what = debuff ? `${debuff} (${type})` : CURE_WORDS[type].plural;
-    const classes = byType[type] ?? [];
-    // Healers first, as they are watching everyone's health anyway; never the tanks.
-    const able = players.filter(
-      (player) =>
-        player.role !== 'TANK' &&
-        player.characterClass !== null &&
-        classes.includes(player.characterClass),
-    );
-    const curers = [
-      ...able.filter((player) => player.role === 'HEALER'),
-      ...able.filter((player) => player.role !== 'HEALER'),
-    ];
-    const groups = [...new Set(players.map((player) => player.group))].sort((a, b) => a - b);
-    const count = Math.min(curers.length, groups.length, MAX_CURERS);
-    if (count === 0) return { lines: [], notes: [`Nobody in the groups removes ${what}.`] };
-    // The groups in even runs: 4 groups and 3 curers is 1–2, 3, 4.
     const lines: AssignmentLine[] = [];
-    let next = 0;
-    for (let i = 0; i < count; i++) {
-      const size = Math.floor(groups.length / count) + (i < groups.length % count ? 1 : 0);
-      const share = groups.slice(next, next + size);
-      next += size;
-      lines.push({
-        entryIds: [curers[i].entryId],
-        task: `removes ${what} from ${groupsText(share)}`,
-        target: null,
-      });
+    const notes: string[] = [];
+    // A totem first, where the group has someone to drop it: the group's first of that class.
+    const totem = cureTotems[type];
+    const droppers: RaidPlayer[] = [];
+    if (totem) {
+      const groups = [...new Set(players.map((player) => player.group))].sort((a, b) => a - b);
+      const without: number[] = [];
+      for (const group of groups) {
+        const dropper = players.find(
+          (player) => player.group === group && player.characterClass === totem.class,
+        );
+        if (dropper) droppers.push(dropper);
+        else without.push(group);
+      }
+      if (droppers.length > 0) {
+        lines.push({
+          entryIds: droppers.map((player) => player.entryId),
+          task: `${verb(droppers.length, 'drops', 'drop')} ${totem.totem} for ${what}`,
+          target: null,
+        });
+      }
+      if (without.length === 0) return { lines, notes };
+      notes.push(`No ${totem.class} in ${groupsText(without)} for ${totem.totem}.`);
     }
-    return { lines, notes: [] };
+    const curers = pickBy(
+      players.filter((player) => !droppers.includes(player)),
+      byType[type] ?? [],
+    ).slice(0, MAX_CURERS);
+    if (curers.length === 0) {
+      notes.push(`Nobody in the groups removes ${what}.`);
+      return { lines, notes };
+    }
+    lines.push({
+      entryIds: curers.map((player) => player.entryId),
+      task: `${verb(curers.length, 'removes', 'remove')} ${what}`,
+      target: null,
+    });
+    return { lines, notes };
+  },
+};
+
+const interrupts: BaseScript<Extract<ScriptUse, { script: 'interrupts' }>> = {
+  options: ['target', 'count'],
+  title: () => 'Interrupts',
+  problems: ({ target, count }) => [
+    ...(text(target) && target.length <= MAX_TASK
+      ? []
+      : [`target must say what to interrupt, in at most ${MAX_TASK} characters`]),
+    ...countProblems(count),
+  ],
+  run: ({ target, count = 1 }, { players, interrupts: who = [] }) => {
+    const picked = pickBy(players, who).slice(0, count);
+    if (picked.length === 0) return { lines: [], notes: [`Nobody to interrupt ${target}.`] };
+    return {
+      lines: [
+        {
+          entryIds: picked.map((player) => player.entryId),
+          task: `${verb(picked.length, 'interrupts', 'interrupt')} ${target}`,
+          target: null,
+        },
+      ],
+      notes:
+        picked.length < count ? [`Only ${picked.length} of ${count} to interrupt ${target}.`] : [],
+    };
   },
 };
 
 const DPS_FIRST: readonly Role[] = ['RANGED_DPS', 'MELEE_DPS'];
-const MAX_COUNT = 10;
 
 const task: BaseScript<Extract<ScriptUse, { script: 'task' }>> = {
-  options: ['task', 'count', 'roles'],
+  options: ['task', 'count', 'roles', 'classes'],
   title: () => 'Jobs',
-  problems: ({ task: what, count, roles }) => [
+  problems: ({ task: what, count, roles, classes }) => [
     ...(text(what) && what.length <= MAX_TASK
       ? []
       : [`task must say what to do, in at most ${MAX_TASK} characters`]),
-    ...(count === undefined ||
-    (typeof count === 'number' && Number.isInteger(count) && count >= 1 && count <= MAX_COUNT)
-      ? []
-      : [`count must be a whole number from 1 to ${MAX_COUNT}`]),
+    ...countProblems(count),
     ...(roles === undefined ||
     (Array.isArray(roles) &&
       roles.length > 0 &&
       roles.every((role) => ROLES.includes(role as Role)))
       ? []
       : [`roles must be a list of ${ROLES.join(', ')}`]),
+    ...(classes === undefined ||
+    (Array.isArray(classes) && classes.length > 0 && classes.every(text))
+      ? []
+      : ['classes must be a list of classes']),
   ],
-  run: ({ task: what, count = 1, roles = DPS_FIRST }, { players }) => {
+  run: ({ task: what, count = 1, roles = DPS_FIRST, classes }, { players }) => {
     const picked = roles
-      .flatMap((role) => players.filter((player) => player.role === role))
+      .flatMap((role) =>
+        players.filter(
+          (player) =>
+            player.role === role &&
+            (!classes ||
+              (player.characterClass !== null && classes.includes(player.characterClass))),
+        ),
+      )
       .slice(0, count);
     if (picked.length === 0) return { lines: [], notes: [`Nobody to ${what}.`] };
     return {
@@ -267,6 +379,7 @@ const BASE_SCRIPTS: { [N in ScriptName]: BaseScript<Extract<ScriptUse, { script:
   tanks,
   'tank-swap': tankSwap,
   cures,
+  interrupts,
   task,
 };
 

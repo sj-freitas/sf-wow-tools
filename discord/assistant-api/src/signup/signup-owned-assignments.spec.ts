@@ -279,7 +279,7 @@ describe('a raid’s assignments (Autosort runs the raid’s scripts)', () => {
         location: 'Hyjal Summit',
         title: 'Raid night',
         entries: [
-          entry('tank', 'Warrior', 'TANK'),
+          entry('hunter', 'Hunter', 'RANGED_DPS'),
           entry('priest', 'Priest', 'HEALER'),
           entry('mage', 'Mage', 'RANGED_DPS'),
         ],
@@ -290,7 +290,7 @@ describe('a raid’s assignments (Autosort runs the raid’s scripts)', () => {
       return Promise.resolve({ written: assignments.length, kept: [], removed: 0 });
     };
     const placements = [
-      { entryId: 'tank', group: 1, slot: 0 },
+      { entryId: 'hunter', group: 1, slot: 0 },
       { entryId: 'priest', group: 1, slot: 1 },
       // The only one who removes curses, standing by in group 5.
       { entryId: 'mage', group: 5, slot: 0 },
@@ -298,7 +298,8 @@ describe('a raid’s assignments (Autosort runs the raid’s scripts)', () => {
     const named = () => planned.flatMap((a) => a.lines.flatMap((line) => line.entryIds));
 
     const twenty = await service.runRaidAssignments(raid(20), 'Forever', placements, false);
-    assert.ok(named().includes('tank'));
+    // Old Gloomlurker's spotter is in group 1.
+    assert.ok(named().includes('hunter'));
     assert.ok(!named().includes('mage'));
     assert.ok(!planned.some((a) => a.lines.some((line) => /group.*5/.test(line.task))));
     assert.ok(twenty.notes.some((note) => /Nobody in the groups removes .*curse/.test(note)));

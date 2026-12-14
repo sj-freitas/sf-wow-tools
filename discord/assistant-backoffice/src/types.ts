@@ -364,6 +364,9 @@ export interface RaidConfig {
   bosses?: { name: string; assignments?: RaidScriptUse[] }[];
 }
 
+/** Who does a job in a raid: a class ("Mage"), or a class signed up as a role. */
+export type RaidWho = string | { class: string; role: Role };
+
 /** A base script a raid's config uses (the API's `raid-scripts/scripts.ts`), with its options. */
 export interface RaidScriptUse {
   script: string;
@@ -391,8 +394,17 @@ export interface GameConfig {
   paladinBlessings?: string[];
   /** Its raids, so an event's free-text location can be read as one (`signup/raids.ts`). */
   raids?: RaidConfig[];
-  /** Which classes remove each kind of debuff (curse, poison, disease, magic). */
-  cures?: Partial<Record<'curse' | 'poison' | 'disease' | 'magic', string[]>>;
+  /**
+   * Who removes each kind of debuff (curse, poison, disease, magic), best first: a class, or a
+   * class as a role (a Boomkin: Druid as RANGED_DPS). The API's raid scripts use it.
+   */
+  cures?: Partial<Record<'curse' | 'poison' | 'disease' | 'magic', RaidWho[]>>;
+  /** A kind of debuff a totem removes for its group (Forever: Poison Cleansing Totem). */
+  cureTotems?: Partial<
+    Record<'curse' | 'poison' | 'disease' | 'magic', { class: string; totem: string }>
+  >;
+  /** Who interrupts, best first. */
+  interrupts?: RaidWho[];
   /**
    * Servers a guild can be on, per region id, each with the rule set it enforces (several servers
    * can share one, e.g. `'Normal'`); a region that is missing is not available.

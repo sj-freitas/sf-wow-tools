@@ -42,3 +42,6 @@ finish. Tasks are on the Botlog board (project GA), not in TODO.md.
 - How many tanks, healers and DPS a raid of each size takes, flex players, and who the raid setup's
   Autosort picks from the bench (Officers first, the event's raid size): the **raid-composition**
   skill.
+- A Forever raid's bosses: the guild's strategy and what Autosort assigns per boss (dispels,
+  interrupts, jobs), who removes or interrupts what, the raid files: the **forever-raid-bosses**
+  skill. It is Sérgio's to edit and the only source: never add an assignment it doesn't ask for.

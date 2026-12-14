@@ -10,10 +10,19 @@ import type { ResistanceSchool, Role } from '../types';
  */
 
 /**
+ * Buffs a class's casters give by groups (Sérgio, 2026-12-14: the priests): the raid's groups in
+ * even runs, one run per caster, the first casters taking the bigger runs (4 groups and 3 priests:
+ * 1–2, 3, 4). Each caster gives all of them to their groups.
+ */
+export const GROUP_CASTS: readonly { className: string; buffs: readonly string[] }[] = [
+  { className: 'Priest', buffs: ['Fortitude', 'Spirit', 'Shadow Protection'] },
+];
+
+/**
  * Buffs one cast gives the whole raid: one caster each, and a backup. A class's casters share
- * them out, one buff each in this order, so three priests carry one Prayer each; with fewer
- * casters than buffs, the first ones carry more. `book`: learned from a dropped book, so not every
- * caster has it (the backup is there for that too).
+ * them out, one buff each in this order; with fewer casters than buffs, the first ones carry
+ * more. `book`: learned from a dropped book, so not every caster has it (the backup is there for
+ * that too).
  */
 export interface RaidCast {
   buff: string;
@@ -22,16 +31,14 @@ export interface RaidCast {
 }
 
 export const RAID_CASTS: readonly RaidCast[] = [
-  { buff: 'Prayer of Fortitude', className: 'Priest', book: true },
-  { buff: 'Prayer of Spirit', className: 'Priest', book: false },
-  { buff: 'Prayer of Shadow Protection', className: 'Priest', book: true },
   { buff: 'Gift of the Wild', className: 'Druid', book: true },
   { buff: 'Arcane Brilliance', className: 'Mage', book: true },
 ];
 
 /**
- * Who of a class casts first: DPS before healers before tanks (a DPS has the free global
- * cooldowns to rebuff someone who died), then in setup order.
+ * Who of a class casts first (a raid-wide cast, or the bigger run of groups): DPS before healers
+ * before tanks (a DPS has the free global cooldowns to rebuff someone who died), then in setup
+ * order.
  */
 export const CASTER_ROLE_ORDER: readonly Role[] = ['RANGED_DPS', 'MELEE_DPS', 'HEALER', 'TANK'];
 

@@ -19,11 +19,11 @@ called the Magic wand at first, and only did step 2.
    assignment (`pluginKey` "autosort-buffs"): running Autosort again rewrites it, never adds a
    second. If it was edited by hand since, Autosort asks before writing over it.
 5. **Writes the raid's assignments**, one per boss, when the event's location (or name) names one
-   of the version's raids: the API runs that raid's scripts on the new groups (who tanks what,
-   who removes which debuff from which groups; `assistant-api/src/game/raid-scripts/README.md`).
-   Owned the same way (`pluginKey` "raid/<raid>/<boss>"), and the same question before writing
-   over any edited by hand. What a script couldn't do ("Nobody to tank Mave Whisperwind") ends the
-   note.
+   of the version's raids: the API runs that raid's scripts on the new groups (who removes which
+   debuff, who interrupts, who does a job, as the **forever-raid-bosses** skill says;
+   `assistant-api/src/game/raid-scripts/README.md`). Owned the same way (`pluginKey`
+   "raid/<raid>/<boss>"), and the same question before writing over any edited by hand. What a
+   script couldn't do ("Only 1 of 2 to interrupt Kathris the Haunted") ends the note.
 
 The groups save by themselves a moment later, like a drag. A note over the page then says how it
 came out ("Picked 7 from the bench (2 Officers first). Tanks 1/1, … With a Shaman: Healers 3/3.

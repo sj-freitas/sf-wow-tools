@@ -429,7 +429,7 @@ export interface RaidAssignmentsResult {
   /** Those edited by hand, kept as they are: "Council of Thorns: Tanks, poisons". */
   kept: string[];
   removed: number;
-  /** What the scripts couldn't do: "Council of Thorns: Nobody to tank Mave Whisperwind." */
+  /** What the scripts couldn't do: "Kathris the Haunted: Only 1 of 2 to interrupt …". */
   notes: string[];
 }
 

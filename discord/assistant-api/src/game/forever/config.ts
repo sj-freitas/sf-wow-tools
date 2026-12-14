@@ -32,14 +32,33 @@ export default defineGame({
   // resisted, their bosses and what the setup's Autosort assigns for each. A raid that opens: add
   // its file and list it here.
   raids: [barrowDeeps, hyjalSummit],
-  // Who removes what, for the raids' `cures` scripts. Classic's spells (Remove Curse, Remove Lesser
-  // Curse, Cure Poison, Purify, Cleanse, Cure Disease, Dispel Magic), not checked in Forever.
+  // Who removes what, best first, for the raids' `cures` scripts (at most 3 each, never a tank,
+  // healers first among equals). The forever-raid-bosses skill is the source: change it there.
+  // Classic's spells (Remove Curse, Cure Poison, Purify, Cleanse, Cure Disease, Dispel Magic),
+  // not checked in Forever.
   cures: {
-    curse: ['Druid', 'Mage'],
+    // Boomkins and Resto druids first (Sérgio, 2026-12-14), then mages and other druids.
+    curse: [
+      { class: 'Druid', role: 'RANGED_DPS' },
+      { class: 'Druid', role: 'HEALER' },
+      'Mage',
+      'Druid',
+    ],
     poison: ['Druid', 'Paladin', 'Shaman'],
-    disease: ['Paladin', 'Priest', 'Shaman'],
-    magic: ['Paladin', 'Priest'],
+    disease: ['Priest', 'Paladin', 'Shaman'],
+    magic: ['Priest', 'Paladin'],
   },
+  // Poisons are a totem's, as there is a shaman in each group (Sérgio, 2026-12-14): its group's
+  // first shaman drops it; only groups without one get someone from `cures`.
+  cureTotems: { poison: { class: 'Shaman', totem: 'Poison Cleansing Totem' } },
+  // Who interrupts, best first (Sérgio, 2026-12-14): Elemental shamans, rogues, warriors,
+  // Enhancement shamans. Never a tank.
+  interrupts: [
+    { class: 'Shaman', role: 'RANGED_DPS' },
+    'Rogue',
+    'Warrior',
+    { class: 'Shaman', role: 'MELEE_DPS' },
+  ],
   // Each server's name and the gameplay rules it enforces (several could share one; features
   // gate on the rule set, not the name, e.g. bios need 'RP'), and the armory's name for that rule
   // set (/data/wow/ruleset/<id>: 1 PvP, 2 Normal, 3 Roleplay, 15 Roleplay PvP; no Hardcore yet,

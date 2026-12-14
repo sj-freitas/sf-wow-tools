@@ -16,17 +16,16 @@ const jobsOf = (plan: ReturnType<typeof planBuffs>) =>
   Object.fromEntries(plan.lines.map((line) => [line.entryIds[0], line.task]));
 
 describe('Autosort: who buffs what (Forever)', () => {
-  it('shares the raid-wide casts out among a class, each with a backup, DPS casting first', () => {
+  it('shares the groups out among the priests, DPS taking the bigger run', () => {
     const plan = planBuffs([
       member('HolyPriest', 'Priest', 'HEALER', 1),
       member('ShadowPriest', 'Priest', 'RANGED_DPS', 2),
       member('Mage', 'Mage', 'RANGED_DPS', 2),
+      member('Rogue', 'Rogue', 'MELEE_DPS', 3),
     ]);
     assert.deepEqual(jobsOf(plan), {
-      ShadowPriest:
-        'casts Prayer of Fortitude; backs up Prayer of Spirit; casts Prayer of Shadow Protection',
-      HolyPriest:
-        'backs up Prayer of Fortitude; casts Prayer of Spirit; backs up Prayer of Shadow Protection',
+      ShadowPriest: 'buffs Fortitude, Spirit and Shadow Protection (groups 1–2)',
+      HolyPriest: 'buffs Fortitude, Spirit and Shadow Protection (group 3)',
       Mage: 'casts Arcane Brilliance',
     });
     // No druid, and no shaman for the raid totems.
@@ -163,5 +162,19 @@ describe('Autosort: who buffs what (Forever)', () => {
       member(`Paladin${i}`, 'Paladin', 'HEALER', Math.floor(i / 5) + 1),
     );
     assert.ok(planBuffs(paladins).lines.length <= 30);
+  });
+
+  it('gives a priest each group when there are more priests than groups, and says when there is none', () => {
+    const plan = planBuffs([
+      member('P1', 'Priest', 'HEALER', 1),
+      member('P2', 'Priest', 'HEALER', 1),
+      member('P3', 'Priest', 'HEALER', 2),
+    ]);
+    assert.deepEqual(jobsOf(plan), {
+      P1: 'buffs Fortitude, Spirit and Shadow Protection (group 1)',
+      P2: 'buffs Fortitude, Spirit and Shadow Protection (group 2)',
+    });
+    const none = planBuffs([member('Mage', 'Mage', 'RANGED_DPS', 1)]);
+    assert.deepEqual(none.missing.slice(0, 3), ['Fortitude', 'Spirit', 'Shadow Protection']);
   });
 });

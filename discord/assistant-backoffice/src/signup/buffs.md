@@ -2,26 +2,28 @@
 
 Once the groups are sorted, the setup's Autosort (`autosort.md`) works out who buffs what in a
 WoW Forever raid and writes it as the event's **Buffs** assignment: one line per player with a
-job, their jobs in it as what they do ("Tearyn casts Prayer of Fortitude; backs up Prayer of
-Spirit"). The game facts behind it, and what is still unverified, are the repo's
+job, their jobs in it as what they do ("Tearyn buffs Fortitude, Spirit and Shadow Protection
+(groups 1–2)"). The game facts behind it, and what is still unverified, are the repo's
 **forever-buffs** skill (`.claude/skills/forever-buffs/SKILL.md`). The rules are `buffRules.ts`;
 `buffPlan.ts` applies them.
 
 ## What it assigns
 
-1. **Cast once for the raid** (Prayer of Fortitude, Prayer of Spirit and Prayer of Shadow
-   Protection; Gift of the Wild; Arcane Brilliance): each to one caster of its class, with the
-   next caster as **backup**. A class's casters share the buffs out, so three priests carry one
-   Prayer each. DPS cast first, then healers, then tanks (a DPS has the free global cooldowns to
-   rebuff someone who died); then setup order. Four of the five need a dropped book: we don't know
-   who learned it, which is one more reason for the backup.
-2. **Raid totems** (Windfury, Strength of Earth, Grace of Air): one shaman each, never two of the
+1. **Priests by groups** (Sérgio, 2026-12-14): the raid's groups in even runs, one run per
+   priest, and each priest buffs **Fortitude, Spirit and Shadow Protection** on theirs (4 groups
+   and 3 priests: 1–2, 3, 4). DPS priests take the bigger runs, then healers, then setup order.
+   More priests than groups: the rest have none.
+2. **Cast once for the raid** (Gift of the Wild; Arcane Brilliance): each to one caster of its
+   class, with the next caster as **backup**. DPS cast first, then healers, then tanks (a DPS has
+   the free global cooldowns to rebuff someone who died); then setup order. Both need a dropped
+   book: we don't know who learned it, which is one more reason for the backup.
+3. **Raid totems** (Windfury, Strength of Earth, Grace of Air): one shaman each, never two of the
    same element on one shaman (Windfury and Grace of Air are both Air), spread out: each goes to
    the shaman with that element free who owns the fewest. Melee shamans first (the totems reach
    30 yd), then healers, then the rest.
-3. **Per group**: each shaman's **Mana Spring** for their own group (a second shaman in the same
+4. **Per group**: each shaman's **Mana Spring** for their own group (a second shaman in the same
    group: **Healing Stream**, as the same totem twice doesn't stack).
-4. **Paladin auras**, by what the paladin's group is:
+5. **Paladin auras**, by what the paladin's group is:
    - a **melee group** (it has a tank or a melee DPS): an aura for that group, **Devotion**, then
      **Retribution**, then **Concentration** for a second and third paladin there;
    - a **caster group** (only ranged DPS and healers): a **resistance aura for the whole raid**
@@ -38,7 +40,7 @@ Spirit"). The game facts behind it, and what is still unverified, are the repo's
    knows, it is Shadow, then Fire, then Frost (`DEFAULT_RESISTANCES`), and Autosort's note says
    the location named none.
 
-5. **Greater Blessings**: each paladin's line says what Pally Power has them give (step 3 sets it
+6. **Greater Blessings**: each paladin's line says what Pally Power has them give (step 3 sets it
    from the groups, as Suggest does). Raid Sort's Send Blessings sets them in PallyPower.
 
 Not assigned: Battle Shout, Trueshot Aura, Leader of the Pack and Moonkin (being there is enough),

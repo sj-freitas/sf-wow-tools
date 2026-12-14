@@ -38,7 +38,7 @@ export interface RaidAssignmentsDto {
   kept: string[];
   /** How many it wrote before went, having nothing to say now. */
   removed: number;
-  /** What the scripts couldn't do: "Council of Thorns: Nobody to tank Mave Whisperwind." */
+  /** What the scripts couldn't do: "Kathris the Haunted: Only 1 of 2 to interrupt …". */
   notes: string[];
 }
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -239,7 +239,11 @@ export class SignupAssignmentsService {
         };
       });
     const plan = raid
-      ? planRaidAssignments(raid, players, game?.cures)
+      ? planRaidAssignments(raid, players, {
+          cures: game?.cures,
+          cureTotems: game?.cureTotems,
+          interrupts: game?.interrupts,
+        })
       : { assignments: [], notes: [] };
     const saved = await this.saveRaidAssignments(event, plan.assignments, replaceEdited);
     return { raid: raid?.name ?? null, ...saved, notes: plan.notes };

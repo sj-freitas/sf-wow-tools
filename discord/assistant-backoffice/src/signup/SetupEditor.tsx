@@ -825,7 +825,7 @@ export function SetupEditor({
                 (rule, i) => `(${i + 1}) ${rule.why}`,
               ).join(
                 ' ',
-              )} Last, it sets Pally Power from the groups and writes who buffs what as the Buffs assignment, replacing the one it wrote before. When the event's location names a raid (Hyjal, Barrow Deeps), it also writes that raid's assignments, one per boss: who tanks what, who removes which debuff from which groups. Autosort asks before replacing any of them edited by hand.`}
+              )} Last, it sets Pally Power from the groups and writes who buffs what as the Buffs assignment, replacing the one it wrote before. When the event's location names a raid (Hyjal, Barrow Deeps), it also writes that raid's assignments, one per boss: who removes which debuff, who interrupts, who does a job. Autosort asks before replacing any of them edited by hand.`}
           </Help>
         </div>
       </div>

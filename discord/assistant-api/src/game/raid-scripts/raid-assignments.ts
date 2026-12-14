@@ -1,7 +1,7 @@
 import type { SignupAssignmentScope } from '@prisma/client';
 import { MAX_LINES, type AssignmentLine } from '../../signup/assignment-lines';
 import { raidKey, type RaidConfig } from '../game-config';
-import { runScript, scriptTitle, type Cures, type RaidPlayer, type ScriptUse } from './scripts';
+import { runScript, scriptTitle, type RaidPlayer, type RaidRules, type ScriptUse } from './scripts';
 
 /**
  * A raid's assignments, worked out from its config (`src/game/<version>/raids/`): one for the raid
@@ -20,7 +20,7 @@ export interface PlannedAssignment {
   scope: Extract<SignupAssignmentScope, 'RAID' | 'BOSS'>;
   /** The raid's or the boss's name. */
   scopeLabel: string;
-  /** Its scripts' titles: "Tanks, poisons". */
+  /** Its scripts' titles: "Interrupts, curses". */
   title: string;
   lines: AssignmentLine[];
 }
@@ -28,7 +28,7 @@ export interface PlannedAssignment {
 export interface RaidPlan {
   /** Only those with at least one line. */
   assignments: PlannedAssignment[];
-  /** What a script couldn't do, after its boss's name: "Council of Thorns: Nobody to tank …". */
+  /** What a script couldn't do, after its boss's name: "Kathris the Haunted: Nobody to …". */
   notes: string[];
 }
 
@@ -57,13 +57,16 @@ export function raidOf(
   return null;
 }
 
-/** Runs the raid's scripts on who is in the groups (in group and slot order). */
+/**
+ * Runs the raid's scripts on who is in the groups (in group and slot order), with the version's
+ * rules on who removes and interrupts what (`rules`: its `cures`, `cureTotems`, `interrupts`).
+ */
 export function planRaidAssignments(
   raid: RaidConfig,
   players: readonly RaidPlayer[],
-  cures: Cures = {},
+  rules: RaidRules = {},
 ): RaidPlan {
-  const context = { players, cures };
+  const context = { ...rules, players };
   const parts: {
     key: string;
     scope: PlannedAssignment['scope'];
@@ -105,7 +108,7 @@ export function planRaidAssignments(
       key: part.key,
       scope: part.scope,
       scopeLabel: part.label,
-      // "Tanks, poisons": the first as it is, the rest in lower case.
+      // "Interrupts, curses": the first as it is, the rest in lower case.
       title: titles.map((title, i) => (i === 0 ? title : title.toLowerCase())).join(', '),
       lines: lines.slice(0, MAX_LINES),
     });

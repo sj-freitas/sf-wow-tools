@@ -1,5 +1,13 @@
 import { REGIONS, type RegionId } from '../config/regions';
-import { CURE_TYPES, scriptUseProblems, type Cures, type ScriptUse } from './raid-scripts/scripts';
+import {
+  CURE_TYPES,
+  ROLES,
+  scriptUseProblems,
+  type CureTotems,
+  type Cures,
+  type ScriptUse,
+  type Who,
+} from './raid-scripts/scripts';
 
 /**
  * What a version of the game looks like. Each version lives in its own directory,
@@ -183,10 +191,15 @@ export interface GameConfig<C extends string = string> {
    */
   raids?: readonly RaidConfig[];
   /**
-   * Which classes remove each kind of debuff (curse, poison, disease, magic), for the raids'
-   * `cures` scripts. Left out: nobody, and those scripts say so.
+   * Who removes each kind of debuff (curse, poison, disease, magic), best first, for the raids'
+   * `cures` scripts: classes, or a class as a role ("Druid" as RANGED_DPS for a Boomkin). Left
+   * out: nobody, and those scripts say so.
    */
   cures?: Cures;
+  /** A kind of debuff a totem removes for its group, before anyone is asked to (`cures` scripts). */
+  cureTotems?: CureTotems;
+  /** Who interrupts, best first, for the raids' `interrupts` scripts. Left out: nobody. */
+  interrupts?: readonly Who[];
   /**
    * The servers a guild of this version can be on, per region (the regions of `config/regions.ts`),
    * by name, each with its rule set. A region with no entry is not available for this version.
@@ -263,6 +276,15 @@ export function gameConfigProblems(config: unknown): string[] {
 
   if (game.raids !== undefined) problems.push(...raidProblems(game.raids));
   if (game.cures !== undefined) problems.push(...cureProblems(game.cures, game.classes));
+  if (game.cureTotems !== undefined) {
+    problems.push(...cureTotemProblems(game.cureTotems, game.classes));
+  }
+  if (game.interrupts !== undefined) {
+    problems.push(...whoProblems(game.interrupts, game.classes, 'interrupts'));
+  }
+  if (game.raids !== undefined && Array.isArray(game.raids)) {
+    problems.push(...taskClassProblems(game.raids, game.classes));
+  }
 
   if (
     game.logsLink !== undefined &&
@@ -431,19 +453,86 @@ function assignmentProblems(assignments: unknown, where: string): string[] {
   );
 }
 
-/** What is wrong with a version's `cures`: kinds of debuff, each with some of its classes. */
+const classNames = (classes: unknown): string[] =>
+  classes && typeof classes === 'object' ? Object.keys(classes) : [];
+
+/** What is wrong with a list of who does a job: classes, or a class with a role. */
+function whoProblems(list: unknown, classes: unknown, where: string): string[] {
+  if (!Array.isArray(list)) return [`${where} must be a list of classes, or a class with a role`];
+  const known = classNames(classes);
+  return list.flatMap((who: unknown): string[] => {
+    const entry =
+      typeof who === 'string'
+        ? { class: who }
+        : (who as Partial<{ class: unknown; role: unknown }>);
+    if (!entry || typeof entry !== 'object' || typeof entry.class !== 'string') {
+      return [`${where}: each must be a class, or a class with a role`];
+    }
+    return [
+      ...(known.includes(entry.class)
+        ? []
+        : [`${where} names "${entry.class}", which is not a class`]),
+      ...(typeof who === 'string' || ROLES.includes(entry.role as never)
+        ? []
+        : [`${where}: ${entry.class}'s role must be one of ${ROLES.join(', ')}`]),
+    ];
+  });
+}
+
+/** What is wrong with a version's `cures`: kinds of debuff, each with who removes it. */
 function cureProblems(cures: unknown, classes: unknown): string[] {
   if (!cures || typeof cures !== 'object' || Array.isArray(cures)) {
-    return ['cures must say, per kind of debuff, which classes remove it'];
+    return ['cures must say, per kind of debuff, who removes it'];
   }
-  const known = classes && typeof classes === 'object' ? Object.keys(classes) : [];
-  return Object.entries(cures).flatMap(([type, removers]: [string, unknown]) => {
+  return Object.entries(cures).flatMap(([type, removers]: [string, unknown]) =>
+    (CURE_TYPES as readonly string[]).includes(type)
+      ? whoProblems(removers, classes, `cures: ${type}`)
+      : [`cures: "${type}" is not one of ${CURE_TYPES.join(', ')}`],
+  );
+}
+
+/** What is wrong with a version's `cureTotems`: kinds of debuff, each a class and its totem. */
+function cureTotemProblems(totems: unknown, classes: unknown): string[] {
+  if (!totems || typeof totems !== 'object' || Array.isArray(totems)) {
+    return ['cureTotems must say, per kind of debuff, which class drops which totem'];
+  }
+  const known = classNames(classes);
+  return Object.entries(totems).flatMap(([type, value]: [string, unknown]) => {
     if (!(CURE_TYPES as readonly string[]).includes(type)) {
-      return [`cures: "${type}" is not one of ${CURE_TYPES.join(', ')}`];
+      return [`cureTotems: "${type}" is not one of ${CURE_TYPES.join(', ')}`];
     }
-    if (!Array.isArray(removers)) return [`cures: ${type} must be a list of classes`];
-    return removers
-      .filter((name) => !known.includes(name as string))
-      .map((name) => `cures: ${type} names "${String(name)}", which is not a class`);
+    const totem = value as Partial<{ class: unknown; totem: unknown }> | null;
+    if (!totem || typeof totem.totem !== 'string' || totem.totem.trim() === '') {
+      return [`cureTotems: ${type} must name its totem`];
+    }
+    return typeof totem.class === 'string' && known.includes(totem.class)
+      ? []
+      : [`cureTotems: ${type}'s class must be a class`];
+  });
+}
+
+/** A raid's `task` scripts may only name the version's classes. */
+function taskClassProblems(raids: readonly unknown[], classes: unknown): string[] {
+  const known = classNames(classes);
+  return raids.flatMap((value) => {
+    const raid = value as Partial<RaidConfig> | null;
+    if (!raid || typeof raid !== 'object') return [];
+    const listed = (value: unknown): readonly ScriptUse[] =>
+      Array.isArray(value) ? (value as ScriptUse[]) : [];
+    const uses = [
+      ...listed(raid.assignments),
+      ...(Array.isArray(raid.bosses)
+        ? (raid.bosses as (BossConfig | null)[]).flatMap((boss) => listed(boss?.assignments))
+        : []),
+    ];
+    return uses.flatMap((use): string[] =>
+      use?.script === 'task' && Array.isArray(use.classes)
+        ? use.classes
+            .filter((name: unknown) => typeof name === 'string' && !known.includes(name))
+            .map(
+              (name: string) => `${String(raid.name)}: task names "${name}", which is not a class`,
+            )
+        : [],
+    );
   });
 }

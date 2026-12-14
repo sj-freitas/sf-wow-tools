@@ -1,12 +1,33 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { Role } from '@prisma/client';
-import { groupsText, runScript, scriptTitle, scriptUseProblems, type RaidPlayer } from './scripts';
+import {
+  groupsText,
+  runScript,
+  scriptTitle,
+  scriptUseProblems,
+  type RaidPlayer,
+  type RaidRules,
+} from './scripts';
 
-const CURES = {
-  curse: ['Druid', 'Mage'],
-  poison: ['Druid', 'Paladin', 'Shaman'],
-  magic: ['Paladin', 'Priest'],
+const RULES: RaidRules = {
+  cures: {
+    curse: [
+      { class: 'Druid', role: 'RANGED_DPS' },
+      { class: 'Druid', role: 'HEALER' },
+      'Mage',
+      'Druid',
+    ],
+    poison: ['Druid', 'Paladin', 'Shaman'],
+    magic: ['Priest', 'Paladin'],
+  },
+  cureTotems: { poison: { class: 'Shaman', totem: 'Poison Cleansing Totem' } },
+  interrupts: [
+    { class: 'Shaman', role: 'RANGED_DPS' },
+    'Rogue',
+    'Warrior',
+    { class: 'Shaman', role: 'MELEE_DPS' },
+  ],
 };
 
 let next = 0;
@@ -27,7 +48,7 @@ const player = (
 });
 
 const run = (use: Parameters<typeof runScript>[0], players: RaidPlayer[]) =>
-  runScript(use, { players, cures: CURES });
+  runScript(use, { ...RULES, players });
 
 describe('the tanks script', () => {
   it('gives each target a tank and a raid marker, in order', () => {
@@ -88,22 +109,65 @@ describe('the tank-swap script', () => {
 });
 
 describe('the cures script', () => {
-  it('shares the groups among who can remove it, healers first, never a tank', () => {
-    const { lines } = run({ script: 'cures', type: 'magic', debuff: 'Fel Kindling' }, [
+  const line = (l: { entryIds: string[]; task: string }) => `${l.entryIds.join(', ')} ${l.task}`;
+
+  it("names at most 3 who can remove it, in the version's order, no groups, never a tank", () => {
+    const { lines, notes } = run({ script: 'cures', type: 'magic', debuff: 'Fel Kindling' }, [
       player('Prot', 'Paladin', 'TANK', 1),
+      player('Holy2', 'Paladin', 'HEALER', 1),
       player('Shadow', 'Priest', 'RANGED_DPS', 1),
       player('Holy', 'Priest', 'HEALER', 2),
-      player('Holy2', 'Paladin', 'HEALER', 3),
-      player('Rogue', 'Rogue', 'MELEE_DPS', 4),
+      player('Holy3', 'Paladin', 'HEALER', 3),
     ]);
-    assert.deepEqual(
-      lines.map((line) => `${line.entryIds[0]} ${line.task}`),
-      [
-        'id-Holy removes Fel Kindling (magic) from groups 1–2',
-        'id-Holy2 removes Fel Kindling (magic) from group 3',
-        'id-Shadow removes Fel Kindling (magic) from group 4',
-      ],
-    );
+    // Priests first (healers first among them), then paladins; a fourth isn't needed.
+    assert.deepEqual(lines.map(line), ['id-Holy, id-Shadow, id-Holy2 remove Fel Kindling (magic)']);
+    assert.deepEqual(notes, []);
+  });
+
+  it('asks Boomkins, then Resto druids, then mages to remove curses', () => {
+    const { lines } = run({ script: 'cures', type: 'curse', debuff: 'Tortured Mind' }, [
+      player('Mage', 'Mage', 'RANGED_DPS', 1),
+      player('Feral', 'Druid', 'MELEE_DPS', 1),
+      player('Resto', 'Druid', 'HEALER', 2),
+      player('Boomkin', 'Druid', 'RANGED_DPS', 3),
+      player('Bear', 'Druid', 'TANK', 3),
+    ]);
+    assert.deepEqual(lines.map(line), [
+      'id-Boomkin, id-Resto, id-Mage remove Tortured Mind (curse)',
+    ]);
+  });
+
+  it('says "removes" for one', () => {
+    const { lines } = run({ script: 'cures', type: 'curse' }, [
+      player('Mage', 'Mage', 'RANGED_DPS', 1),
+    ]);
+    assert.deepEqual(lines.map(line), ['id-Mage removes curses']);
+  });
+
+  it("has each group's shaman drop Poison Cleansing Totem, and nobody else when every group has one", () => {
+    const { lines, notes } = run({ script: 'cures', type: 'poison', debuff: 'Bloom' }, [
+      player('Resto', 'Shaman', 'HEALER', 1),
+      player('Resto2', 'Shaman', 'HEALER', 1),
+      player('Druid', 'Druid', 'HEALER', 1),
+      player('Enh', 'Shaman', 'MELEE_DPS', 2),
+    ]);
+    assert.deepEqual(lines.map(line), [
+      'id-Resto, id-Enh drop Poison Cleansing Totem for Bloom (poison)',
+    ]);
+    assert.deepEqual(notes, []);
+  });
+
+  it("asks the version's curers for poisons only when a group has no shaman", () => {
+    const { lines, notes } = run({ script: 'cures', type: 'poison', debuff: 'Bloom' }, [
+      player('Resto', 'Shaman', 'HEALER', 1),
+      player('Holy', 'Paladin', 'HEALER', 2),
+      player('Druid', 'Druid', 'HEALER', 3),
+    ]);
+    assert.deepEqual(lines.map(line), [
+      'id-Resto drops Poison Cleansing Totem for Bloom (poison)',
+      'id-Druid, id-Holy remove Bloom (poison)',
+    ]);
+    assert.deepEqual(notes, ['No Shaman in groups 2–3 for Poison Cleansing Totem.']);
   });
 
   it('says so when nobody can', () => {
@@ -122,6 +186,37 @@ describe('the cures script', () => {
   });
 });
 
+describe('the interrupts script', () => {
+  it('picks Elemental shamans, rogues, warriors, then Enhancement shamans, never a tank', () => {
+    const { lines, notes } = run(
+      { script: 'interrupts', target: 'Kathris the Haunted', count: 2 },
+      [
+        player('Prot', 'Warrior', 'TANK', 1),
+        player('Enh', 'Shaman', 'MELEE_DPS', 1),
+        player('Fury', 'Warrior', 'MELEE_DPS', 2),
+        player('Rogue', 'Rogue', 'MELEE_DPS', 3),
+        player('Ele', 'Shaman', 'RANGED_DPS', 4),
+        player('Mage', 'Mage', 'RANGED_DPS', 4),
+      ],
+    );
+    assert.deepEqual(lines, [
+      { entryIds: ['id-Ele', 'id-Rogue'], task: 'interrupt Kathris the Haunted', target: null },
+    ]);
+    assert.deepEqual(notes, []);
+  });
+
+  it('says how many it is short, and never asks anyone not listed', () => {
+    const { lines, notes } = run(
+      { script: 'interrupts', target: 'Kathris the Haunted', count: 2 },
+      [player('Enh', 'Shaman', 'MELEE_DPS', 1), player('Mage', 'Mage', 'RANGED_DPS', 1)],
+    );
+    assert.deepEqual(lines, [
+      { entryIds: ['id-Enh'], task: 'interrupts Kathris the Haunted', target: null },
+    ]);
+    assert.deepEqual(notes, ['Only 1 of 2 to interrupt Kathris the Haunted.']);
+  });
+});
+
 describe('the task script', () => {
   it('picks DPS, ranged first, as many as asked', () => {
     const { lines, notes } = run({ script: 'task', task: 'kill the Horrors', count: 3 }, [
@@ -133,6 +228,22 @@ describe('the task script', () => {
       { entryIds: ['id-Mage', 'id-Rogue'], task: 'kill the Horrors', target: null },
     ]);
     assert.deepEqual(notes, ['Only 2 of 3 to kill the Horrors.']);
+  });
+
+  it('keeps to the classes it is given', () => {
+    const { lines, notes } = run(
+      { script: 'task', task: 'spot the Horrors', count: 2, classes: ['Hunter'] },
+      [
+        player('Mage', 'Mage', 'RANGED_DPS', 1),
+        player('Hunter', 'Hunter', 'RANGED_DPS', 2),
+        player('Hunter2', 'Hunter', 'RANGED_DPS', 3),
+        player('Hunter3', 'Hunter', 'RANGED_DPS', 4),
+      ],
+    );
+    assert.deepEqual(lines, [
+      { entryIds: ['id-Hunter', 'id-Hunter2'], task: 'spot the Horrors', target: null },
+    ]);
+    assert.deepEqual(notes, []);
   });
 
   it('keeps to the roles it is given', () => {
@@ -169,6 +280,12 @@ describe('checking a script in a raid config', () => {
       /roles must/,
     );
     assert.match(scriptUseProblems({ script: 'tank-swap' }).join(), /on must say/);
+    assert.deepEqual(scriptUseProblems({ script: 'interrupts', target: 'Kathris', count: 2 }), []);
+    assert.match(scriptUseProblems({ script: 'interrupts' }).join(), /target must say/);
+    assert.match(
+      scriptUseProblems({ script: 'task', task: 'x', classes: [] }).join(),
+      /classes must/,
+    );
   });
 
   it('titles a script by its own name, or the one it is given', () => {

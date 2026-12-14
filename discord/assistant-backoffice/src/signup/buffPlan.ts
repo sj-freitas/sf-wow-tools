@@ -4,6 +4,7 @@ import {
   CASTER_GROUP_AURAS,
   CASTER_ROLE_ORDER,
   DEFAULT_RESISTANCES,
+  GROUP_CASTS,
   GROUP_WATER_TOTEMS,
   MELEE_GROUP_AURAS,
   MELEE_GROUP_ROLES,
@@ -50,8 +51,23 @@ export const MAX_TASK_LENGTH = 200;
 const byRole = (order: readonly Role[]) => (a: Buffer, b: Buffer) =>
   (a.role ? order.indexOf(a.role) : order.length) - (b.role ? order.indexOf(b.role) : order.length);
 
+/** "group 3", "groups 1–2", "groups 1, 3". */
+const groupsText = (groups: readonly number[]): string => {
+  if (groups.length === 1) return `group ${groups[0]}`;
+  const consecutive = groups.every((group, i) => i === 0 || group === groups[i - 1] + 1);
+  return consecutive
+    ? `groups ${groups[0]}–${groups[groups.length - 1]}`
+    : `groups ${groups.join(', ')}`;
+};
+
+/** "Ann", "Ann and Bo", "Ann, Bo and Cy". */
+const listed = (names: readonly string[]): string =>
+  names.length <= 1
+    ? names.join('')
+    : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+
 /**
- * Who buffs what: each raid-wide cast to a caster and a backup, each raid totem to a shaman, each
+ * Who buffs what: the priests' buffs by groups, each raid-wide cast to a caster and a backup, each raid totem to a shaman, each
  * shaman's Water totem to their own group, each paladin's aura (a melee group's for that group, a
  * caster group's a resistance aura for the raid, in the order `raid` wants them), and each
  * paladin's Greater Blessings as the Pally Power config (`blessings`, by paladin id) has them.
@@ -66,6 +82,23 @@ export function planBuffs(
   const missing: string[] = [];
   const ofClass = (className: string) =>
     members.filter((member) => member.characterClass === className);
+
+  // By groups: the class's casters share the groups out in even runs, the first the bigger ones.
+  const groups = [...new Set(members.map((member) => member.group))].sort((a, b) => a - b);
+  for (const { className, buffs } of GROUP_CASTS) {
+    const casters = [...ofClass(className)].sort(byRole(CASTER_ROLE_ORDER));
+    if (casters.length === 0) {
+      missing.push(...buffs);
+      continue;
+    }
+    const count = Math.min(casters.length, groups.length);
+    let next = 0;
+    for (let i = 0; i < count; i++) {
+      const size = Math.floor(groups.length / count) + (i < groups.length % count ? 1 : 0);
+      give(casters[i], `buffs ${listed(buffs)} (${groupsText(groups.slice(next, next + size))})`);
+      next += size;
+    }
+  }
 
   // Cast once for the raid: the class's casters share the buffs out, each with a backup.
   const classes = [...new Set(RAID_CASTS.map((cast) => cast.className))];
