@@ -1,3 +1,5 @@
+import { PALADIN_BLESSINGS, type PaladinBlessing } from '../game/game-config';
+
 /**
  * The Pally Power config an event's setup carries: which blessing each paladin gives each class,
  * and the players who get something else instead. Raid Sort's export writes it into the setup and
@@ -8,9 +10,9 @@
  * someone never has to rewrite it.
  */
 
-/** Pally Power's blessings, as a setup names them. */
-export const BLESSINGS = ['wisdom', 'might', 'kings', 'salvation', 'light', 'sanctuary'] as const;
-export type Blessing = (typeof BLESSINGS)[number];
+/** Pally Power's blessings, as a setup names them. Which ones a version has is its own config. */
+export const BLESSINGS = PALADIN_BLESSINGS;
+export type Blessing = PaladinBlessing;
 
 /** The classes a blessing can be set for (PallyPower's columns). */
 export const BLESSING_CLASSES = [

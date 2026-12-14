@@ -1,14 +1,15 @@
 import { Drawer } from '../Drawer';
+import { useGames } from '../game';
 import { Help } from '../Help';
 import { ClassMark } from '../ClassMark';
 import { XCircleIcon } from '../Icons';
 import { Select } from '../Select';
 import type { Guild } from '../types';
 import {
-  BLESSINGS,
   BLESSING_CLASSES,
   BLESSING_LABEL,
   blessingClassOf,
+  blessingsOf,
   isPaladin,
   type Blessing,
   type BlessingClass,
@@ -41,6 +42,9 @@ export function PallyPowerDrawer({
   onChange: (blessings: Blessings) => void;
   onClose: () => void;
 }) {
+  const games = useGames();
+  // Only the blessings this version of the game has (Forever has no Salvation).
+  const offered = (set?: Blessing | '') => blessingsOf(games, guild.gameVersion, set);
   const paladins = placed.filter(isPaladin);
   // Only the classes actually in the groups: a class nobody brings needs no blessing.
   const classes = BLESSING_CLASSES.filter((name) =>
@@ -111,7 +115,7 @@ export function PallyPowerDrawer({
                         aria-label={`${entryName(paladin)}: ${name.toLowerCase()}`}
                       >
                         <option value="">None</option>
-                        {BLESSINGS.map((blessing) => (
+                        {offered(config.classes[name]).map((blessing) => (
                           <option key={blessing} value={blessing}>
                             {BLESSING_LABEL[blessing]}
                           </option>
@@ -150,7 +154,7 @@ export function PallyPowerDrawer({
                         onChange={(value) => setPlayer(paladin.id, entryId, value)}
                         aria-label={`${player ? entryName(player) : 'Player'}: blessing`}
                       >
-                        {BLESSINGS.map((blessing) => (
+                        {offered(config.players[entryId]).map((blessing) => (
                           <option key={blessing} value={blessing}>
                             {BLESSING_LABEL[blessing]}
                           </option>
@@ -177,7 +181,11 @@ export function PallyPowerDrawer({
                       const name = blessingClassOf(player?.characterClass ?? null);
                       // Starts at what their class already gets, which is usually what you want to
                       // change by one step.
-                      setPlayer(paladin.id, entryId, (name && config.classes[name]) || 'wisdom');
+                      setPlayer(
+                        paladin.id,
+                        entryId,
+                        (name && config.classes[name]) || offered()[0],
+                      );
                     }}
                     disabled={addable.length === 0}
                     searchable={addable.length > 8}

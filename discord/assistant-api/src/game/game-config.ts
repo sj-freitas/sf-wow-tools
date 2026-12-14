@@ -9,6 +9,21 @@ import { REGIONS, type RegionId } from '../config/regions';
  * and to change shape.
  */
 
+/**
+ * The paladin blessings a version has, as a raid setup's Pally Power config names them
+ * (`signup-blessings.ts`, and the Raid Sort addon's `blessings`). PallyPower's own numbering, which
+ * the addon sends, is this order: Wisdom 1 … Sanctuary 6.
+ */
+export const PALADIN_BLESSINGS = [
+  'wisdom',
+  'might',
+  'kings',
+  'salvation',
+  'light',
+  'sanctuary',
+] as const;
+export type PaladinBlessing = (typeof PALADIN_BLESSINGS)[number];
+
 /** The roles a specialization can play; the same names the roster shows. */
 export const GAME_ROLES = ['Tank', 'Healer', 'Melee DPS', 'Ranged DPS'] as const;
 export type GameRole = (typeof GAME_ROLES)[number];
@@ -98,6 +113,14 @@ export interface GameConfig<C extends string = string> {
    */
   wowheadPath?: string;
   /**
+   * The paladin blessings this version has, in the order the raid setup's Pally Power config offers
+   * them. Left out means all of them; Forever has no Blessing of Salvation, so it lists the rest.
+   * A blessing a version doesn't list isn't offered when setting a config (one already set stays,
+   * so changing this never strands a config that has it). The addon itself takes all of them: the
+   * numbers it sends are PallyPower's, and the same addon runs on servers that have Salvation.
+   */
+  paladinBlessings?: readonly PaladinBlessing[];
+  /**
    * The servers a guild of this version can be on, per region (the regions of `config/regions.ts`),
    * by name, each with its rule set. A region with no entry is not available for this version.
    */
@@ -151,6 +174,24 @@ export function gameConfigProblems(config: unknown): string[] {
     problems.push(
       'armoryLink must be an https link (with {name}, {region}, {server} placeholders)',
     );
+  }
+
+  if (game.paladinBlessings !== undefined) {
+    const blessings = game.paladinBlessings;
+    if (!Array.isArray(blessings) || blessings.length === 0) {
+      problems.push(`paladinBlessings must be a list of ${PALADIN_BLESSINGS.join(', ')}`);
+    } else {
+      for (const blessing of blessings) {
+        if (!(PALADIN_BLESSINGS as readonly unknown[]).includes(blessing)) {
+          problems.push(
+            `paladinBlessings has "${String(blessing)}", which is not a blessing (${PALADIN_BLESSINGS.join(', ')})`,
+          );
+        }
+      }
+      if (new Set(blessings).size !== blessings.length) {
+        problems.push('paladinBlessings lists the same blessing twice');
+      }
+    }
   }
 
   if (

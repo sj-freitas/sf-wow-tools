@@ -361,6 +361,11 @@ export interface GameConfig {
   /** Battle.net namespace of its characters: set when "Load from armory" works for the version. */
   armoryNamespace?: string;
   /**
+   * The paladin blessings this version has, in the order the raid setup's Pally Power config offers
+   * them (`signup/blessings.ts`). Left out means all of them; Forever has no Salvation.
+   */
+  paladinBlessings?: string[];
+  /**
    * Servers a guild can be on, per region id, each with the rule set it enforces (several servers
    * can share one, e.g. `'Normal'`); a region that is missing is not available.
    */

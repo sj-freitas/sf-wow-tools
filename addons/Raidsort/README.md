@@ -188,7 +188,9 @@ the [PallyPower](https://www.curseforge.com/wow/addons/pally-power) addon:
 `classes` is the blessing each class gets from that paladin; `players` gives one player something
 else. Blessings are `wisdom`, `might`, `kings`, `salvation`, `light` and `sanctuary`; the classes
 are `WARRIOR`, `ROGUE`, `PRIEST`, `DRUID`, `PALADIN`, `HUNTER`, `MAGE`, `WARLOCK` and `SHAMAN`.
-Every name, paladin or player, must be in one of the groups.
+Every name, paladin or player, must be in one of the groups. Not every server has every blessing:
+**WoW Forever has no Blessing of Salvation**, and Guild Assistant only offers the ones your server
+has.
 
 Sending it needs PallyPower running and you as the raid leader or an assistant: PallyPower takes a
 config from nobody else. It goes to every paladin in the raid the same way PallyPower's own

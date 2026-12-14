@@ -1,3 +1,4 @@
+import type { GameConfig } from '../types';
 import type { Entry } from './signupApi';
 
 /**
@@ -52,6 +53,24 @@ export function blessingClassOf(characterClass: string | null): BlessingClass | 
   return name && (BLESSING_CLASSES as readonly string[]).includes(name)
     ? (name as BlessingClass)
     : null;
+}
+
+/**
+ * The blessings a guild's version has, in its own order: its config's `paladinBlessings`, or all of
+ * them for a version that doesn't say (Forever has no Salvation, so it lists the rest). `set` is a
+ * blessing already chosen, kept in the list even if the version no longer has it, so a config set
+ * before it changed still shows what it says.
+ */
+export function blessingsOf(
+  games: readonly GameConfig[],
+  gameVersion: string,
+  set?: Blessing | '',
+): Blessing[] {
+  // The version's own config (`gameOf`, inlined: this file stays free of React, as the addon
+  // export imports it too and its test runs outside the app).
+  const allowed = games.find((game) => game.gameVersion === gameVersion)?.paladinBlessings;
+  if (!allowed) return [...BLESSINGS];
+  return BLESSINGS.filter((blessing) => allowed.includes(blessing) || blessing === set);
 }
 
 /** Whose blessings there are to set: only a paladin gives them. */

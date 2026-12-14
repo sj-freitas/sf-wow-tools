@@ -119,6 +119,20 @@ describe('checking a config', () => {
     assert.match(gameConfigProblems(config).join(), /requiresLastName must be true or false/);
   });
 
+  it('has paladinBlessings as an optional list of the blessings it knows', () => {
+    const config = valid();
+    // Left out means every blessing; Forever lists the rest because it has no Salvation.
+    assert.equal(config.paladinBlessings, undefined);
+    config.paladinBlessings = ['wisdom', 'might', 'kings', 'light', 'sanctuary'];
+    assert.deepEqual(gameConfigProblems(config), []);
+    config.paladinBlessings = ['wisdom', 'horn of lordaeron'];
+    assert.match(gameConfigProblems(config).join(), /"horn of lordaeron", which is not a blessing/);
+    config.paladinBlessings = ['might', 'might'];
+    assert.match(gameConfigProblems(config).join(), /the same blessing twice/);
+    config.paladinBlessings = [];
+    assert.match(gameConfigProblems(config).join(), /paladinBlessings must be a list/);
+  });
+
   it('has armoryLink as an optional https link', () => {
     const config = valid();
     config.armoryLink = 'https://armory.example/{region}/{server}/{name}';
