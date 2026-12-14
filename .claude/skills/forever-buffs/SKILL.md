@@ -150,6 +150,10 @@ Seen nowhere first-hand; check in game before an algorithm depends on them:
   only within some range.
 - Whether Leader of the Pack and Moonkin's 3% crit stack (the guides disagree).
 - Whether two paladins' identical auras stack.
+- Whether Shadow Resistance Aura stacks with Prayer of Shadow Protection, and Fire or Frost
+  Resistance Aura with the shaman's totem of the same school. The planner gives caster groups'
+  paladins Shadow first all the same; if they don't stack, Shadow Resistance Aura is wasted
+  while a priest keeps Prayer of Shadow Protection up.
 - Blood Pact's reach (guides only).
 - Windfury Totem with Windfury Weapon or Flametongue Weapon on the same shaman: the guides contradict
   each other (doesn't change who gets assigned what).
@@ -168,8 +172,11 @@ Seen nowhere first-hand; check in game before an algorithm depends on them:
   `buffPlan.ts` (`planBuffs`), explained in `buffs.md`, all in
   `discord/assistant-backoffice/src/signup/`. The setup's Autosort runs it after sorting the
   groups and writes the result as the event's **Buffs** assignment (one it owns and rewrites).
-  It covers kinds 1, 2 (from Pally Power), 3 (the raid totems) and 4 (Water totems and auras);
-  per-fight utility is left to the players.
+  It covers kinds 1, 2 (from Pally Power), 3 (the raid totems, and a resistance aura from each
+  paladin in a group of only ranged DPS and healers: Shadow, then Fire, then Frost, as Sérgio
+  asked on 2026-12-14, since Devotion does little for casters) and 4 (Water totems, and the
+  auras of paladins in a group with a tank or melee DPS); per-fight utility is left to the
+  players.
 - Into the game: **Export for addon** (`addonExport.ts`; the contract is
   `addons/dev/Raidsort/export.fixture.lua`) carries `blessings`, which Raid Sort's Send Blessings
   hands to PallyPower, and the event's assignments as `messages`, which Raid Sort posts as raid

@@ -71,9 +71,31 @@ describe('Autosort: who buffs what (Forever)', () => {
     const jobs = jobsOf(plan);
     assert.match(jobs.Shaman1, /Mana Spring Totem \(group 3\)/);
     assert.match(jobs.Shaman2, /Healing Stream Totem \(group 3\)/);
+    // Group 3 has a tank, so it is a melee group: Devotion, then Retribution.
     assert.equal(jobs.Paladin1, 'runs Devotion Aura (group 3)');
-    assert.equal(jobs.Paladin2, 'runs Concentration Aura (group 3)');
+    assert.equal(jobs.Paladin2, 'runs Retribution Aura (group 3)');
     assert.equal(jobs.Paladin3, 'runs Devotion Aura (group 4)');
+  });
+
+  it('a caster group’s paladin runs a resistance aura for the raid, Shadow first', () => {
+    const plan = planBuffs([
+      member('Warrior', 'Warrior', 'TANK', 1),
+      member('TankGroupPaladin', 'Paladin', 'HEALER', 1),
+      member('Holy1', 'Paladin', 'HEALER', 2),
+      member('Mage', 'Mage', 'RANGED_DPS', 2),
+      member('Holy2', 'Paladin', 'HEALER', 3),
+      member('Holy3', 'Paladin', 'HEALER', 4),
+      member('Holy4', 'Paladin', 'HEALER', 4),
+      member('Holy5', 'Paladin', 'HEALER', 4),
+    ]);
+    const jobs = jobsOf(plan);
+    assert.equal(jobs.TankGroupPaladin, 'runs Devotion Aura (group 1)');
+    assert.equal(jobs.Holy1, 'runs Shadow Resistance Aura (raid)');
+    assert.equal(jobs.Holy2, 'runs Fire Resistance Aura (raid)');
+    assert.equal(jobs.Holy3, 'runs Frost Resistance Aura (raid)');
+    // Every resistance aura is running: the rest are for their own group.
+    assert.equal(jobs.Holy4, 'runs Concentration Aura (group 4)');
+    assert.equal(jobs.Holy5, 'runs Devotion Aura (group 4)');
   });
 
   it('adds each paladin’s Greater Blessings from the Pally Power config', () => {
@@ -89,9 +111,12 @@ describe('Autosort: who buffs what (Forever)', () => {
     );
     assert.equal(
       jobs.Paladin1,
-      'runs Devotion Aura (group 1); gives Greater Blessings of Might, Wisdom',
+      'runs Shadow Resistance Aura (raid); gives Greater Blessings of Might, Wisdom',
     );
-    assert.equal(jobs.Paladin2, 'runs Devotion Aura (group 2); gives Greater Blessing of Kings');
+    assert.equal(
+      jobs.Paladin2,
+      'runs Fire Resistance Aura (raid); gives Greater Blessing of Kings',
+    );
   });
 
   it('leaves out who has nothing to give, and says so when nobody does', () => {

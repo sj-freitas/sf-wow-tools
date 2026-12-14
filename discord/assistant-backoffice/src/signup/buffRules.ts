@@ -66,11 +66,33 @@ export const TOTEM_OWNER_ROLE_ORDER: readonly Role[] = [
 export const GROUP_WATER_TOTEMS: readonly string[] = ['Mana Spring Totem', 'Healing Stream Totem'];
 
 /**
- * Each paladin's aura, for their own group only: the group's first paladin runs the first, a
- * second the next, and so on (one aura of each kind per player counts).
+ * What makes a group a melee group: someone in it who stands at the boss and takes or deals the
+ * blows, where Devotion's armour and Retribution count. A group with neither (ranged DPS and
+ * healers) is a caster group.
  */
-export const GROUP_AURAS: readonly string[] = [
+export const MELEE_GROUP_ROLES: readonly Role[] = ['TANK', 'MELEE_DPS'];
+
+/**
+ * A melee group's paladin auras, which reach only their own group: the group's first paladin runs
+ * the first, a second the next (one aura of each kind per player counts).
+ */
+export const MELEE_GROUP_AURAS: readonly string[] = [
   'Devotion Aura',
-  'Concentration Aura',
   'Retribution Aura',
+  'Concentration Aura',
 ];
+
+/**
+ * A caster group's paladin runs a resistance aura instead: it reaches the whole raid within 30 yd,
+ * where Devotion would only give casters armour they seldom need (Sérgio, 2026-12-14). One paladin
+ * each, in this order, as the same aura twice doesn't stack. Which school a raid wants is per boss:
+ * put it first.
+ */
+export const RAID_RESISTANCE_AURAS: readonly string[] = [
+  'Shadow Resistance Aura',
+  'Fire Resistance Aura',
+  'Frost Resistance Aura',
+];
+
+/** A caster group's paladin once every resistance aura is running: for their own group. */
+export const CASTER_GROUP_AURAS: readonly string[] = ['Concentration Aura', 'Devotion Aura'];

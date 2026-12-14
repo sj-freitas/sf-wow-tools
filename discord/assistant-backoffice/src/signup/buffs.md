@@ -20,15 +20,22 @@ Spirit"). The game facts behind it, and what is still unverified, are the repo's
    the shaman with that element free who owns the fewest. Melee shamans first (the totems reach
    30 yd), then healers, then the rest.
 3. **Per group**: each shaman's **Mana Spring** for their own group (a second shaman in the same
-   group: **Healing Stream**, as the same totem twice doesn't stack), and each paladin's aura for
-   their own group: **Devotion**, then **Concentration**, then **Retribution** for a second and
-   third paladin in the same group.
-4. **Greater Blessings**: each paladin's line says what Pally Power has them give (step 3 sets it
+   group: **Healing Stream**, as the same totem twice doesn't stack).
+4. **Paladin auras**, by what the paladin's group is:
+   - a **melee group** (it has a tank or a melee DPS): an aura for that group, **Devotion**, then
+     **Retribution**, then **Concentration** for a second and third paladin there;
+   - a **caster group** (only ranged DPS and healers): a **resistance aura for the whole raid**
+     (30 yd), the first nobody runs yet: **Shadow**, then **Fire**, then **Frost**. Devotion's
+     armour does little for casters, and a resistance aura reaches everyone (Sérgio, 2026-12-14).
+     Once all three are running, **Concentration**, then **Devotion**, for their own group.
+
+   Which resistance a raid needs is per boss: put its school first in `RAID_RESISTANCE_AURAS`.
+
+5. **Greater Blessings**: each paladin's line says what Pally Power has them give (step 3 sets it
    from the groups, as Suggest does). Raid Sort's Send Blessings sets them in PallyPower.
 
 Not assigned: Battle Shout, Trueshot Aura, Leader of the Pack and Moonkin (being there is enough),
-and the per-fight utility (Tremor, Poison or Disease Cleansing, Grounding, resistance totems and
-auras). A shaman's free Earth or Air slot is theirs for those. The note says which raid buffs or
+and the per-fight utility (Tremor, Poison or Disease Cleansing, Grounding, resistance totems). A shaman's free Earth or Air slot is theirs for those. The note says which raid buffs or
 totems nobody in the groups can give ("Nobody for: Gift of the Wild").
 
 An assignment holds at most 30 lines of 200 characters (the API's `assignment-lines.ts`); the plan

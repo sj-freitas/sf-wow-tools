@@ -1,10 +1,13 @@
 import type { Role } from '../types';
 import { BLESSING_LABEL, type Blessing, type Blessings } from './blessings.ts';
 import {
+  CASTER_GROUP_AURAS,
   CASTER_ROLE_ORDER,
-  GROUP_AURAS,
   GROUP_WATER_TOTEMS,
+  MELEE_GROUP_AURAS,
+  MELEE_GROUP_ROLES,
   RAID_CASTS,
+  RAID_RESISTANCE_AURAS,
   RAID_TOTEMS,
   TOTEM_OWNER_ROLE_ORDER,
   type TotemElement,
@@ -44,8 +47,9 @@ const byRole = (order: readonly Role[]) => (a: Buffer, b: Buffer) =>
 
 /**
  * Who buffs what: each raid-wide cast to a caster and a backup, each raid totem to a shaman, each
- * shaman's Water totem and each paladin's aura to their own group, and each paladin's Greater
- * Blessings as the Pally Power config (`blessings`, by paladin id) has them.
+ * shaman's Water totem to their own group, each paladin's aura (a melee group's for that group, a
+ * caster group's a resistance aura for the raid), and each paladin's Greater Blessings as the Pally
+ * Power config (`blessings`, by paladin id) has them.
  */
 export function planBuffs(members: readonly Buffer[], blessings: Blessings = {}): BuffPlan {
   const jobs = new Map<string, string[]>();
@@ -84,17 +88,37 @@ export function planBuffs(members: readonly Buffer[], blessings: Blessings = {})
     give(owner, `drops ${totem} (raid)`);
   }
 
-  // Per group: each shaman's Water totem and each paladin's aura reach only their own group.
-  const perGroup = (className: string, verb: string, list: readonly string[]) => {
-    const seen = new Map<number, number>();
-    for (const member of ofClass(className)) {
-      const k = seen.get(member.group) ?? 0;
-      seen.set(member.group, k + 1);
-      if (k < list.length) give(member, `${verb} ${list[k]} (group ${member.group})`);
+  // Per group: each shaman's Water totem reaches only their own group.
+  const waterSeen = new Map<number, number>();
+  for (const shaman of ofClass('Shaman')) {
+    const k = waterSeen.get(shaman.group) ?? 0;
+    waterSeen.set(shaman.group, k + 1);
+    if (k < GROUP_WATER_TOTEMS.length) {
+      give(shaman, `drops ${GROUP_WATER_TOTEMS[k]} (group ${shaman.group})`);
     }
-  };
-  perGroup('Shaman', 'drops', GROUP_WATER_TOTEMS);
-  perGroup('Paladin', 'runs', GROUP_AURAS);
+  }
+
+  // Paladin auras. A melee group's paladin runs one for that group (Devotion first); a caster
+  // group's runs the first resistance aura nobody runs yet, for the whole raid, and once every one
+  // is running, one for their group.
+  const meleeGroups = new Set(
+    members
+      .filter((member) => member.role !== null && MELEE_GROUP_ROLES.includes(member.role))
+      .map((member) => member.group),
+  );
+  const resistances = [...RAID_RESISTANCE_AURAS];
+  const auraSeen = new Map<number, number>();
+  for (const paladin of ofClass('Paladin')) {
+    const melee = meleeGroups.has(paladin.group);
+    if (!melee && resistances.length > 0) {
+      give(paladin, `runs ${resistances.shift()} (raid)`);
+      continue;
+    }
+    const auras = melee ? MELEE_GROUP_AURAS : CASTER_GROUP_AURAS;
+    const k = auraSeen.get(paladin.group) ?? 0;
+    auraSeen.set(paladin.group, k + 1);
+    if (k < auras.length) give(paladin, `runs ${auras[k]} (group ${paladin.group})`);
+  }
 
   // Greater Blessings, as the Pally Power config has them (Send Blessings sets them in game).
   for (const paladin of ofClass('Paladin')) {
