@@ -421,6 +421,30 @@ export const saveOwnedAssignment = (
   input: AssignmentInput,
 ): Promise<void> => request('PUT', `${ev(guildId, eventId)}/owned-assignments/${key}`, input);
 
+/** What running the event's raid's scripts did (the API's `RaidAssignmentsDto`). */
+export interface RaidAssignmentsResult {
+  /** The raid the location (or name) names; null when it names none the version knows. */
+  raid: string | null;
+  written: number;
+  /** Those edited by hand, kept as they are: "Council of Thorns: Tanks, poisons". */
+  kept: string[];
+  removed: number;
+  /** What the scripts couldn't do: "Council of Thorns: Nobody to tank Mave Whisperwind." */
+  notes: string[];
+}
+
+/**
+ * The setup's Autosort's raid assignments: the API runs the scripts of the raid the event's
+ * location names on these groups (with the roles just switched) and writes one assignment per
+ * boss. `replaceEdited`: those edited by hand too.
+ */
+export const runRaidAssignments = (
+  guildId: string,
+  eventId: string,
+  input: { placements: (Placement & { role?: Role | null })[]; replaceEdited: boolean },
+): Promise<RaidAssignmentsResult> =>
+  request('POST', `${ev(guildId, eventId)}/raid-assignments`, input);
+
 export const sendReminder = (
   guildId: string,
   eventId: string,

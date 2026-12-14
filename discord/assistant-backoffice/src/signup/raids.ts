@@ -1,4 +1,5 @@
 import type { GameConfig, RaidConfig } from '../types';
+import type { RaidAssignmentsResult } from './signupApi';
 
 /**
  * Which of the version's raids an event is for. There is no raid field: the event's location is
@@ -44,4 +45,22 @@ export function raidOf(
     if (best) return best.raid;
   }
   return null;
+}
+
+/** How many of the scripts' notes Autosort's message shows; the rest are "…". */
+const NOTES_SHOWN = 3;
+
+/**
+ * Autosort's message about the raid's assignments: "Hyjal Summit: 10 assignments written, 1 kept
+ * as edited by hand. Council of Thorns: Nobody to tank Mave Whisperwind." Empty without a raid.
+ */
+export function describeRaidAssignments(result: RaidAssignmentsResult): string {
+  if (result.raid === null) return '';
+  const counts = [
+    `${result.written} assignment${result.written === 1 ? '' : 's'} written`,
+    result.kept.length > 0 ? `${result.kept.length} kept as edited by hand` : '',
+  ].filter(Boolean);
+  const notes = result.notes.slice(0, NOTES_SHOWN).join(' ');
+  const more = result.notes.length > NOTES_SHOWN ? ' …' : '';
+  return `${result.raid}: ${counts.join(', ')}.${notes ? ` ${notes}${more}` : ''}`;
 }

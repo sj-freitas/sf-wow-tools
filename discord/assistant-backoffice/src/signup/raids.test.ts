@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { GameConfig } from '../types';
-import { raidKey, raidOf } from './raids.ts';
+import { describeRaidAssignments, raidKey, raidOf } from './raids.ts';
 
 const GAMES = [
   {
@@ -49,5 +49,26 @@ describe('raidOf', () => {
 
   it('keys names the way the API does', () => {
     assert.equal(raidKey('  Onyxia\u2019s   Lair! '), 'onyxias lair');
+  });
+});
+
+describe('describeRaidAssignments', () => {
+  const result = { raid: 'Hyjal Summit', written: 10, kept: [], removed: 0, notes: [] };
+
+  it('says nothing without a raid', () => {
+    assert.equal(describeRaidAssignments({ ...result, raid: null }), '');
+  });
+
+  it('counts what was written and kept, then the first notes', () => {
+    assert.equal(describeRaidAssignments(result), 'Hyjal Summit: 10 assignments written.');
+    assert.equal(
+      describeRaidAssignments({
+        ...result,
+        written: 1,
+        kept: ['Bandalar: Tanks'],
+        notes: ['A: one.', 'B: two.', 'C: three.', 'D: four.'],
+      }),
+      'Hyjal Summit: 1 assignment written, 1 kept as edited by hand. A: one. B: two. C: three. …',
+    );
   });
 });

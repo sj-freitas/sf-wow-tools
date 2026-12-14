@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import type { SignupAssignment, SignupAssignmentScope } from '@prisma/client';
+import type { Role, SignupAssignment, SignupAssignmentScope } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
 import { DiscordBotService, type BotFile } from '../discord/discord-bot.service';
 import { describeDiscordError, isDiscordError, UNKNOWN_MESSAGE } from '../discord/discord-errors';
@@ -7,6 +7,16 @@ import { sniffImageType } from '../guilds/banner';
 import { MAX_IMAGE_BYTES } from '../officer-requests/attachments';
 import { RealtimeService } from '../realtime/realtime.service';
 import { parseLines, readLines, remapLines, type AssignmentLine } from './assignment-lines';
+import { formatCharacterName } from '../characters/character-name';
+import { getGame } from '../game/games';
+import {
+  planRaidAssignments,
+  RAID_ASSIGNMENT_PREFIX,
+  raidOf,
+  type PlannedAssignment,
+} from '../game/raid-scripts/raid-assignments';
+import type { RaidPlayer } from '../game/raid-scripts/scripts';
+import type { Placement } from './signup-rules';
 import { ClassEmojiService, emojiText } from '../discord/class-emojis.service';
 import { SignupEventsService, toEntryView, type EventRow } from './signup-events.service';
 import { renderAssignmentMessage } from './signup-messages';
@@ -15,6 +25,20 @@ export const MAX_ASSIGNMENT_IMAGES = 4;
 const MAX_ASSIGNMENT_TITLE = 100;
 const MAX_SCOPE_LABEL = 60;
 const SCOPES: readonly SignupAssignmentScope[] = ['GLOBAL', 'RAID', 'BOSS'];
+
+/** What running a raid's scripts did (`runRaidAssignments`). */
+export interface RaidAssignmentsDto {
+  /** The raid the event's location (or name) names; null when it names none its version knows. */
+  raid: string | null;
+  /** How many assignments were written. */
+  written: number;
+  /** Those edited by hand, so kept as they are: "Council of Thorns: Tanks, poisons". */
+  kept: string[];
+  /** How many it wrote before went, having nothing to say now. */
+  removed: number;
+  /** What the scripts couldn't do: "Council of Thorns: Nobody to tank Mave Whisperwind." */
+  notes: string[];
+}
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export interface AssignmentInput {
@@ -146,7 +170,11 @@ export class SignupAssignmentsService {
    * before, whether or not it was edited by hand since (no longer counted as edited), else adds it
    * at the end. Only ever one per key: any other with the same key goes, with its message.
    */
-  async saveOwned(event: EventRow, key: OwnedAssignmentKey, input: AssignmentInput): Promise<void> {
+  async saveOwned(
+    event: EventRow,
+    key: OwnedAssignmentKey | `${typeof RAID_ASSIGNMENT_PREFIX}${string}`,
+    input: AssignmentInput,
+  ): Promise<void> {
     const owned = await this.prisma.signupAssignment.findMany({
       where: { eventId: event.id, pluginKey: key },
       orderBy: { position: 'asc' },
@@ -170,6 +198,89 @@ export class SignupAssignmentsService {
     await this.attachImages(event.id, kept.id, input.imageIds);
     if (kept.messageId) await this.post(event, kept.id);
     this.realtime.publish(event.guildId, 'signup');
+  }
+
+  /**
+   * The setup's Autosort, after arranging the groups (`placements`, already checked; maybe not
+   * saved yet): reads the event's raid from its location, then its name, runs that raid's scripts
+   * on who is in the groups, and writes what they give (`saveRaidAssignments`). With no raid,
+   * nothing is written and what a raid wrote before goes (unless edited by hand).
+   */
+  async runRaidAssignments(
+    event: EventRow,
+    gameVersion: string,
+    /** `role`: what Autosort just switched them to, which may not be saved yet. */
+    placements: readonly (Placement & { role?: Role })[],
+    replaceEdited: boolean,
+  ): Promise<RaidAssignmentsDto> {
+    const game = getGame(gameVersion);
+    const raid = raidOf(game?.raids, event.location, event.title);
+    const byId = new Map(event.entries.map((entry) => [entry.id, entry]));
+    const players: RaidPlayer[] = placements
+      .filter((place) => place.group !== null && byId.has(place.entryId))
+      .sort((a, b) => a.group! - b.group! || (a.slot ?? 0) - (b.slot ?? 0))
+      .map((place) => {
+        const entry = byId.get(place.entryId)!;
+        return {
+          entryId: entry.id,
+          name: entry.character ? formatCharacterName(entry.character) : entry.discordName,
+          characterClass: entry.character?.class ?? null,
+          role: place.role ?? entry.role,
+          characterRoles: entry.character?.roles ?? [],
+          group: place.group!,
+          slot: place.slot ?? 0,
+        };
+      });
+    const plan = raid
+      ? planRaidAssignments(raid, players, game?.cures)
+      : { assignments: [], notes: [] };
+    const saved = await this.saveRaidAssignments(event, plan.assignments, replaceEdited);
+    return { raid: raid?.name ?? null, ...saved, notes: plan.notes };
+  }
+
+  /**
+   * Writes a raid's assignments (the setup's Autosort, `raid-assignments.ts`), each as one it owns
+   * under its key: the one written before is replaced, unless it was edited by hand since and
+   * `replaceEdited` is false (then it is kept, and its title returned in `kept`). One a raid wrote
+   * before that this run has nothing for (another raid, a boss nobody can do anything for now)
+   * goes, unless edited by hand.
+   */
+  async saveRaidAssignments(
+    event: EventRow,
+    planned: readonly PlannedAssignment[],
+    replaceEdited: boolean,
+  ): Promise<{ written: number; kept: string[]; removed: number }> {
+    const before = await this.prisma.signupAssignment.findMany({
+      where: { eventId: event.id, pluginKey: { startsWith: RAID_ASSIGNMENT_PREFIX } },
+      include: { images: { select: { id: true }, orderBy: { createdAt: 'asc' } } },
+    });
+    const kept: string[] = [];
+    let written = 0;
+    for (const assignment of planned) {
+      const previous = before.find((row) => row.pluginKey === assignment.key);
+      if (previous?.editedManually && !replaceEdited) {
+        kept.push(`${previous.scopeLabel}: ${previous.title}`);
+        continue;
+      }
+      await this.saveOwned(event, assignment.key as `${typeof RAID_ASSIGNMENT_PREFIX}${string}`, {
+        scope: assignment.scope,
+        scopeLabel: assignment.scopeLabel,
+        title: assignment.title,
+        lines: assignment.lines,
+        // What the organiser set on it stays: pinging, and its images.
+        mentions: previous?.mentions ?? false,
+        imageIds: previous?.images.map((image) => image.id) ?? [],
+      });
+      written++;
+    }
+    const planned1 = new Set(planned.map((assignment) => assignment.key));
+    const stale = before.filter((row) => !planned1.has(row.pluginKey!) && !row.editedManually);
+    for (const row of stale) {
+      if (row.messageId) await this.events.deleteQuietly(event.channelId, row.messageId);
+      await this.prisma.signupAssignment.delete({ where: { id: row.id } });
+    }
+    if (stale.length > 0) this.realtime.publish(event.guildId, 'signup');
+    return { written, kept, removed: stale.length };
   }
 
   async delete(event: EventRow, assignmentId: string): Promise<void> {

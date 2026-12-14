@@ -31,7 +31,7 @@ import { PallyPowerDrawer } from './PallyPowerDrawer';
 import { blessingsOf, isPaladin, type Blessings } from './blessings';
 import { planBlessings } from './blessingPlan';
 import { describeBuffs, planBuffs } from './buffPlan.ts';
-import { raidOf } from './raids.ts';
+import { describeRaidAssignments, raidOf } from './raids.ts';
 import { useGames } from '../game';
 import { describePick, pickRaid, type Candidate } from './raidComposition.ts';
 import { arrangeGroups, describeArrangement } from './raidGroups.ts';
@@ -42,6 +42,7 @@ import {
   fetchOfficerEntries,
   postSetup,
   removeSetupPost,
+  runRaidAssignments,
   saveOwnedAssignment,
   saveSetup,
   setEntryRole,
@@ -273,8 +274,10 @@ export function SetupEditor({
    * composition it wants (raidComposition.ts: Officers first, then the event's own pseudo-random
    * order), asking before it switches anyone's role to fill a tank or healer place; rearranges the
    * groups by `RAID_GROUP_RULES`; works the Pally Power config out from them; and writes who buffs
-   * what as the event's Buffs assignment (buffPlan.ts), over the one it wrote before. Then says over
-   * the page how it all came out. The groups save like a drag.
+   * what as the event's Buffs assignment (buffPlan.ts), over the one it wrote before; and has the
+   * API write the assignments of the raid the event's location names, one per boss (its scripts,
+   * `assistant-api/src/game/raid-scripts`). Then says over the page how it all came out. The groups
+   * save like a drag.
    */
   const autosort = async () => {
     if (groupSize === null) return;
@@ -355,11 +358,10 @@ export function SetupEditor({
         raidOf(games, guild.gameVersion, event.location, event.title),
       );
 
-      change(() =>
-        Object.fromEntries(
-          arranged.flatMap((ids, group) => ids.map((id, slot) => [id, { group: group + 1, slot }])),
-        ),
+      const arrangedPlaces: Record<string, { group: number; slot: number }> = Object.fromEntries(
+        arranged.flatMap((ids, group) => ids.map((id, slot) => [id, { group: group + 1, slot }])),
       );
+      change(() => arrangedPlaces);
       if (blessingPlan) setBlessings(blessingPlan.blessings);
 
       // The Buffs assignment: rewritten each run (never a second one); asks first if it was edited.
@@ -388,12 +390,40 @@ export function SetupEditor({
           buffNote = 'The Buffs assignment was kept as it is.';
         }
       }
+      // The raid's own assignments: the API runs the scripts of the raid the event's location
+      // names on these groups, one assignment per boss. Asks first before replacing any edited.
+      let raidNote = '';
+      if (event.layout.hasAssignments) {
+        const raidInput = (replaceEdited: boolean) => ({
+          placements: roster.map((entry) => ({
+            entryId: entry.id,
+            group: arrangedPlaces[entry.id]?.group ?? null,
+            slot: arrangedPlaces[entry.id]?.slot ?? null,
+            // A switch just made may not be saved yet.
+            role: entry.role,
+          })),
+          replaceEdited,
+        });
+        let raidResult = await runRaidAssignments(guild.id, event.id, raidInput(false));
+        if (
+          raidResult.kept.length > 0 &&
+          (await confirm({
+            title: 'Replace the raid’s assignments?',
+            message: `Edited by hand since Autosort wrote them: ${raidResult.kept.join('; ')}. Autosort writes them again from the new groups.`,
+            confirmLabel: 'Replace',
+          }))
+        ) {
+          raidResult = await runRaidAssignments(guild.id, event.id, raidInput(true));
+        }
+        raidNote = describeRaidAssignments(raidResult);
+      }
       showToast(
         [
           describePick(pick, event.raidSize),
           describeArrangement(results),
           blessingPlan ? 'Pally Power set from the groups.' : '',
           buffNote,
+          raidNote,
         ]
           .filter(Boolean)
           .join(' '),
@@ -720,7 +750,7 @@ export function SetupEditor({
               className="btn btn-sm setup-autosort"
               onClick={() => void autosort()}
               disabled={sorting || people.length < 2}
-              title={`Fills the groups up to ${event.raidSize}, sorts them and writes who buffs what.`}
+              title={`Fills the groups up to ${event.raidSize}, sorts them, writes who buffs what and the raid's boss assignments.`}
             >
               <span className="setup-autosort-icon" aria-hidden="true">
                 {sorting ? <span className="spinner" /> : <WandIcon />}
@@ -777,7 +807,7 @@ export function SetupEditor({
                 (rule, i) => `(${i + 1}) ${rule.why}`,
               ).join(
                 ' ',
-              )} Last, it sets Pally Power from the groups and writes who buffs what as the Buffs assignment, replacing the one it wrote before.`}
+              )} Last, it sets Pally Power from the groups and writes who buffs what as the Buffs assignment, replacing the one it wrote before. When the event's location names a raid (Hyjal, Barrow Deeps), it also writes that raid's assignments, one per boss: who tanks what, who removes which debuff from which groups. Autosort asks before replacing any of them edited by hand.`}
           </Help>
         </div>
       </div>

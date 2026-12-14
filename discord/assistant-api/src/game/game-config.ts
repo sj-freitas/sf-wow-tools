@@ -1,4 +1,5 @@
 import { REGIONS, type RegionId } from '../config/regions';
+import { CURE_TYPES, scriptUseProblems, type Cures, type ScriptUse } from './raid-scripts/scripts';
 
 /**
  * What a version of the game looks like. Each version lives in its own directory,
@@ -31,13 +32,16 @@ export type PaladinBlessing = (typeof PALADIN_BLESSINGS)[number];
 export const RESISTANCE_SCHOOLS = ['fire', 'frost', 'shadow', 'nature', 'arcane'] as const;
 export type ResistanceSchool = (typeof RESISTANCE_SCHOOLS)[number];
 
-/** One of a version's raids, as an event's free-text location or name may call it. */
+/**
+ * One of a version's raids, as an event's free-text location or name may call it: one file each,
+ * in `src/game/<version>/raids/` (`defineRaid`), listed in the version's `raids`.
+ */
 export interface RaidConfig {
-  /** As the game writes it ("Onyxia's Lair"). */
+  /** As the game writes it ("Hyjal Summit"). */
   name: string;
   /**
-   * Other ways people write it ("Onyxia", "Ony"). The name and these are found in an event's
-   * location or name as whole words, ignoring case, apostrophes and punctuation (`raidKey`).
+   * Other ways people write it ("Hyjal"). The name and these are found in an event's location or
+   * name as whole words, ignoring case, apostrophes and punctuation (`raidKey`).
    */
   aliases?: readonly string[];
   /**
@@ -46,7 +50,28 @@ export interface RaidConfig {
    * has. Left out or empty: none in particular.
    */
   resistances?: readonly ResistanceSchool[];
+  /**
+   * What the setup's Autosort assigns for the whole raid, from the base scripts
+   * (`raid-scripts/scripts.ts`): written as one assignment "for the raid".
+   */
+  assignments?: readonly ScriptUse[];
+  /** Its bosses, in the order they are usually killed, each with what Autosort assigns for it. */
+  bosses?: readonly BossConfig[];
 }
+
+/** A raid's boss (or council: "Ravus and Darlissa"). */
+export interface BossConfig {
+  /** As the game writes it. */
+  name: string;
+  /**
+   * What the setup's Autosort assigns for it, from the base scripts: written as one assignment
+   * "for the boss", its lines in this order. Left out: nothing (yet).
+   */
+  assignments?: readonly ScriptUse[];
+}
+
+/** For a raid's file: checks its type, nothing else (`gameConfigProblems` checks the rest). */
+export const defineRaid = (raid: RaidConfig): RaidConfig => raid;
 
 /** How a raid's name or alias is compared: "Onyxia's Lair" and "onyxias-lair" are the same. */
 export const raidKey = (text: string): string =>
@@ -158,6 +183,11 @@ export interface GameConfig<C extends string = string> {
    */
   raids?: readonly RaidConfig[];
   /**
+   * Which classes remove each kind of debuff (curse, poison, disease, magic), for the raids'
+   * `cures` scripts. Left out: nobody, and those scripts say so.
+   */
+  cures?: Cures;
+  /**
    * The servers a guild of this version can be on, per region (the regions of `config/regions.ts`),
    * by name, each with its rule set. A region with no entry is not available for this version.
    */
@@ -232,6 +262,7 @@ export function gameConfigProblems(config: unknown): string[] {
   }
 
   if (game.raids !== undefined) problems.push(...raidProblems(game.raids));
+  if (game.cures !== undefined) problems.push(...cureProblems(game.cures, game.classes));
 
   if (
     game.logsLink !== undefined &&
@@ -349,7 +380,7 @@ function raidProblems(raids: unknown): string[] {
     ) {
       problems.push(`${name}: aliases must be a list of names`);
     } else {
-      for (const word of [name, ...(aliases ?? [])]) {
+      for (const word of [name, ...((aliases ?? []) as readonly string[])]) {
         const other = named.get(raidKey(word));
         if (other !== undefined) problems.push(`${name}: "${word}" also names ${other}`);
         named.set(raidKey(word), name);
@@ -365,6 +396,54 @@ function raidProblems(raids: unknown): string[] {
         problems.push(`${name}: resistances lists the same school twice`);
       }
     }
+    problems.push(...assignmentProblems(raid.assignments, name));
+    const { bosses } = raid;
+    if (bosses === undefined) return;
+    if (!Array.isArray(bosses)) {
+      problems.push(`${name}: bosses must be a list`);
+      return;
+    }
+    const bossNames = new Set<string>();
+    bosses.forEach((boss: Partial<BossConfig> | null, j) => {
+      if (
+        !boss ||
+        typeof boss !== 'object' ||
+        typeof boss.name !== 'string' ||
+        !raidKey(boss.name)
+      ) {
+        problems.push(`${name}: boss ${j + 1} must have a name`);
+        return;
+      }
+      if (bossNames.has(raidKey(boss.name))) problems.push(`${name}: ${boss.name} is there twice`);
+      bossNames.add(raidKey(boss.name));
+      problems.push(...assignmentProblems(boss.assignments, `${name}, ${boss.name}`));
+    });
   });
   return problems;
+}
+
+/** What is wrong with a raid's or a boss's `assignments` (each a base script and its options). */
+function assignmentProblems(assignments: unknown, where: string): string[] {
+  if (assignments === undefined) return [];
+  if (!Array.isArray(assignments)) return [`${where}: assignments must be a list`];
+  return assignments.flatMap((use) =>
+    scriptUseProblems(use).map((problem) => `${where}: ${problem}`),
+  );
+}
+
+/** What is wrong with a version's `cures`: kinds of debuff, each with some of its classes. */
+function cureProblems(cures: unknown, classes: unknown): string[] {
+  if (!cures || typeof cures !== 'object' || Array.isArray(cures)) {
+    return ['cures must say, per kind of debuff, which classes remove it'];
+  }
+  const known = classes && typeof classes === 'object' ? Object.keys(classes) : [];
+  return Object.entries(cures).flatMap(([type, removers]: [string, unknown]) => {
+    if (!(CURE_TYPES as readonly string[]).includes(type)) {
+      return [`cures: "${type}" is not one of ${CURE_TYPES.join(', ')}`];
+    }
+    if (!Array.isArray(removers)) return [`cures: ${type} must be a list of classes`];
+    return removers
+      .filter((name) => !known.includes(name as string))
+      .map((name) => `cures: ${type} names "${String(name)}", which is not a class`);
+  });
 }

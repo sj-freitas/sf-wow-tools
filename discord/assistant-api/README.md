@@ -765,12 +765,19 @@ wrong. The shape (volatile: expect it to grow):
   isn't there yet.
 - `armoryNamespace` (optional): the Battle.net namespace of the version's characters, `{region}` for the
   guild's region (`profile-forever-{region}`). "Load from armory" asks it; left out, the version has none.
-- `raids` (optional): the version's raids, each a `name` ("Onyxia's Lair"), optional `aliases`
-  (`['Onyxia', 'Ony']`) and optional `resistances`, the schools its bosses deal enough of to want
-  resistance, most first (`fire`, `frost`, `shadow`, `nature`, `arcane`). An event has no raid
-  field: the raid setup's Autosort reads its free-text location (then its name) for a raid's name
-  or alias, as whole words, and gives caster groups' paladins the resistance auras that raid wants
-  (the backoffice's `src/signup/raids.ts` and `buffs.md`). No two raids may share a name or alias.
+- `raids` (optional): the version's raids, one file each in `src/game/<version>/raids/`
+  (`defineRaid`): a `name` ("Hyjal Summit"), optional `aliases` (`['Hyjal']`), optional
+  `resistances` (the schools its bosses deal enough of to want resistance, most first: `fire`,
+  `frost`, `shadow`, `nature`, `arcane`), and optional `bosses`, each with the `assignments` the
+  raid setup's Autosort writes for it (base scripts by name with their options:
+  `src/game/raid-scripts/README.md`). An event has no raid field: Autosort reads its free-text
+  location (then its name) for a raid's name or alias, as whole words. It gives caster groups'
+  paladins the resistance auras that raid wants (the backoffice's `src/signup/raids.ts` and
+  `buffs.md`) and writes each boss's assignments (`POST …/events/:eventId/raid-assignments`).
+  No two raids may share a name or alias, no raid may list a boss twice, and an unknown script
+  or option stops the API starting.
+- `cures` (optional): which classes remove each kind of debuff (`curse`, `poison`, `disease`,
+  `magic`), for the raids' `cures` scripts. Forever's are Classic's spells, not checked in game.
 - `allowedServers`: the servers a guild can be on, **per region** (`EU`, `US`, the regions of
   `config/regions.ts`); a region that is missing is not available for that version. Each server is an
   object with a `ruleSet` (e.g. `'RP'`, `'PVP'`, `'Normal'`, `'Hardcore'`): the gameplay rules it

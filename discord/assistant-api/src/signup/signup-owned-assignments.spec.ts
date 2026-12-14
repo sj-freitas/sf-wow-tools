@@ -16,6 +16,7 @@ interface Row {
   id: string;
   eventId: string;
   title: string;
+  scopeLabel?: string;
   pluginKey: string | null;
   editedManually: boolean;
   messageId: string | null;
@@ -44,15 +45,23 @@ describe('assignments the backoffice owns (Autosort’s buff plan)', () => {
     let next = 0;
     const prisma = {
       signupAssignment: {
-        findMany: ({ where }: { where: { eventId: string; pluginKey?: string } }) =>
+        findMany: ({
+          where,
+        }: {
+          where: { eventId: string; pluginKey?: string | { startsWith: string } };
+        }) =>
           Promise.resolve(
             rows
               .filter(
                 (row) =>
                   row.eventId === where.eventId &&
-                  (where.pluginKey === undefined || row.pluginKey === where.pluginKey),
+                  (where.pluginKey === undefined ||
+                    (typeof where.pluginKey === 'string'
+                      ? row.pluginKey === where.pluginKey
+                      : (row.pluginKey ?? '').startsWith(where.pluginKey.startsWith))),
               )
-              .sort((a, b) => a.position - b.position),
+              .sort((a, b) => a.position - b.position)
+              .map((row) => Object.assign(row, { images: [] })),
           ),
         aggregate: () =>
           Promise.resolve({
@@ -151,5 +160,106 @@ describe('assignments the backoffice owns (Autosort’s buff plan)', () => {
       [['first', 'Buffs']],
     );
     assert.deepEqual(deletedMessages, ['posted']);
+  });
+});
+
+describe('a raid’s assignments (Autosort runs the raid’s scripts)', () => {
+  let rows: Row[];
+  let deletedMessages: string[];
+  let service: SignupAssignmentsService;
+
+  const raidRow = (id: string, editedManually: boolean, messageId: string | null = null): Row => ({
+    id,
+    eventId: EVENT.id,
+    title: 'Tanks',
+    scopeLabel: id,
+    pluginKey: `raid/hyjal-summit/${id}`,
+    editedManually,
+    messageId,
+    position: rows.length,
+  });
+  const planned = (id: string) => ({
+    key: `raid/hyjal-summit/${id}`,
+    scope: 'BOSS' as const,
+    scopeLabel: id,
+    title: `Tanks for ${id}`,
+    lines: [],
+  });
+
+  beforeEach(() => {
+    rows = [];
+    deletedMessages = [];
+    let next = 0;
+    service = new SignupAssignmentsService(
+      {
+        signupAssignment: {
+          findMany: ({ where }: { where: { pluginKey: string | { startsWith: string } } }) =>
+            Promise.resolve(
+              rows
+                .filter((row) =>
+                  typeof where.pluginKey === 'string'
+                    ? row.pluginKey === where.pluginKey
+                    : (row.pluginKey ?? '').startsWith(where.pluginKey.startsWith),
+                )
+                .map((row) => Object.assign(row, { images: [] })),
+            ),
+          aggregate: () => Promise.resolve({ _max: { position: rows.length - 1 } }),
+          create: ({ data }: { data: Row }) => {
+            rows.push({ ...data, id: `new${(next += 1)}`, editedManually: false, messageId: null });
+            return Promise.resolve(rows[rows.length - 1]);
+          },
+          update: ({ where, data }: { where: { id: string }; data: Partial<Row> }) =>
+            Promise.resolve(
+              Object.assign(
+                rows.find((row) => row.id === where.id)!,
+                data,
+              ),
+            ),
+          delete: ({ where }: { where: { id: string } }) => {
+            rows = rows.filter((row) => row.id !== where.id);
+            return Promise.resolve();
+          },
+          count: () => Promise.resolve(0),
+        },
+        signupImage: { updateMany: () => Promise.resolve({ count: 0 }) },
+      } as unknown as PrismaService,
+      {} as DiscordBotService,
+      {
+        deleteQuietly: (_channel: string, messageId: string) => {
+          deletedMessages.push(messageId);
+          return Promise.resolve();
+        },
+      } as unknown as SignupEventsService,
+      { publish: () => undefined } as unknown as RealtimeService,
+      {} as ClassEmojiService,
+    );
+  });
+
+  it('writes each, keeps one edited by hand, and removes one it has nothing for now', async () => {
+    rows.push(raidRow('bandalar', true), raidRow('gone', false, 'posted'), raidRow('mine', true));
+    const result = await service.saveRaidAssignments(
+      EVENT,
+      [planned('bandalar'), planned('kathris')],
+      false,
+    );
+    assert.deepEqual(result, { written: 1, kept: ['bandalar: Tanks'], removed: 1 });
+    // "gone" went with its message; "mine" was edited by hand, so it stays though not planned.
+    assert.deepEqual(
+      rows.map((row) => [row.pluginKey, row.title]),
+      [
+        ['raid/hyjal-summit/bandalar', 'Tanks'],
+        ['raid/hyjal-summit/mine', 'Tanks'],
+        ['raid/hyjal-summit/kathris', 'Tanks for kathris'],
+      ],
+    );
+    assert.deepEqual(deletedMessages, ['posted']);
+  });
+
+  it('overwrites those edited by hand when asked to', async () => {
+    rows.push(raidRow('bandalar', true));
+    const result = await service.saveRaidAssignments(EVENT, [planned('bandalar')], true);
+    assert.deepEqual(result, { written: 1, kept: [], removed: 0 });
+    assert.equal(rows[0].title, 'Tanks for bandalar');
+    assert.equal(rows[0].editedManually, false);
   });
 });

@@ -352,12 +352,23 @@ export type ResistanceSchool = 'fire' | 'frost' | 'shadow' | 'nature' | 'arcane'
 
 /** One of a version's raids (the API's `game-config.ts`). */
 export interface RaidConfig {
-  /** "Onyxia's Lair". */
+  /** "Hyjal Summit". */
   name: string;
-  /** Other ways people write it: "Onyxia", "Ony". */
+  /** Other ways people write it: "Hyjal". */
   aliases?: string[];
   /** The schools its bosses deal enough of to want resistance, the most first. */
   resistances?: ResistanceSchool[];
+  /** What Autosort assigns for the whole raid: base scripts by name, with their options. */
+  assignments?: RaidScriptUse[];
+  /** Its bosses, each with what Autosort assigns for it (the API runs the scripts). */
+  bosses?: { name: string; assignments?: RaidScriptUse[] }[];
+}
+
+/** A base script a raid's config uses (the API's `raid-scripts/scripts.ts`), with its options. */
+export interface RaidScriptUse {
+  script: string;
+  title?: string;
+  [option: string]: unknown;
 }
 
 /** One version of the game, as the API sends it: what the guild and character forms render from. */
@@ -380,6 +391,8 @@ export interface GameConfig {
   paladinBlessings?: string[];
   /** Its raids, so an event's free-text location can be read as one (`signup/raids.ts`). */
   raids?: RaidConfig[];
+  /** Which classes remove each kind of debuff (curse, poison, disease, magic). */
+  cures?: Partial<Record<'curse' | 'poison' | 'disease' | 'magic', string[]>>;
   /**
    * Servers a guild can be on, per region id, each with the rule set it enforces (several servers
    * can share one, e.g. `'Normal'`); a region that is missing is not available.

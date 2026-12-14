@@ -1,6 +1,6 @@
 # The raid setup's Autosort
 
-The **Autosort** button (the wand) on an event's Raid setup tab does four things, in order. It was
+The **Autosort** button (the wand) on an event's Raid setup tab does five things, in order. It was
 called the Magic wand at first, and only did step 2.
 
 1. **Fills the raid up to its size** (`raidComposition.md`): the event's **Raid size** (5, 10, 20
@@ -15,6 +15,12 @@ called the Magic wand at first, and only did step 2.
 4. **Writes who buffs what** (`buffs.md`) as the event's **Buffs** assignment. It owns that one
    assignment (`pluginKey` "autosort-buffs"): running Autosort again rewrites it, never adds a
    second. If it was edited by hand since, Autosort asks before writing over it.
+5. **Writes the raid's assignments**, one per boss, when the event's location (or name) names one
+   of the version's raids: the API runs that raid's scripts on the new groups (who tanks what,
+   who removes which debuff from which groups; `assistant-api/src/game/raid-scripts/README.md`).
+   Owned the same way (`pluginKey` "raid/<raid>/<boss>"), and the same question before writing
+   over any edited by hand. What a script couldn't do ("Nobody to tank Mave Whisperwind") ends the
+   note.
 
 The groups save by themselves a moment later, like a drag. A note over the page then says how it
 came out ("Picked 7 from the bench (2 Officers first). Tanks 1/1, … With a Shaman: Healers 3/3.

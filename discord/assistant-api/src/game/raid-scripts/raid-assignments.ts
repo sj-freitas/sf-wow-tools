@@ -1,0 +1,114 @@
+import type { SignupAssignmentScope } from '@prisma/client';
+import { MAX_LINES, type AssignmentLine } from '../../signup/assignment-lines';
+import { raidKey, type RaidConfig } from '../game-config';
+import { runScript, scriptTitle, type Cures, type RaidPlayer, type ScriptUse } from './scripts';
+
+/**
+ * A raid's assignments, worked out from its config (`src/game/<version>/raids/`): one for the raid
+ * when it lists `assignments` of its own, and one per boss that does, each joining what its
+ * scripts give. The setup's Autosort writes them as assignments it owns, under these keys.
+ */
+
+/** Every key here starts with this, so the ones a raid wrote before can be found and replaced. */
+export const RAID_ASSIGNMENT_PREFIX = 'raid/';
+
+const slug = (name: string): string => raidKey(name).replace(/ /g, '-');
+
+export interface PlannedAssignment {
+  /** `SignupAssignment.pluginKey`: "raid/hyjal-summit/council-of-thorns". */
+  key: string;
+  scope: Extract<SignupAssignmentScope, 'RAID' | 'BOSS'>;
+  /** The raid's or the boss's name. */
+  scopeLabel: string;
+  /** Its scripts' titles: "Tanks, poisons". */
+  title: string;
+  lines: AssignmentLine[];
+}
+
+export interface RaidPlan {
+  /** Only those with at least one line. */
+  assignments: PlannedAssignment[];
+  /** What a script couldn't do, after its boss's name: "Council of Thorns: Nobody to tank …". */
+  notes: string[];
+}
+
+/**
+ * The raid the texts name, the first text that names one winning (the event's location, then its
+ * name): a raid's name or alias as whole words, ignoring case and punctuation (`raidKey`). Within
+ * a text, the longest name wins. The backoffice's `signup/raids.ts` reads them the same way.
+ */
+export function raidOf(
+  raids: readonly RaidConfig[] | undefined,
+  ...texts: readonly string[]
+): RaidConfig | null {
+  for (const text of texts) {
+    const padded = ` ${raidKey(text)} `;
+    let best: { raid: RaidConfig; length: number } | null = null;
+    for (const raid of raids ?? []) {
+      for (const word of [raid.name, ...(raid.aliases ?? [])]) {
+        const key = raidKey(word);
+        if (key !== '' && padded.includes(` ${key} `) && (!best || key.length > best.length)) {
+          best = { raid, length: key.length };
+        }
+      }
+    }
+    if (best) return best.raid;
+  }
+  return null;
+}
+
+/** Runs the raid's scripts on who is in the groups (in group and slot order). */
+export function planRaidAssignments(
+  raid: RaidConfig,
+  players: readonly RaidPlayer[],
+  cures: Cures = {},
+): RaidPlan {
+  const context = { players, cures };
+  const parts: {
+    key: string;
+    scope: PlannedAssignment['scope'];
+    label: string;
+    uses: readonly ScriptUse[];
+  }[] = [
+    {
+      key: `${RAID_ASSIGNMENT_PREFIX}${slug(raid.name)}`,
+      scope: 'RAID',
+      label: raid.name,
+      uses: raid.assignments ?? [],
+    },
+    ...(raid.bosses ?? []).map((boss) => ({
+      key: `${RAID_ASSIGNMENT_PREFIX}${slug(raid.name)}/${slug(boss.name)}`,
+      scope: 'BOSS' as const,
+      label: boss.name,
+      uses: boss.assignments ?? [],
+    })),
+  ];
+  const assignments: PlannedAssignment[] = [];
+  const notes: string[] = [];
+  for (const part of parts) {
+    if (part.uses.length === 0) continue;
+    const lines: AssignmentLine[] = [];
+    const titles: string[] = [];
+    for (const use of part.uses) {
+      const output = runScript(use, context);
+      if (output.lines.length > 0) {
+        lines.push(...output.lines);
+        const title = scriptTitle(use);
+        if (!titles.includes(title)) titles.push(title);
+      }
+      notes.push(...output.notes.map((note) => `${part.label}: ${note}`));
+    }
+    if (lines.length === 0) continue;
+    if (lines.length > MAX_LINES)
+      notes.push(`${part.label}: only the first ${MAX_LINES} lines fit.`);
+    assignments.push({
+      key: part.key,
+      scope: part.scope,
+      scopeLabel: part.label,
+      // "Tanks, poisons": the first as it is, the rest in lower case.
+      title: titles.map((title, i) => (i === 0 ? title : title.toLowerCase())).join(', '),
+      lines: lines.slice(0, MAX_LINES),
+    });
+  }
+  return { assignments, notes };
+}

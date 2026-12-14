@@ -31,7 +31,12 @@ import { RealtimeService } from '../realtime/realtime.service';
 import { parseSnowflake } from '../tasks/post-task';
 import { EVENT_KINDS } from './event-kinds';
 import { SignupAccessService } from './signup-access.service';
-import { isOwnedAssignmentKey, SignupAssignmentsService } from './signup-assignments.service';
+import {
+  isOwnedAssignmentKey,
+  SignupAssignmentsService,
+  type RaidAssignmentsDto,
+} from './signup-assignments.service';
+import { validatePlacements } from './signup-rules';
 import { SignupEntriesService, type Person } from './signup-entries.service';
 import {
   SignupEventsService,
@@ -590,6 +595,41 @@ export class SignupController {
     assertHasAssignments(event);
     if (!isOwnedAssignmentKey(key)) throw new BadRequestException('Unknown assignment.');
     await this.assignments.saveOwned(event, key, this.assignments.parseInput(event, body));
+  }
+
+  /**
+   * The setup's Autosort's raid assignments: runs the scripts of the raid the event's location (or
+   * name) names (`src/game/<version>/raids/`) on `placements`, the groups as Autosort arranged
+   * them ([{ entryId, group, slot, role? }], as the setup takes them, with the role a switch just
+   * gave them; maybe not saved yet), and writes
+   * each boss's as an assignment it owns. `replaceEdited`: overwrite those edited by hand too
+   * (else they are kept and named in the answer).
+   */
+  @Post('events/:eventId/raid-assignments')
+  async runRaidAssignments(
+    @Req() req: AuthenticatedRequest,
+    @Param('guildId') guildId: string,
+    @Param('eventId') eventId: string,
+    @Body() body: Body,
+  ): Promise<RaidAssignmentsDto> {
+    const { guild, event } = await this.eventContext(req, guildId, eventId, 'organize');
+    assertHasAssignments(event);
+    if (!Array.isArray(body.placements)) throw new BadRequestException('No groups were sent.');
+    const placements = (body.placements as Body[]).map((p) => ({
+      entryId: String(p.entryId),
+      group: typeof p.group === 'number' ? p.group : null,
+      slot: typeof p.slot === 'number' ? p.slot : null,
+      // The role Autosort just switched them to, which may not be saved yet.
+      role: ROLES.includes(p.role as Role) ? (p.role as Role) : undefined,
+    }));
+    const problem = validatePlacements(placements, event.entries, EVENT_KINDS[event.kind]);
+    if (problem) throw new BadRequestException(problem);
+    return this.assignments.runRaidAssignments(
+      event,
+      guild.gameVersion,
+      placements,
+      body.replaceEdited === true,
+    );
   }
 
   /** Deletes the assignment, and its message if it is posted. */

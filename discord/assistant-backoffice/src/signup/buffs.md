@@ -31,10 +31,10 @@ Spirit"). The game facts behind it, and what is still unverified, are the repo's
 
    **Which resistances** follow the event's raid. There is no raid field yet: the event's
    location is free text, so `raids.ts` reads it (then the event's name) for one of the
-   version's raids (`raids` in `assistant-api/src/game/<version>/config.ts`: a name, aliases such
-   as "Ony", and the schools it wants resisted, most first). Its schools that have an aura
-   (Shadow, Fire, Frost) go out in that order, and only those: Onyxia's Lair wants Fire alone, so a
-   second caster group's paladin runs Concentration. When the location names no raid the version
+   version's raids (`assistant-api/src/game/<version>/raids/`: a name, aliases such as "Hyjal",
+   and the schools it wants resisted, most first). Its schools that have an aura (Shadow, Fire,
+   Frost) go out in that order, and only those: Barrow Deeps wants frost, nature, arcane and
+   fire, so Frost then Fire, and a third caster group's paladin runs Concentration. When the location names no raid the version
    knows, it is Shadow, then Fire, then Frost (`DEFAULT_RESISTANCES`), and Autosort's note says
    the location named none.
 

@@ -144,23 +144,34 @@ it; the cost to the group is the totem it replaces (Mana Spring, usually).
 
 ## Forever's raids and the resistance they want
 
-Open since 2026-12-09: **Barrow Deeps** (10), **Hyjal Summit** (20) and **Onyxia's Lair** (40).
-Molten Core, Blackwing Lair, Zul'Gurub, Ahn'Qiraj and Naxxramas are not in Forever; a revamped
-Molten Core is rumoured for summer 2027, unconfirmed. From fan guides of December 2026 (read
-2026-12-14; several were written before the raids opened and disagree), not seen in game:
+Two raids, open since 2026-12-09: **Barrow Deeps** (10) and **Hyjal Summit** (20). Sérgio
+confirmed on 2026-12-14 that there are only these two (some fan sites also listed Onyxia's Lair:
+it isn't in Forever). Molten Core, Blackwing Lair, Zul'Gurub, Ahn'Qiraj and Naxxramas aren't
+either. From fan guides of December 2026 (read 2026-12-14; several were written before the raids
+opened and disagree), not seen in game:
 
-| Raid          | Wants resisted, most first  | Who deals it                                                                                                                                                                                       |
-| ------------- | --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Barrow Deeps  | Frost, Nature, Arcane, Fire | Well of Sorrow (Merciless Flood, Hydraulic Press); Khalith the Dreadspinner (Ruinous Blight); Amethrax (Geode Pulse); Elder Tangleclaw's Fire Nova totem. The three bosses behind the door: unread |
-| Hyjal Summit  | Nature, Shadow, Fire        | Nythus (Emerald Lightning), the Wild King; Sylvestris and Stormwraith's curse, Kathris; Tracker Stillwind's blades, the Time-Lost Battalion's Fel Fire                                             |
-| Onyxia's Lair | Fire                        | Flame Breath, Deep Breath (Blizzard advises fire resistance)                                                                                                                                       |
+| Raid         | Wants resisted, most first  | Who deals it                                                                                                                                                                                       |
+| ------------ | --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Barrow Deeps | Frost, Nature, Arcane, Fire | Well of Sorrow (Merciless Flood, Hydraulic Press); Khalith the Dreadspinner (Ruinous Blight); Amethrax (Geode Pulse); Elder Tangleclaw's Fire Nova totem. The three bosses behind the door: unread |
+| Hyjal Summit | Nature, Shadow, Fire        | Nythus (Emerald Lightning), the Wild King; Sylvestris and Stormwraith's curse, Kathris; Tracker Stillwind's blades, the Time-Lost Battalion's Fel Fire                                             |
 
-Sources: wowforever.be (Barrow Deeps, Onyxia's Lair), mmonerds.com (Hyjal Summit, Onyxia's Lair),
-wowhandbook.com (Hyjal Summit), lfcarry.com (Barrow Deeps, pre-release). They are the `raids` of
-`discord/assistant-api/src/game/forever/config.ts`; change both together.
+Each raid is a file, `discord/assistant-api/src/game/forever/raids/<raid>.ts`: its resistances,
+its bosses in order (Hyjal's after Bandalar are the client's order; the raid picks its own path),
+and what the setup's Autosort assigns per boss (tanks, tank swaps, cures, jobs:
+`src/game/raid-scripts/README.md`). Change both the file and this table together.
+
+Sources: wowforever.be (Barrow Deeps), talentsforever.com (Barrow Deeps), timesaver.gg (both),
+mmonerds.com (Hyjal Summit), metammo.com (Hyjal Summit), wowhandbook.com (Hyjal Summit),
+lfcarry.com (Barrow Deeps, pre-release). Disagreements: Sonya Darkhallow (two sites and a game
+statistic) or Darkhollow (Timesaver); Barrow's open bosses' order depends on the entrance.
 
 Nature is Hyjal's main need, and no paladin aura covers it: the shaman's Nature Resistance Totem
 (Air, raid) does, which the planner doesn't assign yet.
+
+**Who removes what** (`cures` in Forever's config) is Classic's: curses Druid and Mage, poisons
+Druid, Paladin and Shaman, diseases Paladin, Priest and Shaman, magic Paladin and Priest. Not
+checked against Forever's spells. Nor are the debuff types of Elder Minderel's Enfeeble and Bloom,
+the Council's Mass Insect Swarm and the Wild King's Malignancy, which the guides don't state.
 
 ## Open questions
 
