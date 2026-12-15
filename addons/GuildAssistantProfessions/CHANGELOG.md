@@ -1,5 +1,9 @@
 # GuildAssistant Professions
 
+## 1.8.1
+
+- The recipes it checks at login, from the game's build 1.60.1.71427.
+
 ## 1.8.0
 
 - **Renamed guildmates no longer show up twice.** The addon reads the guild's roster, and a guildmate's character the roster doesn't name -- renamed, gone from the guild or deleted -- is forgotten (the chat says so), and not taken back from a guildmate who still has it. The new name shows up on its own, from that character's next login.
