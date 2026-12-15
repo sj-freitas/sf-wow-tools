@@ -3,20 +3,24 @@
 Once the groups are sorted, the setup's Autosort (`autosort.md`) works out who buffs what in a
 WoW Forever raid and writes it as the event's **Buffs** assignment: one line per player with a
 job, their jobs in it as what they do ("Tearyn buffs Fortitude, Spirit and Shadow Protection
-(groups 1–2)"). The game facts behind it, and what is still unverified, are the repo's
+(groups 1–2)", "Ulbrick drops Windfury Totem (raid) and Mana Spring Totem (group 1)"), each line
+behind its class's raid marker (`BUFF_MARKERS`: priest Moon, druid Circle, mage Square, shaman
+Triangle, paladin Diamond), which the raid warning shows as the icon. The game facts behind it, and what is still unverified, are the repo's
 **forever-buffs** skill (`.claude/skills/forever-buffs/SKILL.md`). The rules are `buffRules.ts`;
 `buffPlan.ts` applies them.
 
 ## What it assigns
 
-1. **Priests by groups** (Sérgio, 2026-12-14): the raid's groups in even runs, one run per
-   priest, and each priest buffs **Fortitude, Spirit and Shadow Protection** on theirs (4 groups
-   and 3 priests: 1–2, 3, 4). DPS priests take the bigger runs, then healers, then setup order.
-   More priests than groups: the rest have none.
-2. **Cast once for the raid** (Gift of the Wild; Arcane Brilliance): each to one caster of its
-   class, with the next caster as **backup**. DPS cast first, then healers, then tanks (a DPS has
-   the free global cooldowns to rebuff someone who died); then setup order. Both need a dropped
-   book: we don't know who learned it, which is one more reason for the backup.
+1. **The big buffs by groups**: the raid's groups in even runs, one run per caster of the class
+   (4 groups and 3 priests: 1–2, 3, 4). DPS take the bigger runs first, then healers, then tanks
+   (a DPS has the free global cooldowns to rebuff someone who died), then setup order; more
+   casters than groups: the rest have none.
+   - **Priests**: **Fortitude, Spirit and Shadow Protection** (Sérgio, 2026-12-14).
+   - **Druids**: **Gift of the Wild**, and **mages**: **Arcane Brilliance** (Sérgio, 2026-12-15:
+     these big buffs reach a party, so they are split like the priests'; before, one caster and a
+     backup for the raid).
+2. (Gone: one caster and a backup for the raid, which Gift of the Wild and Arcane Brilliance had
+   until 2026-12-15.)
 3. **Raid totems** (Windfury, Strength of Earth, Grace of Air): one shaman each, never two of the
    same element on one shaman (Windfury and Grace of Air are both Air), spread out: each goes to
    the shaman with that element free who owns the fewest. Melee shamans first (the totems reach
@@ -53,8 +57,10 @@ stays within that.
 ## Into the game
 
 **Export for addon** writes every assignment of the event, Buffs among them, as the setup's
-`messages`. Raid Sort's window (`/ga-rs`) lists them, and clicking one posts it as raid warnings,
-a line at a time (`addons/Raidsort/README.md`). The contract is
+`messages`: each packed into as few raid warnings as hold it, at most 255 bytes each, the marker
+codes included (`raidWarning.ts`). Raid Sort's window (`/ga-rs`) lists them, and clicking one
+posts its warnings (`addons/Raidsort/README.md`). The Assignments page shows them under **In
+game**. Buffs takes more than one: at 20 players, four. The contract is
 `addons/dev/Raidsort/export.fixture.lua`, checked by `addonExport.test.ts` and the addon's
 `core.spec.lua`.
 

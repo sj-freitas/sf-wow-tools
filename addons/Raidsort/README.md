@@ -203,19 +203,21 @@ joining later tells the raid what their own PallyPower holds.
 
 ### Messages (raid warnings)
 
-A setup can carry messages to post in the raid, such as who buffs what. The main window lists them,
-a button each; clicking one posts its title and then each line as **raid warnings**, a line at a
-time. `/ga-rs post 2` posts the second one (handy in a macro).
+A setup can carry messages to post in the raid, such as who buffs what or who dispels on a boss.
+The main window lists them, a button each with the message's title; clicking one posts its lines as
+**raid warnings**, a line at a time (the title only names the button). Guild Assistant packs each of
+its assignments into as few lines as hold it, each starting with what it is about and each job
+behind its raid mark, so a boss is usually one raid warning. `/ga-rs post 2` posts the second one
+(handy in a macro).
 
 ```lua
 {
   { "Dark Shivan", "Tearyn" },
   messages = {
     {
-      title = "Buffs",
+      title = "Kathris the Haunted: Interrupts, curses",
       lines = {
-        "Tearyn casts Prayer of Fortitude",
-        "Dark Shivan runs Devotion Aura (group 1)",
+        "Kathris the Haunted: {cross} Dark Shivan interrupts Shriek {diamond} Tearyn removes Tortured Mind (curse)",
       },
     },
   },

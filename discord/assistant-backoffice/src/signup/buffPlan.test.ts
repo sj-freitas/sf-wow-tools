@@ -26,7 +26,7 @@ describe('Autosort: who buffs what (Forever)', () => {
     assert.deepEqual(jobsOf(plan), {
       ShadowPriest: 'buffs Fortitude, Spirit and Shadow Protection (groups 1–2)',
       HolyPriest: 'buffs Fortitude, Spirit and Shadow Protection (group 3)',
-      Mage: 'casts Arcane Brilliance',
+      Mage: 'buffs Arcane Brilliance (groups 1–3)',
     });
     // No druid, and no shaman for the raid totems.
     assert.deepEqual(plan.missing, [
@@ -38,15 +38,44 @@ describe('Autosort: who buffs what (Forever)', () => {
     assert.match(describeBuffs(plan), /Nobody for: Gift of the Wild/);
   });
 
+  it('splits Gift of the Wild and Arcane Brilliance by groups too (they reach a party)', () => {
+    const plan = planBuffs([
+      member('Resto', 'Druid', 'HEALER', 1),
+      member('Boomkin', 'Druid', 'RANGED_DPS', 2),
+      member('Mage1', 'Mage', 'RANGED_DPS', 3),
+      member('Mage2', 'Mage', 'RANGED_DPS', 4),
+    ]);
+    const jobs = jobsOf(plan);
+    // DPS first, taking the bigger run.
+    assert.equal(jobs.Boomkin, 'buffs Gift of the Wild (groups 1–2)');
+    assert.equal(jobs.Resto, 'buffs Gift of the Wild (groups 3–4)');
+    assert.equal(jobs.Mage1, 'buffs Arcane Brilliance (groups 1–2)');
+    assert.equal(jobs.Mage2, 'buffs Arcane Brilliance (groups 3–4)');
+  });
+
+  it('puts each line behind its class’s marker', () => {
+    const plan = planBuffs([
+      member('Priest', 'Priest', 'HEALER', 1),
+      member('Druid', 'Druid', 'HEALER', 1),
+      member('Mage', 'Mage', 'RANGED_DPS', 1),
+      member('Shaman', 'Shaman', 'HEALER', 1),
+      member('Paladin', 'Paladin', 'HEALER', 1),
+    ]);
+    assert.deepEqual(
+      Object.fromEntries(plan.lines.map((line) => [line.entryIds[0], line.marker])),
+      { Priest: 'MOON', Druid: 'CIRCLE', Mage: 'SQUARE', Shaman: 'TRIANGLE', Paladin: 'DIAMOND' },
+    );
+  });
+
   it('gives each raid totem to one shaman, one per element, the melee shaman first', () => {
     const plan = planBuffs([
       member('RestoShaman', 'Shaman', 'HEALER', 1),
       member('EnhShaman', 'Shaman', 'MELEE_DPS', 2),
     ]);
     assert.deepEqual(jobsOf(plan), {
-      EnhShaman: 'drops Windfury Totem (raid); drops Mana Spring Totem (group 2)',
+      EnhShaman: 'drops Windfury Totem (raid) and Mana Spring Totem (group 2)',
       RestoShaman:
-        'drops Strength of Earth Totem (raid); drops Grace of Air Totem (raid); drops Mana Spring Totem (group 1)',
+        'drops Strength of Earth Totem (raid), Grace of Air Totem (raid) and Mana Spring Totem (group 1)',
     });
   });
 
@@ -55,7 +84,7 @@ describe('Autosort: who buffs what (Forever)', () => {
     assert.ok(plan.missing.includes('Grace of Air Totem'));
     assert.equal(
       jobsOf(plan).Shaman,
-      'drops Windfury Totem (raid); drops Strength of Earth Totem (raid); drops Mana Spring Totem (group 1)',
+      'drops Windfury Totem (raid), Strength of Earth Totem (raid) and Mana Spring Totem (group 1)',
     );
   });
 

@@ -116,9 +116,10 @@ it("reads Guild Assistant's export (export.fixture.lua, written by the backoffic
     -- The event's assignments, to post as raid warnings.
     eq(#setup.messages, 2, "messages")
     eq(setup.messages[1].title, "Buffs")
-    eq(setup.messages[1].lines[1], "Tearyn casts Prayer of Fortitude")
+    eq(setup.messages[1].lines[1],
+        "Buffs: {moon} Tearyn buffs Fortitude, Spirit and Shadow Protection (groups 1-3) {diamond} Dark Shivan runs Devotion Aura (group 1)")
     eq(setup.messages[2].title, "Ragnaros: Tanks")
-    eq(setup.messages[2].lines[1], "Wwolf Test, On The Bench tanks {skull}")
+    eq(setup.messages[2].lines[1], "Ragnaros: Wwolf Test, On The Bench tanks {skull}")
 end)
 
 -- Messages (raid warnings) ----------------------------------------------------------------------

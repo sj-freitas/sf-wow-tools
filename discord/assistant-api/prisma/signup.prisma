@@ -202,6 +202,9 @@ model SignupAssignment {
   title          String
   // [{ entryIds, task, target }] — see src/signup/assignment-lines.ts.
   lines          Json                  @default("[]")
+  // Markdown said only in Discord, under the lines: how to do it, where to stand (the raid
+  // warning in game has only the lines). Empty for none.
+  notes          String                @default("")
   // Whether the message mentions (pings) the players in it.
   mentions       Boolean               @default(false)
   messageId      String?               @map("message_id")

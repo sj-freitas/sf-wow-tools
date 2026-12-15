@@ -1,12 +1,12 @@
 import { useState } from 'react';
+import { ArrowDownIcon, ArrowUpIcon } from '../Icons';
 import { InlineSpinner } from '../Loading';
 import { showToast } from '../toast';
 import type { Guild } from '../types';
 import { useConfirm } from '../useConfirm';
 import { AssignmentEditor } from './AssignmentEditor';
-import { AssignmentLineView } from './AssignmentLineView';
+import { AssignmentBody, AssignmentHeading, type PreviewView } from './AssignmentPreview';
 import { CopyAssignmentsDrawer } from './CopyAssignmentsDrawer';
-import { scopeHeading } from './assignmentText';
 import { errorText } from './labels';
 import {
   assignmentImageUrl,
@@ -18,9 +18,17 @@ import {
   type SignupEvent,
 } from './signupApi';
 
+/** What the page says above the assignments, for each view. */
+const VIEW_HINTS: Record<PreviewView, string> = {
+  discord:
+    'Each assignment is its own message in the event’s channel. While they are posted, saving one edits its message.',
+  game: 'In game, Raid Sort posts each assignment as these raid warnings (Export for addon in the setup). Each holds 255 bytes, the marker codes included.',
+};
+
 /**
  * The event's assignments, in the order they are posted (everyone's, then per raid, then per
- * boss). Everyone sees them; organisers write, order, post and remove them.
+ * boss), as their Discord messages or as the raid warnings Raid Sort posts in game. Everyone sees
+ * them; organisers write, order, post and remove them.
  */
 export function AssignmentsTab({
   guild,
@@ -35,6 +43,7 @@ export function AssignmentsTab({
   const [editing, setEditing] = useState<Assignment | 'new' | null>(null);
   const [busy, setBusy] = useState(false);
   const [copying, setCopying] = useState(false);
+  const [view, setView] = useState<PreviewView>('discord');
   const { confirm, dialog } = useConfirm();
   const assignments = event.assignments;
   const posted = assignments.filter((a) => a.postUrl).length;
@@ -64,12 +73,29 @@ export function AssignmentsTab({
   return (
     <div className="tasks">
       {dialog}
-      {organize && (
-        <div className="tasks-head">
-          <span className="muted">
-            Each assignment is its own message in the event’s channel. While they are posted, saving
-            one edits its message.
-          </span>
+      <div className="tasks-head">
+        <div className="assignment-view">
+          <div className="signup-segments" role="tablist" aria-label="Show the assignments">
+            {(
+              [
+                ['discord', 'Discord'],
+                ['game', 'In game'],
+              ] as const
+            ).map(([value, label]) => (
+              <button
+                key={value}
+                type="button"
+                role="tab"
+                aria-selected={view === value}
+                onClick={() => setView(value)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <span className="muted">{VIEW_HINTS[view]}</span>
+        </div>
+        {organize && (
           <div className="settings-actions">
             <button
               type="button"
@@ -123,8 +149,8 @@ export function AssignmentsTab({
               </button>
             )}
           </div>
-        </div>
-      )}
+        )}
+      </div>
       {copying && (
         <CopyAssignmentsDrawer
           guild={guild}
@@ -171,10 +197,7 @@ export function AssignmentsTab({
             ) : (
               <article key={assignment.id} className="task-card assignment-card">
                 <div className="assignment-head">
-                  <div>
-                    <span className="muted">{scopeHeading(assignment)}</span>
-                    <h4>{assignment.title}</h4>
-                  </div>
+                  <AssignmentHeading assignment={assignment} />
                   {assignment.postUrl ? (
                     <a
                       className="badge badge-live"
@@ -188,33 +211,15 @@ export function AssignmentsTab({
                     <span className="badge">Not posted</span>
                   )}
                 </div>
-                {assignment.lines.length > 0 && (
-                  <ul className="assignment-lines">
-                    {assignment.lines.map((line, i) => (
-                      <li key={i}>
-                        <AssignmentLineView
-                          line={line}
-                          entries={event.entries}
-                          gameVersion={guild.gameVersion}
-                        />
-                      </li>
-                    ))}
-                  </ul>
-                )}
-                {assignment.imageIds.length > 0 && (
-                  <div className="assignment-images">
-                    {assignment.imageIds.map((id) => (
-                      <a
-                        key={id}
-                        href={assignmentImageUrl(guild.id, event.id, id)}
-                        target="_blank"
-                        rel="noreferrer"
-                      >
-                        <img src={assignmentImageUrl(guild.id, event.id, id)} alt="" />
-                      </a>
-                    ))}
-                  </div>
-                )}
+                <AssignmentBody
+                  assignment={assignment}
+                  entries={event.entries}
+                  gameVersion={guild.gameVersion}
+                  view={view}
+                  imageUrls={assignment.imageIds.map((id) =>
+                    assignmentImageUrl(guild.id, event.id, id),
+                  )}
+                />
                 {organize && (
                   <div className="settings-actions">
                     <button
@@ -233,7 +238,7 @@ export function AssignmentsTab({
                       disabled={busy}
                       onClick={() => move(index, -1)}
                     >
-                      ↑
+                      <ArrowUpIcon />
                     </button>
                     <button
                       type="button"
@@ -243,7 +248,7 @@ export function AssignmentsTab({
                       disabled={busy}
                       onClick={() => move(index, 1)}
                     >
-                      ↓
+                      <ArrowDownIcon />
                     </button>
                     <button
                       type="button"

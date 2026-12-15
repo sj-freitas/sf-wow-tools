@@ -1,13 +1,14 @@
 import { useState, type DragEvent, type FormEvent } from 'react';
+import { XIcon } from '../Icons';
 import { InlineSpinner } from '../Loading';
 import { FormStatus } from '../OneLine';
 import { MultiSelect } from '../MultiSelect';
 import type { Guild } from '../types';
-import { AssignmentLineView } from './AssignmentLineView';
-import { lineText } from './assignmentText';
+import { AssignmentBody, AssignmentHeading } from './AssignmentPreview';
 import { ClassMark } from '../ClassMark';
 import { RoleMark } from '../RoleMark';
 import { SCOPE_LABELS, entryName, errorText } from './labels';
+import { MarkerPicker } from './MarkerPicker';
 import { TargetPicker } from './TargetPicker';
 import {
   assignmentImageUrl,
@@ -22,13 +23,17 @@ import {
 import { Select } from '../Select';
 
 const MAX_IMAGES = 4;
+/** The API's MAX_ASSIGNMENT_NOTES: room for the lines too in one Discord message. */
+const MAX_NOTES = 1000;
 const SCOPES: AssignmentScope[] = ['GLOBAL', 'RAID', 'BOSS'];
-const emptyLine = (): AssignmentLine => ({ entryIds: [], task: '', target: null });
+const emptyLine = (): AssignmentLine => ({ entryIds: [], task: '', target: null, marker: null });
 
 /**
  * Writing an assignment: who it is for (everyone, a raid or a boss), a title, and lines that give
- * players a task, each optionally aimed at a raid marker or another player. "Darkshivan · heals ·
- * Tearyn", "Darkshivan · tanks · Cross", or just "Darkshivan · moves to the end of the room".
+ * players a task, each optionally behind a raid marker labelling the job and aimed at a raid
+ * marker or another player. "{square} Darkshivan · removes magic", "Darkshivan · tanks · Cross",
+ * or just "Darkshivan · moves to the end of the room". Notes in Markdown, and images (a map), go
+ * only to Discord: in game the lines are the raid warning. Both are previewed under it.
  */
 export function AssignmentEditor({
   guild,
@@ -47,6 +52,7 @@ export function AssignmentEditor({
   const [lines, setLines] = useState<AssignmentLine[]>(
     assignment && assignment.lines.length > 0 ? assignment.lines : [emptyLine()],
   );
+  const [notes, setNotes] = useState(assignment?.notes ?? '');
   const [mentions, setMentions] = useState(assignment?.mentions ?? false);
   const [imageIds, setImageIds] = useState<string[]>(assignment?.imageIds ?? []);
   const [uploading, setUploading] = useState(false);
@@ -105,7 +111,7 @@ export function AssignmentEditor({
     e.preventDefault();
     setSaving(true);
     setError(null);
-    const input = { scope, scopeLabel, title, lines, mentions, imageIds };
+    const input = { scope, scopeLabel, title, lines, notes, mentions, imageIds };
     (assignment
       ? updateAssignment(guild.id, event.id, assignment.id, input)
       : createAssignment(guild.id, event.id, input)
@@ -117,8 +123,7 @@ export function AssignmentEditor({
       });
   };
 
-  // Lines with something to show (lineText is '' for an empty one).
-  const preview = lines.filter((line) => lineText(line, event.entries) !== '');
+  const preview = { scope, scopeLabel, title, lines, notes };
 
   return (
     <form className="task-card assignment-editor" onSubmit={submit}>
@@ -167,6 +172,14 @@ export function AssignmentEditor({
         {lines.map((line, index) => (
           <div key={index} className="assignment-line">
             <div className="field">
+              <span>Marker</span>
+              <MarkerPicker
+                gameVersion={guild.gameVersion}
+                value={line.marker ?? null}
+                onChange={(marker) => setLine(index, { marker })}
+              />
+            </div>
+            <div className="field">
               <span>Players</span>
               <MultiSelect
                 options={playerOptions}
@@ -204,7 +217,7 @@ export function AssignmentEditor({
                 )
               }
             >
-              ✕
+              <XIcon />
             </button>
           </div>
         ))}
@@ -216,6 +229,21 @@ export function AssignmentEditor({
           + Line
         </button>
       </div>
+
+      <label className="field">
+        Discord notes
+        <textarea
+          value={notes}
+          onChange={(e) => setNotes(e.target.value)}
+          maxLength={MAX_NOTES}
+          rows={4}
+          placeholder="How to do it, where to stand: said under the lines in Discord, never in game."
+        />
+        <span className="muted">
+          Markdown: **bold**, *italic*, - lists, &gt; quotes, ### headings. {notes.length}/
+          {MAX_NOTES}
+        </span>
+      </label>
 
       <div className="field">
         Images
@@ -238,7 +266,7 @@ export function AssignmentEditor({
                 aria-label="Remove image"
                 onClick={() => setImageIds((current) => current.filter((i) => i !== id))}
               >
-                ✕
+                <XIcon />
               </button>
             </span>
           ))}
@@ -267,7 +295,8 @@ export function AssignmentEditor({
           )}
         </div>
         <span className="muted">
-          Up to {MAX_IMAGES} images, shown under the message — drag and drop, or click to browse.
+          Up to {MAX_IMAGES} images (a map of where to stand), shown under the Discord message —
+          drag and drop, or click to browse.
         </span>
       </div>
 
@@ -276,28 +305,27 @@ export function AssignmentEditor({
         Mention (ping) the assigned players
       </label>
 
-      <div className="assignment-preview">
-        <span className="muted">
-          {scopeLabel && scope !== 'GLOBAL'
-            ? `${SCOPE_LABELS[scope]} · ${scopeLabel}`
-            : SCOPE_LABELS[scope]}
-        </span>
-        <strong>{title || 'Title'}</strong>
-        {preview.length === 0 ? (
-          <span className="muted">No lines yet.</span>
-        ) : (
-          <ul className="assignment-lines">
-            {preview.map((line, i) => (
-              <li key={i}>
-                <AssignmentLineView
-                  line={line}
-                  entries={event.entries}
-                  gameVersion={guild.gameVersion}
-                />
-              </li>
-            ))}
-          </ul>
-        )}
+      <div className="assignment-previews">
+        <div className="assignment-preview">
+          <span className="muted">In Discord</span>
+          <AssignmentHeading assignment={preview} />
+          <AssignmentBody
+            assignment={preview}
+            entries={event.entries}
+            gameVersion={guild.gameVersion}
+            view="discord"
+            imageUrls={imageIds.map((id) => assignmentImageUrl(guild.id, event.id, id))}
+          />
+        </div>
+        <div className="assignment-preview">
+          <span className="muted">In game (raid warnings)</span>
+          <AssignmentBody
+            assignment={preview}
+            entries={event.entries}
+            gameVersion={guild.gameVersion}
+            view="game"
+          />
+        </div>
       </div>
 
       <div className="form-actions">

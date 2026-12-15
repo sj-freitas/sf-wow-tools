@@ -127,6 +127,8 @@ export interface AssignmentLine {
   entryIds: string[];
   task: string;
   target: AssignmentTarget;
+  /** The marker in front of the line, labelling the job ({square}: a magic dispel); null for none. */
+  marker?: Marker | null;
 }
 
 export interface Assignment {
@@ -135,6 +137,8 @@ export interface Assignment {
   scopeLabel: string;
   title: string;
   lines: AssignmentLine[];
+  /** Markdown said only in Discord, under the lines (how, where to stand); '' for none. */
+  notes: string;
   mentions: boolean;
   imageIds: string[];
   /** Its message in Discord; null when not posted. */
@@ -284,6 +288,7 @@ export interface AssignmentInput {
   scopeLabel: string;
   title: string;
   lines: AssignmentLine[];
+  notes: string;
   mentions: boolean;
   imageIds: string[];
 }

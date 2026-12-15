@@ -239,13 +239,44 @@ describe('renderAssignmentMessage', () => {
     mentions: false,
   };
 
-  it('writes the heading and lines', () => {
+  it('writes the boss as the heading, the title under it, then the lines', () => {
     const message = renderAssignmentMessage(assignment, entries);
     assert.equal(
       message.content,
-      '### Healers\n-# Boss · Patchwerk\n• 💚 **Darkshivan** heals 💚 **Tearyn**',
+      '### Patchwerk\n-# Healers\n• 💚 **Darkshivan** heals 💚 **Tearyn**',
     );
     assert.equal(message.mention, false);
+  });
+
+  it('heads everyone’s with its title alone', () => {
+    const message = renderAssignmentMessage(
+      { ...assignment, scope: 'GLOBAL', scopeLabel: '', title: 'Buffs' },
+      entries,
+    );
+    assert.match(message.content ?? '', /^### Buffs\n• /);
+  });
+
+  it('puts a line’s own marker in place of the bullet', () => {
+    const marked = {
+      ...assignment,
+      lines: [{ entryIds: ['a'], task: 'removes magic', target: null, marker: 'SQUARE' as const }],
+    };
+    assert.match(
+      renderAssignmentMessage(marked, entries, (name) => `<:m_${name}:9>`).content ?? '',
+      /\n<:m_Square:9> 💚 \*\*Darkshivan\*\* removes magic$/,
+    );
+    assert.match(renderAssignmentMessage(marked, entries).content ?? '', /\n\[Square\] 💚/);
+  });
+
+  it('says the notes under the lines, before the mentions', () => {
+    const message = renderAssignmentMessage(
+      { ...assignment, notes: '  **Stack** at the door.\n- then spread  ', mentions: true },
+      entries,
+    );
+    assert.match(
+      message.content ?? '',
+      /heals 💚 \*\*Tearyn\*\*\n\n\*\*Stack\*\* at the door\.\n- then spread\n\n<@u-a>$/,
+    );
   });
 
   it('puts role and class icons in front of the players and the target player', () => {

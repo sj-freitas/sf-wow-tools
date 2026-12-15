@@ -86,6 +86,11 @@ its README has the options):
 | n ranged (or melee, healers): do X                | `task`, `roles`, `count`, `task`                                           |
 | Tanks: X, Y                                       | `tanks`, `targets: ['X', 'Y']`, raid markers in that order (Skull, Cross…) |
 | Tank swap on X                                    | `tank-swap`, `on: 'X'`                                                     |
+| … (marker: Moon)                                  | any of these, `marker: 'MOON'`, in front of its lines instead of its own   |
+
+Each job has its marker in front of its line, in Discord and in the raid warning: a dispel its
+debuff's colour (magic Square, curse Diamond, poison Triangle, disease Circle), an interrupt the
+Cross, any other job the Star. Say "(marker: …)" only to change one.
 
 Anything else: ask, then add a script if it needs one (README: "Adding a script").
 

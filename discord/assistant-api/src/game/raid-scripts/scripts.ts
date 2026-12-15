@@ -1,5 +1,5 @@
 import type { Role } from '@prisma/client';
-import { MARKERS, type AssignmentLine } from '../../signup/assignment-lines';
+import { MARKERS, isMarker, type AssignmentLine, type Marker } from '../../signup/assignment-lines';
 
 /**
  * The base scripts: what a raid's config can have the setup's Autosort assign for a boss (or the
@@ -74,8 +74,11 @@ export interface ScriptOutput {
   notes: string[];
 }
 
-/** A base script used in a raid's config: its name and its options. `title` replaces its own. */
-export type ScriptUse = { title?: string } & (
+/**
+ * A base script used in a raid's config: its name and its options. `title` replaces its own, and
+ * `marker` the raid marker in front of its lines (`SCRIPT_MARKERS`).
+ */
+export type ScriptUse = { title?: string; marker?: Marker } & (
   | {
       /** A tank for each target, each target with a raid marker (Skull, Cross, …), in order. */
       script: 'tanks';
@@ -123,10 +126,12 @@ export type ScriptUse = { title?: string } & (
 export type ScriptName = ScriptUse['script'];
 
 interface BaseScript<U extends ScriptUse> {
-  /** The options it takes, besides `script` and `title`. */
+  /** The options it takes, besides `script`, `title` and `marker`. */
   options: readonly string[];
   /** Its part of the assignment's title: "Tanks". */
   title: (use: U) => string;
+  /** The raid marker in front of its lines, labelling the job; null for none. */
+  marker: (use: U) => Marker | null;
   /** What is wrong with its options. */
   problems: (use: Record<string, unknown>) => string[];
   run: (use: U, context: ScriptContext) => ScriptOutput;
@@ -211,9 +216,26 @@ const tanksOf = (players: readonly RaidPlayer[]) => [
 
 const flexNote = (name: string, what: string) => `${name} ${what} as a flex (signed up as DPS).`;
 
+/**
+ * The marker in front of each script's lines, so a raid warning reads at a glance: a dispel in its
+ * debuff's colour as the game shows it (magic blue, curse purple, poison green, disease brown),
+ * an interrupt the red cross, any other job the star. A tank's line has none: it ends with the
+ * marker of what they tank. A raid's config can give a use another (`marker`).
+ */
+export const SCRIPT_MARKERS: {
+  cures: Record<CureType, Marker>;
+  interrupts: Marker;
+  task: Marker;
+} = {
+  cures: { magic: 'SQUARE', curse: 'DIAMOND', poison: 'TRIANGLE', disease: 'CIRCLE' },
+  interrupts: 'CROSS',
+  task: 'STAR',
+};
+
 const tanks: BaseScript<Extract<ScriptUse, { script: 'tanks' }>> = {
   options: ['targets'],
   title: () => 'Tanks',
+  marker: () => null,
   problems: ({ targets }) =>
     !Array.isArray(targets) || targets.length === 0 || !targets.every(text)
       ? ['targets must be a list of what to tank']
@@ -246,6 +268,7 @@ const tanks: BaseScript<Extract<ScriptUse, { script: 'tanks' }>> = {
 const tankSwap: BaseScript<Extract<ScriptUse, { script: 'tank-swap' }>> = {
   options: ['on'],
   title: () => 'Tank swap',
+  marker: () => null,
   problems: ({ on }) => (text(on) ? [] : ['on must say what the tanks swap on']),
   run: ({ on }, { players }) => {
     const [first, second] = tanksOf(players);
@@ -281,6 +304,7 @@ export const MAX_CURERS = 3;
 const cures: BaseScript<Extract<ScriptUse, { script: 'cures' }>> = {
   options: ['type', 'debuff', 'count', 'detail'],
   title: ({ type }) => CURE_WORDS[type].title,
+  marker: ({ type }) => SCRIPT_MARKERS.cures[type] ?? null,
   problems: ({ type, debuff, count, detail }) => [
     ...((CURE_TYPES as readonly unknown[]).includes(type)
       ? []
@@ -347,6 +371,7 @@ const cures: BaseScript<Extract<ScriptUse, { script: 'cures' }>> = {
 const interrupts: BaseScript<Extract<ScriptUse, { script: 'interrupts' }>> = {
   options: ['target', 'count'],
   title: () => 'Interrupts',
+  marker: () => SCRIPT_MARKERS.interrupts,
   problems: ({ target, count }) => [
     ...(text(target) && target.length <= MAX_TASK
       ? []
@@ -375,6 +400,7 @@ const DPS_FIRST: readonly Role[] = ['RANGED_DPS', 'MELEE_DPS'];
 const task: BaseScript<Extract<ScriptUse, { script: 'task' }>> = {
   options: ['task', 'count', 'roles', 'classes'],
   title: () => 'Jobs',
+  marker: () => SCRIPT_MARKERS.task,
   problems: ({ task: what, count, roles, classes }) => [
     ...(text(what) && what.length <= MAX_TASK
       ? []
@@ -427,19 +453,24 @@ export function scriptUseProblems(value: unknown): string[] {
   const script = BASE_SCRIPTS[use.script as ScriptName] as BaseScript<ScriptUse> | undefined;
   if (!script) return [`script must be one of ${SCRIPT_NAMES.join(', ')}`];
   const unknown = Object.keys(use).filter(
-    (key) => key !== 'script' && key !== 'title' && !script.options.includes(key),
+    (key) => !['script', 'title', 'marker'].includes(key) && !script.options.includes(key),
   );
   return [
     ...unknown.map((key) => `${String(use.script)} has no option "${key}"`),
     ...(use.title === undefined || text(use.title) ? [] : ['title must be a name']),
+    ...(use.marker === undefined || isMarker(use.marker)
+      ? []
+      : [`marker must be one of ${MARKERS.join(', ')}`]),
     ...script.problems(use),
   ];
 }
 
-/** Runs one script of a raid's config. */
+/** Runs one script of a raid's config: its lines behind its marker (`marker`, else its own). */
 export function runScript(use: ScriptUse, context: ScriptContext): ScriptOutput {
   const script = BASE_SCRIPTS[use.script] as BaseScript<ScriptUse>;
-  return script.run(use, context);
+  const output = script.run(use, context);
+  const marker = use.marker ?? script.marker(use);
+  return { ...output, lines: output.lines.map((line) => ({ ...line, marker })) };
 }
 
 /** Its part of the assignment's title: its `title`, else the script's own ("Tanks"). */

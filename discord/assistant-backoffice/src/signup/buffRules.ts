@@ -1,4 +1,5 @@
 import type { ResistanceSchool, Role } from '../types';
+import type { Marker } from './signupApi';
 
 /**
  * Who buffs what in a WoW Forever raid, for the Buffs assignment the setup's Autosort writes
@@ -10,30 +11,29 @@ import type { ResistanceSchool, Role } from '../types';
  */
 
 /**
- * Buffs a class's casters give by groups (Sérgio, 2026-12-14: the priests): the raid's groups in
- * even runs, one run per caster, the first casters taking the bigger runs (4 groups and 3 priests:
- * 1–2, 3, 4). Each caster gives all of them to their groups.
+ * Buffs a class's casters give by groups: the raid's groups in even runs, one run per caster, the
+ * first casters taking the bigger runs (4 groups and 3 priests: 1–2, 3, 4). Each caster gives all
+ * of them to their groups. The priests' since 2026-12-14; Gift of the Wild and Arcane Brilliance
+ * since 2026-12-15, when Sérgio said these big buffs reach a party, so they are split too.
  */
 export const GROUP_CASTS: readonly { className: string; buffs: readonly string[] }[] = [
   { className: 'Priest', buffs: ['Fortitude', 'Spirit', 'Shadow Protection'] },
+  { className: 'Druid', buffs: ['Gift of the Wild'] },
+  { className: 'Mage', buffs: ['Arcane Brilliance'] },
 ];
 
 /**
- * Buffs one cast gives the whole raid: one caster each, and a backup. A class's casters share
- * them out, one buff each in this order; with fewer casters than buffs, the first ones carry
- * more. `book`: learned from a dropped book, so not every caster has it (the backup is there for
- * that too).
+ * The raid marker in front of each buffer's line, by class, in the class's colour as near as the
+ * markers come, so a raid warning reads at a glance: priest white, druid orange, mage blue,
+ * shaman green (the totems), paladin pink.
  */
-export interface RaidCast {
-  buff: string;
-  className: string;
-  book: boolean;
-}
-
-export const RAID_CASTS: readonly RaidCast[] = [
-  { buff: 'Gift of the Wild', className: 'Druid', book: true },
-  { buff: 'Arcane Brilliance', className: 'Mage', book: true },
-];
+export const BUFF_MARKERS: Readonly<Record<string, Marker>> = {
+  Priest: 'MOON',
+  Druid: 'CIRCLE',
+  Mage: 'SQUARE',
+  Shaman: 'TRIANGLE',
+  Paladin: 'DIAMOND',
+};
 
 /**
  * Who of a class casts first (a raid-wide cast, or the bigger run of groups): DPS before healers

@@ -1,6 +1,7 @@
 import { BLESSING_CLASSES, type Blessings } from './blessings.ts';
 import { entryName } from './labels.ts';
-import type { Assignment, AssignmentLine, Entry } from './signupApi';
+import { raidWarnings } from './raidWarning.ts';
+import type { Assignment, Entry } from './signupApi';
 
 /**
  * The raid setup as the GuildAssistant RaidSort addon reads it (addons/Raidsort, see its README): a Lua table
@@ -35,15 +36,16 @@ import type { Assignment, AssignmentLine, Entry } from './signupApi';
  * The addon's Send Blessings hands that to PallyPower. Only paladins and players in a group are in
  * it, the same as the roles.
  *
- * The event's assignments go in as `messages`, in posting order, each a title and its lines as
- * text (players by name, a marker as the chat's icon code, {skull}). The addon lists them in its
- * window (/ga-rs) and posts the one clicked as raid warnings:
+ * The event's assignments go in as `messages`, in posting order, each a title (its button's
+ * label) and its raid warnings (`raidWarning.ts`: as few as hold it, each at most 255 bytes,
+ * players by name and markers as the chat's codes, {square}). The addon lists them in its window
+ * (/ga-rs) and posts the warnings of the one clicked:
  *
  *   messages = {
  *     {
- *       title = "Buffs",
+ *       title = "Kathris the Haunted: Interrupts, curses",
  *       lines = {
- *         "Dark Shivan casts Prayer of Fortitude",
+ *         "Kathris the Haunted: {cross} Wwolf Grimm interrupts Shriek {diamond} Kumen Lunaris …",
  *       },
  *     },
  *   },
@@ -77,40 +79,6 @@ export interface AddonExportInput {
 /** A Lua string literal. */
 export const luaString = (text: string): string =>
   `"${text.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\n/g, '\\n')}"`;
-
-/** The chat's raid target codes, which show as the icons in a raid warning. */
-const MARKER_CODES: Record<string, string> = {
-  SKULL: '{skull}',
-  CROSS: '{cross}',
-  SQUARE: '{square}',
-  MOON: '{moon}',
-  TRIANGLE: '{triangle}',
-  DIAMOND: '{diamond}',
-  CIRCLE: '{circle}',
-  STAR: '{star}',
-};
-
-/**
- * An assignment's line as the addon posts it: "Dark Shivan, Tearyn heal Wwolf Test", as Discord
- * shows it without the formatting. Anyone no longer signed up is left out; null for nothing.
- */
-export function lineText(line: AssignmentLine, entries: readonly Entry[]): string | null {
-  const nameOf = (id: string) => {
-    const entry = entries.find((e) => e.id === id);
-    return entry ? entryName(entry) : null;
-  };
-  const players = line.entryIds.map(nameOf).filter((name): name is string => name !== null);
-  const target =
-    line.target?.kind === 'marker'
-      ? (MARKER_CODES[line.target.marker] ?? '')
-      : line.target?.kind === 'player'
-        ? (nameOf(line.target.entryId) ?? '')
-        : '';
-  const text = [players.join(', '), line.task.trim(), target]
-    .filter((part) => part !== '')
-    .join(' ');
-  return text === '' ? null : text;
-}
 
 /** An assignment's title as a message's: "Buffs", or "Naxxramas: Tanks" for a raid's or boss's. */
 const messageTitle = (assignment: Assignment): string =>
@@ -223,9 +191,7 @@ export function toAddonSetup(input: AddonExportInput): AddonExport {
   // `messages`: the assignments, for the addon to post as raid warnings. Text about anyone signed
   // up (a name needn't be in a group: it is only read out).
   const messages = (input.assignments ?? []).flatMap((assignment) => {
-    const texts = assignment.lines
-      .map((line) => lineText(line, input.entries))
-      .filter((text): text is string => text !== null);
+    const texts = raidWarnings(assignment, input.entries);
     return texts.length === 0 ? [] : [{ title: messageTitle(assignment), texts }];
   });
   if (messages.length > 0) {

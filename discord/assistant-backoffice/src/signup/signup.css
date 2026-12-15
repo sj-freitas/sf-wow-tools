@@ -523,6 +523,25 @@
 }
 
 /* ---- assignments ---- */
+/* Discord or In game, and what that view is. */
+.assignment-view {
+  display: grid;
+  gap: 0.4rem;
+  min-width: 0;
+}
+/* As Discord heads it: the boss's name, the title under it in small print. */
+.assignment-heading {
+  display: grid;
+  gap: 0.1rem;
+  min-width: 0;
+}
+.assignment-heading h4 {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.assignment-heading .muted {
+  font-size: 0.8rem;
+}
 .assignment-head {
   display: flex;
   flex-wrap: wrap;
@@ -541,6 +560,15 @@
   margin: 0;
   padding-left: 1.2rem;
   overflow-wrap: anywhere;
+}
+/* A line behind its own marker: the marker stands where the bullet would. */
+.assignment-lines > li.assignment-line-marked {
+  list-style: none;
+}
+.assignment-line-marker {
+  display: inline-block;
+  width: 1.3rem;
+  margin-left: -1.3rem;
 }
 @media (max-width: 720px) {
   /* A phone: each line a small card, the task and its target on top, the players under them
@@ -580,6 +608,81 @@
   .assignment-line-sep {
     display: none;
   }
+  .assignment-line-marker {
+    order: 0;
+    width: auto;
+    margin-left: 0;
+  }
+}
+
+/* The raid warnings an assignment makes in game, each with how much of the 255 bytes it takes. */
+.raid-warnings {
+  display: grid;
+  gap: 0.4rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.raid-warnings > li {
+  display: flex;
+  align-items: baseline;
+  gap: 0.75rem;
+  padding: 0.45rem 0.65rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+}
+.raid-warning-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: var(--gold);
+  overflow-wrap: anywhere;
+}
+.raid-warning-size {
+  flex: none;
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* An assignment's notes, as Discord shows Markdown. */
+.md {
+  display: grid;
+  gap: 0.15rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.md-h1 {
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+.md-h2 {
+  font-size: 1.1rem;
+  font-weight: 700;
+}
+.md-h3 {
+  font-weight: 700;
+}
+.md-small {
+  font-size: 0.8rem;
+}
+.md-list {
+  margin: 0;
+  padding-left: 1.2rem;
+}
+.md-quote {
+  margin: 0;
+  padding-left: 0.6rem;
+  border-left: 3px solid var(--border);
+}
+.md-gap {
+  height: 0.35rem;
+}
+.md code {
+  padding: 0 0.25rem;
+  border-radius: 3px;
+  background: var(--surface);
+  font-size: 0.9em;
 }
 /* A player with their role and class icons; a marker with its name. */
 .player-mark {
@@ -623,7 +726,7 @@
 }
 .assignment-line {
   display: grid;
-  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.5fr) minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1.2fr) minmax(0, 1.5fr) minmax(0, 1fr) auto;
   align-items: end;
   gap: 0.5rem;
   width: 100%;
@@ -632,6 +735,15 @@
 }
 .assignment-line-remove {
   height: var(--control-height);
+}
+.marker-picker .dropdown-button {
+  min-width: 5rem;
+}
+/* The editor's two previews: side by side where there is room. */
+.assignment-previews {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  gap: 0.6rem;
 }
 .assignment-preview {
   display: grid;

@@ -25,6 +25,8 @@ import { renderAssignmentMessage } from './signup-messages';
 
 export const MAX_ASSIGNMENT_IMAGES = 4;
 const MAX_ASSIGNMENT_TITLE = 100;
+/** An assignment's notes (Markdown, Discord only): room for the lines too in one message. */
+export const MAX_ASSIGNMENT_NOTES = 1000;
 const MAX_SCOPE_LABEL = 60;
 const SCOPES: readonly SignupAssignmentScope[] = ['GLOBAL', 'RAID', 'BOSS'];
 
@@ -48,6 +50,8 @@ export interface AssignmentInput {
   scopeLabel: string;
   title: string;
   lines: AssignmentLine[];
+  /** Markdown said only in Discord, under the lines; '' for none. */
+  notes: string;
   mentions: boolean;
   imageIds: string[];
 }
@@ -114,6 +118,12 @@ export class SignupAssignmentsService {
     }
     const lines = parseLines(body.lines, new Set(event.entries.map((entry) => entry.id)));
     if (typeof lines === 'string') throw new BadRequestException(lines);
+    const notes = typeof body.notes === 'string' ? body.notes.trim() : '';
+    if (notes.length > MAX_ASSIGNMENT_NOTES) {
+      throw new BadRequestException(
+        `The Discord notes can be at most ${MAX_ASSIGNMENT_NOTES} characters.`,
+      );
+    }
     const imageIds = Array.isArray(body.imageIds)
       ? [
           ...new Set(
@@ -126,7 +136,7 @@ export class SignupAssignmentsService {
         `An assignment can have at most ${MAX_ASSIGNMENT_IMAGES} images.`,
       );
     }
-    return { scope, scopeLabel, title, lines, mentions: body.mentions === true, imageIds };
+    return { scope, scopeLabel, title, lines, notes, mentions: body.mentions === true, imageIds };
   }
 
   /** `pluginKey`: whose it is, for one the backoffice owns (saveOwned); null for one by hand. */
@@ -278,7 +288,8 @@ export class SignupAssignmentsService {
         scopeLabel: assignment.scopeLabel,
         title: assignment.title,
         lines: assignment.lines,
-        // What the organiser set on it stays: pinging, and its images.
+        // What the organiser set on it stays: pinging, the Discord notes and the images.
+        notes: previous?.notes ?? '',
         mentions: previous?.mentions ?? false,
         imageIds: previous?.images.map((image) => image.id) ?? [],
       });
@@ -290,8 +301,38 @@ export class SignupAssignmentsService {
       if (row.messageId) await this.events.deleteQuietly(event.channelId, row.messageId);
       await this.prisma.signupAssignment.delete({ where: { id: row.id } });
     }
-    if (stale.length > 0) this.realtime.publish(event.guildId, 'signup');
+    const moved = await this.inPlanOrder(event.id, planned);
+    if (stale.length > 0 || moved) this.realtime.publish(event.guildId, 'signup');
     return { written, kept, removed: stale.length };
+  }
+
+  /**
+   * Puts the raid's assignments in the order of its plan (the bosses as the raid file lists them),
+   * in the places they already hold among the event's others: one written by an earlier run keeps
+   * its place otherwise, so a boss added to the file later would end up last. True when any moved.
+   */
+  private async inPlanOrder(
+    eventId: string,
+    planned: readonly PlannedAssignment[],
+  ): Promise<boolean> {
+    const rows = await this.prisma.signupAssignment.findMany({
+      where: { eventId, pluginKey: { startsWith: RAID_ASSIGNMENT_PREFIX } },
+      select: { id: true, pluginKey: true, position: true },
+    });
+    const ordered = planned
+      .map((assignment) => rows.find((row) => row.pluginKey === assignment.key))
+      .filter((row): row is (typeof rows)[number] => row !== undefined);
+    const places = ordered.map((row) => row.position).sort((a, b) => a - b);
+    let moved = false;
+    for (const [i, row] of ordered.entries()) {
+      if (row.position === places[i]) continue;
+      await this.prisma.signupAssignment.update({
+        where: { id: row.id },
+        data: { position: places[i] },
+      });
+      moved = true;
+    }
+    return moved;
   }
 
   async delete(event: EventRow, assignmentId: string): Promise<void> {
@@ -416,6 +457,7 @@ export class SignupAssignmentsService {
             scopeLabel: assignment.scopeLabel,
             title: assignment.title,
             lines: remapped.lines,
+            notes: assignment.notes,
             mentions: assignment.mentions,
             imageIds: [],
           }),
@@ -496,6 +538,7 @@ export class SignupAssignmentsService {
       scopeLabel: input.scopeLabel,
       title: input.title,
       lines: input.lines as unknown as object,
+      notes: input.notes,
       mentions: input.mentions,
     };
   }

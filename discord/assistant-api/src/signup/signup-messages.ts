@@ -395,26 +395,32 @@ export function renderSetupMessage(
   };
 }
 
-const SCOPE_LABELS: Record<SignupAssignmentScope, string> = {
-  GLOBAL: 'Everyone',
-  RAID: 'Raid',
-  BOSS: 'Boss',
-};
-
 export interface AssignmentView {
   scope: SignupAssignmentScope;
   scopeLabel: string;
   title: string;
   lines: AssignmentLine[];
+  /** Markdown under the lines, said only in Discord; '' or missing for none. */
+  notes?: string;
   mentions: boolean;
 }
 
-/** "Boss · Patchwerk", "Raid · Naxxramas", "Everyone". */
-export const scopeHeading = (scope: SignupAssignmentScope, label: string): string =>
-  label.trim() === '' ? SCOPE_LABELS[scope] : `${SCOPE_LABELS[scope]} · ${label.trim()}`;
+/**
+ * An assignment's heading: a boss's or raid's name, with the title under it in small print
+ * ("### Kathris the Haunted" / "-# Interrupts, curses"), or just the title for everyone's.
+ */
+export function assignmentHeading(
+  assignment: Pick<AssignmentView, 'scope' | 'scopeLabel' | 'title'>,
+): string {
+  const label = assignment.scopeLabel.trim();
+  return assignment.scope === 'GLOBAL' || label === ''
+    ? `### ${assignment.title}`
+    : `### ${label}\n-# ${assignment.title}`;
+}
 
 /**
- * An assignment as a plain message (so its images can sit under it): a heading, one line per task,
+ * An assignment as a plain message (so its images, such as a map, can sit under it): a heading,
+ * one line per task (each behind its marker, or a bullet), the notes (Markdown, Discord only),
  * and the players' mentions at the end when it pings them.
  */
 export function renderAssignmentMessage(
@@ -441,7 +447,8 @@ export function renderAssignmentMessage(
   const lines = assignment.lines
     .map((line) => renderLine(line, nameOf, markerEmoji, iconsOf))
     .filter((line): line is string => line !== null);
-  const heading = `### ${assignment.title}\n-# ${scopeHeading(assignment.scope, assignment.scopeLabel)}`;
+  const heading = assignmentHeading(assignment);
+  const notes = assignment.notes?.trim() ?? '';
   const mentioned = assignment.mentions
     ? assignment.lines
         .flatMap((line) => line.entryIds)
@@ -449,7 +456,7 @@ export function renderAssignmentMessage(
         .filter((id): id is string => id !== undefined)
     : [];
   const tail = mentioned.length > 0 ? `\n\n${mentionsOf(mentioned)}` : '';
-  let body = [heading, ...lines].join('\n');
+  let body = [heading, ...lines].join('\n') + (notes === '' ? '' : `\n\n${notes}`);
   if (body.length + tail.length > MAX_CONTENT) {
     body = `${body.slice(0, MAX_CONTENT - tail.length - 2)}…`;
   }

@@ -2,7 +2,9 @@
  * The lines of an assignment, stored as JSON on `SignupAssignment.lines`. A line gives some
  * signed-up players (by sign-up entry id) a task, optionally with a target: a raid marker or
  * another player. "Darkshivan <heals> Tearyn", "Darkshivan <tanks> Cross", or just
- * "Darkshivan <moves to the end of the room>".
+ * "Darkshivan <moves to the end of the room>". A line can also carry a raid marker of its own,
+ * in front of it: the icon that labels the job ({square} for a magic dispel), in Discord and in
+ * the raid warning.
  */
 
 export const MARKERS = [
@@ -36,13 +38,15 @@ export interface AssignmentLine {
   entryIds: string[];
   task: string;
   target: AssignmentTarget;
+  /** The marker in front of the line, labelling the job; null (or missing, before) for none. */
+  marker?: Marker | null;
 }
 
 export const MAX_LINES = 30;
 export const MAX_TASK_LENGTH = 200;
 const MAX_PLAYERS_PER_LINE = 40;
 
-const isMarker = (value: unknown): value is Marker =>
+export const isMarker = (value: unknown): value is Marker =>
   typeof value === 'string' && (MARKERS as readonly string[]).includes(value);
 
 /** `entryIds` null: any player is accepted (reading stored lines). */
@@ -89,8 +93,12 @@ export function parseLines(
     }
     const target = parseTarget(line.target, entryIds);
     if (typeof target === 'string') return target;
+    if (line.marker !== undefined && line.marker !== null && !isMarker(line.marker)) {
+      return 'A line’s marker is not a raid marker.';
+    }
+    const marker = isMarker(line.marker) ? line.marker : null;
     if (players.length === 0 && task === '' && target === null) continue;
-    lines.push({ entryIds: players, task, target });
+    lines.push({ entryIds: players, task, target, marker });
   }
   if (lines.length > MAX_LINES) return `An assignment can have at most ${MAX_LINES} lines.`;
   return lines;
@@ -107,7 +115,14 @@ export function readLines(value: unknown): AssignmentLine[] {
       : [];
     const task = typeof line.task === 'string' ? line.task : '';
     const target = parseTarget(line.target, null);
-    return [{ entryIds, task, target: typeof target === 'string' ? null : target }];
+    return [
+      {
+        entryIds,
+        task,
+        target: typeof target === 'string' ? null : target,
+        marker: isMarker(line.marker) ? line.marker : null,
+      },
+    ];
   });
 }
 
@@ -122,8 +137,9 @@ export const entriesIn = (lines: readonly AssignmentLine[]): string[] => [
 ];
 
 /**
- * One line as Discord shows it: "• **Darkshivan**, **Tearyn** heal **Arthas**". Players who are
- * no longer signed up (`nameOf` gives null) are left out; null when nothing is left to say.
+ * One line as Discord shows it: "• **Darkshivan**, **Tearyn** heal **Arthas**", with the line's
+ * own marker in place of the bullet when it has one. Players who are no longer signed up
+ * (`nameOf` gives null) are left out; null when nothing is left to say.
  */
 export function renderLine(
   line: AssignmentLine,
@@ -147,7 +163,10 @@ export function renderLine(
   }
   if (line.target?.kind === 'player') target = person(line.target.entryId) ?? '';
   const text = [players.join(', '), line.task, target].filter((part) => part !== '').join(' ');
-  return text === '' ? null : `• ${text}`;
+  if (text === '') return null;
+  const label = line.marker ? MARKER_LABELS[line.marker] : null;
+  const bullet = label ? markerEmoji(label) || `[${label}]` : '•';
+  return `${bullet} ${text}`;
 }
 
 /**
@@ -176,7 +195,7 @@ export function remapLines(
       target = mapped === null ? null : { kind: 'player', entryId: mapped };
     }
     if (entryIds.length === 0 && line.task === '' && target === null) continue;
-    result.push({ entryIds, task: line.task, target });
+    result.push({ entryIds, task: line.task, target, marker: line.marker ?? null });
   }
   return { lines: result, dropped };
 }

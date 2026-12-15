@@ -5,8 +5,9 @@ import { PlayerMark } from './PlayerMark';
 import type { AssignmentLine, Entry } from './signupApi';
 
 /**
- * One assignment line the way Discord shows it: the players (with their role and class icons),
- * the task, and the target (a raid marker's icon, or another player).
+ * One assignment line the way Discord shows it: the line's own marker when it has one, the
+ * players (with their role and class icons), the task, and the target (a raid marker's icon, or
+ * another player).
  */
 export function AssignmentLineView({
   line,
@@ -23,8 +24,14 @@ export function AssignmentLineView({
   const targetPlayer = target?.kind === 'player' ? find(target.entryId) : null;
   // In a sentence on a wide screen (as in Discord); on a phone signup.css lays the parts out as a
   // card: the task and its target on top, the players under them.
+  const label = (marker: string) => MARKERS.find((m) => m.marker === marker)?.label ?? marker;
   return (
     <>
+      {line.marker && (
+        <span className="assignment-line-marker">
+          <MarkerMark gameVersion={gameVersion} label={label(line.marker)} />
+        </span>
+      )}
       <span className="assignment-line-players">
         {players.map((entry, i) => (
           <Fragment key={entry.id}>
@@ -37,10 +44,7 @@ export function AssignmentLineView({
       {target?.kind === 'marker' && (
         <span className="assignment-line-target">
           {' '}
-          <MarkerMark
-            gameVersion={gameVersion}
-            label={MARKERS.find((m) => m.marker === target.marker)?.label ?? target.marker}
-          />
+          <MarkerMark gameVersion={gameVersion} label={label(target.marker)} />
         </span>
       )}
       {targetPlayer && (

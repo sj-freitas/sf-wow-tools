@@ -398,6 +398,7 @@ export function SetupEditor({
             scopeLabel: '',
             title: owned?.title ?? 'Buffs',
             lines: buffs.lines,
+            notes: owned?.notes ?? '',
             mentions: owned?.mentions ?? false,
             imageIds: owned?.imageIds ?? [],
           });

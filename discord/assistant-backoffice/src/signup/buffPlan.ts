@@ -1,6 +1,7 @@
 import type { RaidConfig, Role } from '../types';
 import { BLESSING_LABEL, type Blessing, type Blessings } from './blessings.ts';
 import {
+  BUFF_MARKERS,
   CASTER_GROUP_AURAS,
   CASTER_ROLE_ORDER,
   DEFAULT_RESISTANCES,
@@ -8,7 +9,6 @@ import {
   GROUP_WATER_TOTEMS,
   MELEE_GROUP_AURAS,
   MELEE_GROUP_ROLES,
-  RAID_CASTS,
   RAID_TOTEMS,
   RESISTANCE_AURAS,
   TOTEM_OWNER_ROLE_ORDER,
@@ -32,8 +32,9 @@ export interface Buffer {
 
 export interface BuffPlan {
   /**
-   * One line per player with a job, their jobs in it as what they do ("casts Prayer of
-   * Fortitude; backs up Prayer of Spirit"), so the line reads "Name casts …" in Discord and in game.
+   * One line per player with a job, their jobs in it as what they do ("drops Windfury Totem
+   * (raid) and Mana Spring Totem (group 1)"), so the line reads "Name drops …" in Discord and in
+   * game, behind their class's marker (`BUFF_MARKERS`).
    */
   lines: AssignmentLine[];
   /** Raid buffs and totems nobody in the groups can give. */
@@ -67,18 +68,21 @@ const listed = (names: readonly string[]): string =>
     : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
 
 /**
- * Who buffs what: the priests' buffs by groups, each raid-wide cast to a caster and a backup, each raid totem to a shaman, each
- * shaman's Water totem to their own group, each paladin's aura (a melee group's for that group, a
- * caster group's a resistance aura for the raid, in the order `raid` wants them), and each
- * paladin's Greater Blessings as the Pally Power config (`blessings`, by paladin id) has them.
+ * Who buffs what: the priests', druids' and mages' buffs by groups, each raid totem to a shaman,
+ * each shaman's Water totem to their own group, each paladin's aura (a melee group's for that
+ * group, a caster group's a resistance aura for the raid, in the order `raid` wants them), and
+ * each paladin's Greater Blessings as the Pally Power config (`blessings`, by paladin id) has
+ * them.
  */
 export function planBuffs(
   members: readonly Buffer[],
   blessings: Blessings = {},
   raid: RaidConfig | null = null,
 ): BuffPlan {
-  const jobs = new Map<string, string[]>();
-  const give = (who: Buffer, job: string) => jobs.set(who.id, [...(jobs.get(who.id) ?? []), job]);
+  // Each player's jobs as a verb and what: "drops", "Windfury Totem (raid)".
+  const jobs = new Map<string, { verb: string; what: string }[]>();
+  const give = (who: Buffer, verb: string, what: string) =>
+    jobs.set(who.id, [...(jobs.get(who.id) ?? []), { verb, what }]);
   const missing: string[] = [];
   const ofClass = (className: string) =>
     members.filter((member) => member.characterClass === className);
@@ -95,25 +99,13 @@ export function planBuffs(
     let next = 0;
     for (let i = 0; i < count; i++) {
       const size = Math.floor(groups.length / count) + (i < groups.length % count ? 1 : 0);
-      give(casters[i], `buffs ${listed(buffs)} (${groupsText(groups.slice(next, next + size))})`);
+      give(
+        casters[i],
+        'buffs',
+        `${listed(buffs)} (${groupsText(groups.slice(next, next + size))})`,
+      );
       next += size;
     }
-  }
-
-  // Cast once for the raid: the class's casters share the buffs out, each with a backup.
-  const classes = [...new Set(RAID_CASTS.map((cast) => cast.className))];
-  for (const className of classes) {
-    const casts = RAID_CASTS.filter((cast) => cast.className === className);
-    // Stable: the same role keeps setup order.
-    const casters = [...ofClass(className)].sort(byRole(CASTER_ROLE_ORDER));
-    casts.forEach((cast, i) => {
-      if (casters.length === 0) {
-        missing.push(cast.buff);
-        return;
-      }
-      give(casters[i % casters.length], `casts ${cast.buff}`);
-      if (casters.length > 1) give(casters[(i + 1) % casters.length], `backs up ${cast.buff}`);
-    });
   }
 
   // Raid totems: one owner each, one totem per element per shaman, spread out.
@@ -127,7 +119,7 @@ export function planBuffs(
     }
     const owner = free.reduce((a, b) => (used.get(b.id)!.size < used.get(a.id)!.size ? b : a));
     used.get(owner.id)!.add(element);
-    give(owner, `drops ${totem} (raid)`);
+    give(owner, 'drops', `${totem} (raid)`);
   }
 
   // Per group: each shaman's Water totem reaches only their own group.
@@ -136,7 +128,7 @@ export function planBuffs(
     const k = waterSeen.get(shaman.group) ?? 0;
     waterSeen.set(shaman.group, k + 1);
     if (k < GROUP_WATER_TOTEMS.length) {
-      give(shaman, `drops ${GROUP_WATER_TOTEMS[k]} (group ${shaman.group})`);
+      give(shaman, 'drops', `${GROUP_WATER_TOTEMS[k]} (group ${shaman.group})`);
     }
   }
 
@@ -159,13 +151,13 @@ export function planBuffs(
     if (!melee && resistances.length > 0) {
       const aura = resistances.shift()!;
       resistanceAuras.push(aura);
-      give(paladin, `runs ${aura} (raid)`);
+      give(paladin, 'runs', `${aura} (raid)`);
       continue;
     }
     const auras = melee ? MELEE_GROUP_AURAS : CASTER_GROUP_AURAS;
     const k = auraSeen.get(paladin.group) ?? 0;
     auraSeen.set(paladin.group, k + 1);
-    if (k < auras.length) give(paladin, `runs ${auras[k]} (group ${paladin.group})`);
+    if (k < auras.length) give(paladin, 'runs', `${auras[k]} (group ${paladin.group})`);
   }
 
   // Greater Blessings, as the Pally Power config has them (Send Blessings sets them in game).
@@ -177,16 +169,26 @@ export function planBuffs(
     );
     if (given.length > 0) {
       const names = given.map((b) => BLESSING_LABEL[b]).join(', ');
-      give(paladin, `gives Greater Blessing${given.length === 1 ? '' : 's'} of ${names}`);
+      give(paladin, 'gives', `Greater Blessing${given.length === 1 ? '' : 's'} of ${names}`);
     }
   }
 
-  const lines = [...jobs].slice(0, MAX_LINES).map(([id, list]) => {
-    const task = list.join('; ');
+  const classOf = new Map(members.map((member) => [member.id, member.characterClass]));
+  const lines = [...jobs].slice(0, MAX_LINES).map(([id, list]): AssignmentLine => {
+    // The same verb once: "drops Windfury Totem (raid) and Mana Spring Totem (group 1)".
+    const verbs = [...new Set(list.map((job) => job.verb))];
+    const task = verbs
+      .map(
+        (verb) =>
+          `${verb} ${listed(list.filter((job) => job.verb === verb).map((job) => job.what))}`,
+      )
+      .join('; ');
+    const characterClass = classOf.get(id);
     return {
       entryIds: [id],
       task: task.length > MAX_TASK_LENGTH ? `${task.slice(0, MAX_TASK_LENGTH - 1)}…` : task,
       target: null,
+      marker: (characterClass && BUFF_MARKERS[characterClass]) || null,
     };
   });
   return { lines, missing, raid: raid?.name ?? null, resistanceAuras };

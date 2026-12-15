@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
-import { lineText, toAddonSetup, type AddonExportInput } from './addonExport.ts';
+import { toAddonSetup, type AddonExportInput } from './addonExport.ts';
 import type { Blessings } from './blessings.ts';
 import type { Assignment, AssignmentLine, Entry } from './signupApi.ts';
 
@@ -44,6 +44,7 @@ const assignment = (
   scopeLabel: '',
   title,
   lines,
+  notes: '',
   mentions: false,
   imageIds: [],
   postUrl: null,
@@ -82,8 +83,18 @@ const INPUT: AddonExportInput = {
   },
   assignments: [
     assignment('Buffs', [
-      { entryIds: [TEARYN.id], task: 'casts Prayer of Fortitude', target: null },
-      { entryIds: [SHIVAN.id], task: 'runs Devotion Aura (group 1)', target: null },
+      {
+        entryIds: [TEARYN.id],
+        task: 'buffs Fortitude, Spirit and Shadow Protection (groups 1–3)',
+        target: null,
+        marker: 'MOON',
+      },
+      {
+        entryIds: [SHIVAN.id],
+        task: 'runs Devotion Aura (group 1)',
+        target: null,
+        marker: 'DIAMOND',
+      },
     ]),
     // Someone on the bench is still named (it is only read out); someone gone is left out.
     assignment(
@@ -151,17 +162,6 @@ describe('toAddonSetup', () => {
   it('writes no messages for an event without assignments', () => {
     const { text } = toAddonSetup({ ...INPUT, assignments: [] });
     assert.ok(!text.includes('messages'), text);
-  });
-
-  it('writes a line as the chat shows it: names, task, a marker as its icon code', () => {
-    const text = (target: AssignmentLine['target']) =>
-      lineText({ entryIds: [WWOLF.id, TEARYN.id], task: ' tanks ', target }, INPUT.entries);
-    assert.equal(text({ kind: 'marker', marker: 'CROSS' }), 'Wwolf Test, Tearyn tanks {cross}');
-    assert.equal(
-      text({ kind: 'player', entryId: SHIVAN.id }),
-      'Wwolf Test, Tearyn tanks Dark Shivan',
-    );
-    assert.equal(lineText({ entryIds: ['gone'], task: '', target: null }, INPUT.entries), null);
   });
 
   it('writes no blessings for an event that has none', () => {

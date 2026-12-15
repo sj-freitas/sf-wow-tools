@@ -5,6 +5,7 @@ import {
   groupsText,
   runScript,
   scriptTitle,
+  SCRIPT_MARKERS,
   scriptUseProblems,
   type RaidPlayer,
   type RaidRules,
@@ -57,11 +58,17 @@ describe('the tanks script', () => {
       player('Ot', 'Druid', 'TANK', 2),
     ]);
     assert.deepEqual(lines, [
-      { entryIds: ['id-Mt'], task: 'tanks Bandalar', target: { kind: 'marker', marker: 'SKULL' } },
+      {
+        entryIds: ['id-Mt'],
+        task: 'tanks Bandalar',
+        target: { kind: 'marker', marker: 'SKULL' },
+        marker: null,
+      },
       {
         entryIds: ['id-Ot'],
         task: 'tanks the Treants',
         target: { kind: 'marker', marker: 'CROSS' },
+        marker: null,
       },
     ]);
     assert.deepEqual(notes, []);
@@ -135,6 +142,30 @@ describe('the cures script', () => {
     assert.deepEqual(lines.map(line), [
       'id-Boomkin, id-Resto, id-Mage remove Tortured Mind (curse)',
     ]);
+  });
+
+  it('puts each line behind its debuff’s colour: magic blue, curse purple, poison green, disease brown', () => {
+    const markers = (type: 'magic' | 'curse' | 'poison' | 'disease') =>
+      run({ script: 'cures', type }, [
+        player('Priest', 'Priest', 'HEALER', 1),
+        player('Druid', 'Druid', 'HEALER', 1),
+        player('Shaman', 'Shaman', 'HEALER', 2),
+        player('Mage', 'Mage', 'RANGED_DPS', 2),
+        player('Paladin', 'Paladin', 'HEALER', 2),
+      ]).lines.map((l) => l.marker);
+    assert.deepEqual(markers('magic'), ['SQUARE']);
+    assert.deepEqual(markers('curse'), ['DIAMOND']);
+    // The totem line too.
+    assert.deepEqual(markers('poison'), ['TRIANGLE', 'TRIANGLE']);
+    // These test rules name nobody for diseases.
+    assert.equal(SCRIPT_MARKERS.cures.disease, 'CIRCLE');
+  });
+
+  it('takes the marker a raid’s config gives it', () => {
+    const { lines } = run({ script: 'cures', type: 'magic', marker: 'MOON' }, [
+      player('Priest', 'Priest', 'HEALER', 1),
+    ]);
+    assert.equal(lines[0].marker, 'MOON');
   });
 
   it('says "removes" for one', () => {
@@ -255,7 +286,12 @@ describe('the interrupts script', () => {
       ],
     );
     assert.deepEqual(lines, [
-      { entryIds: ['id-Ele', 'id-Rogue'], task: 'interrupt Kathris the Haunted', target: null },
+      {
+        entryIds: ['id-Ele', 'id-Rogue'],
+        task: 'interrupt Kathris the Haunted',
+        target: null,
+        marker: 'CROSS',
+      },
     ]);
     assert.deepEqual(notes, []);
   });
@@ -266,7 +302,12 @@ describe('the interrupts script', () => {
       [player('Enh', 'Shaman', 'MELEE_DPS', 1), player('Mage', 'Mage', 'RANGED_DPS', 1)],
     );
     assert.deepEqual(lines, [
-      { entryIds: ['id-Enh'], task: 'interrupts Kathris the Haunted', target: null },
+      {
+        entryIds: ['id-Enh'],
+        task: 'interrupts Kathris the Haunted',
+        target: null,
+        marker: 'CROSS',
+      },
     ]);
     assert.deepEqual(notes, ['Only 1 of 2 to interrupt Kathris the Haunted.']);
   });
@@ -280,7 +321,7 @@ describe('the task script', () => {
       player('Holy', 'Priest', 'HEALER', 2),
     ]);
     assert.deepEqual(lines, [
-      { entryIds: ['id-Mage', 'id-Rogue'], task: 'kill the Horrors', target: null },
+      { entryIds: ['id-Mage', 'id-Rogue'], task: 'kill the Horrors', target: null, marker: 'STAR' },
     ]);
     assert.deepEqual(notes, ['Only 2 of 3 to kill the Horrors.']);
   });
@@ -296,7 +337,12 @@ describe('the task script', () => {
       ],
     );
     assert.deepEqual(lines, [
-      { entryIds: ['id-Hunter', 'id-Hunter2'], task: 'spot the Horrors', target: null },
+      {
+        entryIds: ['id-Hunter', 'id-Hunter2'],
+        task: 'spot the Horrors',
+        target: null,
+        marker: 'STAR',
+      },
     ]);
     assert.deepEqual(notes, []);
   });
@@ -331,6 +377,10 @@ describe('checking a script in a raid config', () => {
   it('knows the scripts and their options', () => {
     assert.deepEqual(scriptUseProblems({ script: 'tanks', targets: ['Bandalar'] }), []);
     assert.deepEqual(scriptUseProblems({ script: 'cures', type: 'magic', title: 'Dispels' }), []);
+    assert.deepEqual(scriptUseProblems({ script: 'task', task: 'spot', marker: 'MOON' }), []);
+    assert.deepEqual(scriptUseProblems({ script: 'task', task: 'spot', marker: 'PINK' }), [
+      'marker must be one of SKULL, CROSS, SQUARE, MOON, TRIANGLE, DIAMOND, CIRCLE, STAR',
+    ]);
     assert.match(scriptUseProblems({ script: 'heal' }).join(), /script must be one of tanks/);
     assert.match(
       scriptUseProblems({ script: 'tanks', target: ['X'] }).join(),

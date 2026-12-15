@@ -314,6 +314,7 @@ export class SignupUserEventsService {
         scopeLabel: assignment.scopeLabel,
         title: assignment.title,
         lines: readLines(assignment.lines),
+        notes: assignment.notes,
         mentions: assignment.mentions,
         imageIds: assignment.images.map((image) => image.id),
         postUrl: assignment.messageId

@@ -16,14 +16,13 @@
     {
       title = "Buffs",
       lines = {
-        "Tearyn casts Prayer of Fortitude",
-        "Dark Shivan runs Devotion Aura (group 1)",
+        "Buffs: {moon} Tearyn buffs Fortitude, Spirit and Shadow Protection (groups 1-3) {diamond} Dark Shivan runs Devotion Aura (group 1)",
       },
     },
     {
       title = "Ragnaros: Tanks",
       lines = {
-        "Wwolf Test, On The Bench tanks {skull}",
+        "Ragnaros: Wwolf Test, On The Bench tanks {skull}",
       },
     },
   },

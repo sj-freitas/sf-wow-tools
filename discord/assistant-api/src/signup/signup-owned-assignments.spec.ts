@@ -31,6 +31,7 @@ const input = (title: string): AssignmentInput => ({
   scopeLabel: '',
   title,
   lines: [],
+  notes: '',
   mentions: false,
   imageIds: [],
 });
@@ -254,6 +255,31 @@ describe('a raid’s assignments (Autosort runs the raid’s scripts)', () => {
       ],
     );
     assert.deepEqual(deletedMessages, ['posted']);
+  });
+
+  it('puts them in the raid’s order, in the places they had, whatever order they were written in', async () => {
+    rows.push(
+      { ...raidRow('kathris', false), position: 2 },
+      {
+        id: 'by-hand',
+        eventId: EVENT.id,
+        title: 'Tanks',
+        pluginKey: null,
+        editedManually: false,
+        messageId: null,
+        position: 3,
+      },
+      { ...raidRow('minderel', false), position: 5 },
+    );
+    await service.saveRaidAssignments(EVENT, [planned('minderel'), planned('kathris')], false);
+    assert.deepEqual(
+      [...rows].sort((a, b) => a.position - b.position).map((row) => [row.id, row.position]),
+      [
+        ['minderel', 2],
+        ['by-hand', 3],
+        ['kathris', 5],
+      ],
+    );
   });
 
   it('overwrites those edited by hand when asked to', async () => {

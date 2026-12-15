@@ -9,7 +9,9 @@ The game facts an assignment algorithm builds on. Researched 2026-12-14.
 
 Forever is not Classic here: it made most stat buffs reach **the whole raid**. So most of what a
 Classic raid split up by group ("priest A buffs groups 1 and 2") is one player's job for the whole
-raid now. What still depends on groups is paladin auras and the totems that reach only the party.
+raid now. What still depends on groups is paladin auras and the totems that reach only the party,
+**and the big cast buffs** (Fortitude, Shadow Protection, Gift of the Wild): Sérgio, 2026-12-15,
+calls them party-wide and wants them split by groups, whatever the tooltip says (below).
 
 ## Where this comes from, and how sure it is
 
@@ -37,21 +39,21 @@ looking a spell up or checking `IsSpellKnown` in an addon.
 | Class   | Buff                                              | Reach                                              | Learned                                                          | Spell id            |
 | ------- | ------------------------------------------------- | -------------------------------------------------- | ---------------------------------------------------------------- | ------------------- |
 | Priest  | Power Word: Fortitude (+70 Stamina, 1 h)          | One                                                | Trainer                                                          | 10938               |
-|         | **Prayer of Fortitude**                           | **Raid, one cast**                                 | **Dropped book**: Codex: Prayer of Fortitude (L48), and II (L60) | 21562, 21564        |
+|         | **Prayer of Fortitude**                           | **Party** (Sérgio 2026-12-15; tooltip: raid)       | **Dropped book**: Codex: Prayer of Fortitude (L48), and II (L60) | 21562, 21564        |
 |         | Divine Spirit (+40 Spirit, 1 h)                   | One                                                | Trainer, L30 (a talent in Classic)                               | 27841               |
 |         | Prayer of Spirit                                  | Raid, one cast                                     | Trainer, L60                                                     | 27681               |
 |         | Shadow Protection (+60, 10 min)                   | One                                                | Trainer                                                          | 10958               |
-|         | **Prayer of Shadow Protection** (20 min)          | Raid, one cast                                     | **Dropped book**: Codex                                          | 27683               |
+|         | **Prayer of Shadow Protection** (20 min)          | **Party** (Sérgio 2026-12-15; tooltip: raid)       | **Dropped book**: Codex                                          | 27683               |
 |         | Fear Ward                                         | One                                                | Trainer, L20 (whether still race-locked: not seen)               | 6346                |
 |         | Power Infusion                                    | One                                                | Talent, L40                                                      | 10060               |
 |         | Vampiric Embrace, Dark Inspiration (party Spirit) | Party                                              | Shadow talents                                                   | 15286, 1326159      |
 | Druid   | Mark of the Wild                                  | One                                                | Trainer                                                          | 9885                |
-|         | **Gift of the Wild**                              | **Raid, one cast**                                 | **Dropped book**: Book: Gift of the Wild, both ranks (L50, L60)  | 21849, 21850        |
+|         | **Gift of the Wild**                              | **Party** (Sérgio 2026-12-15; tooltip: raid)       | **Dropped book**: Book: Gift of the Wild, both ranks (L50, L60)  | 21849, 21850        |
 |         | Thorns, Innervate                                 | One                                                | Trainer                                                          | 9910, 29166         |
 |         | Leader of the Pack (+3% crit, cat or bear form)   | Raid, 45 yd                                        | Feral talent                                                     | 17007               |
 |         | Moonkin Form (+3% crit, all kinds of crit)        | Raid, 45 yd                                        | Balance talent, L40                                              | 24858               |
 | Mage    | Arcane Intellect (+31 Intellect, 1 h)             | One                                                | Trainer                                                          | 10157               |
-|         | **Arcane Brilliance**                             | **Raid, one cast**                                 | **Dropped book**: Tome of Arcane Brilliance (L56)                | 23028               |
+|         | **Arcane Brilliance**                             | Party, taken as the others (not seen)              | **Dropped book**: Tome of Arcane Brilliance (L56)                | 23028               |
 |         | Amplify Magic, Dampen Magic                       | One                                                | Trainer                                                          | 10170, 10174        |
 | Paladin | Blessing of Kings (+10% stats, 1 h)               | One                                                | Trainer, L20 (baseline in Forever)                               | 20217               |
 |         | Blessing of Might (+133 AP), of Wisdom (+40 mp5)  | One                                                | Trainer; top ranks from Librams                                  | 25291, 25290        |
@@ -113,13 +115,13 @@ The rules:
 
 An algorithm sorts every buff into one of these. They need different answers:
 
-1. **Cast once for the raid**: Prayer of Fortitude, Prayer of Spirit, Prayer of Shadow
-   Protection, Gift of the Wild, Arcane Brilliance. Decide **one caster and a backup** per buff,
-   not groups. Four of the five come from a dropped book, so only a player who learned it can; the
-   single-target version is the fallback. We don't know who learned a book unless the addon
-   reports it (`IsSpellKnown(<id>)`). **Except the priests' (Sérgio, 2026-12-14): they get
-   groups**, each priest Fortitude, Spirit and Shadow Protection on a run of the raid's groups,
-   as a Classic raid does it.
+1. **The big cast buffs, by groups**: Prayer of Fortitude, Prayer of Spirit, Prayer of Shadow
+   Protection, Gift of the Wild, Arcane Brilliance. Each caster of the class takes a run of the
+   raid's groups, as a Classic raid does it: the priests since 2026-12-14, the druids and mages
+   since 2026-12-15, when Sérgio called these big buffs party-wide and asked for the splits. Four
+   of the five come from a dropped book, so only a player who learned it can; the single-target
+   version is the fallback. We don't know who learned a book unless the addon reports it
+   (`IsSpellKnown(<id>)`).
 2. **By class for the raid**: Greater Blessings. Already done: Suggest (`blessingPlan.ts`).
 3. **Being there, in range**: the raid totems, resistance auras, Battle Shout, Trueshot Aura,
    Leader of the Pack, Moonkin, Aspect of the Wild. Nothing is cast on anyone, so groups don't
@@ -177,8 +179,8 @@ Forever's config): the forever-raid-bosses skill.
 
 Seen nowhere first-hand; check in game before an algorithm depends on them:
 
-- How far the Prayers, Gift of the Wild and Arcane Brilliance reach: the whole raid anywhere, or
-  only within some range.
+- Whether Arcane Brilliance and Prayer of Spirit reach a party, as Sérgio says the other big buffs
+  do (2026-12-15), and how far they reach.
 - Whether Leader of the Pack and Moonkin's 3% crit stack (the guides disagree).
 - Whether two paladins' identical auras stack.
 - Whether Shadow Resistance Aura stacks with Prayer of Shadow Protection, and Fire or Frost

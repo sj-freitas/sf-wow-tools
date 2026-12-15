@@ -45,7 +45,11 @@ A boss's scripts run in order, and each gets who the earlier ones named (`taken`
 has the people (Anara's dedicated dispeller for the tanks, listed first).
 
 Every script also takes a `title`, to name its part of the assignment's title instead of its own
-("Curses", "Interrupts", "Jobs", "Tanks", "Tank swap"). The game config check (`gameConfigProblems`) refuses an
+("Curses", "Interrupts", "Jobs", "Tanks", "Tank swap"), and a `marker`, the raid marker put in
+front of its lines instead of its own (`SCRIPT_MARKERS`): a dispel in its debuff's colour (magic
+Square, curse Diamond, poison Triangle, disease Circle), an interrupt the Cross, a task the Star,
+and none for the tanks (their lines end with the marker they tank). In game each assignment is one
+raid warning where it fits, each job behind its marker (the backoffice's `raidWarning.ts`). The game config check (`gameConfigProblems`) refuses an
 unknown script, an option it doesn't take, and a wrong value, so a typo stops the API starting
 rather than writing nonsense.
 

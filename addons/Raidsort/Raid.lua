@@ -210,8 +210,9 @@ function Raid.warningChannel()
     return nil
 end
 
---- Posts the setup's message number `index`: its title, then each line, one after the other.
---- True when it started posting.
+--- Posts the setup's message number `index`: each of its lines, one after the other (its title
+--- only names its button: Guild Assistant starts each line with what it is about). True when it
+--- started posting.
 function Raid.post(setup, index)
     local message = setup and setup.messages and setup.messages[index]
     if not message then
@@ -232,7 +233,6 @@ function Raid.post(setup, index)
     local function add(text)
         for _, piece in ipairs(Core.chatLines(text)) do queue[#queue + 1] = piece end
     end
-    add(message.title)
     for _, line in ipairs(message.lines) do add(line) end
     local i = 0
     local function sendNext()

@@ -103,6 +103,30 @@ export function ChevronIcon() {
   );
 }
 
+export function XIcon() {
+  return (
+    <svg {...base}>
+      <path d="M18 6 6 18M6 6l12 12" />
+    </svg>
+  );
+}
+
+export function ArrowUpIcon() {
+  return (
+    <svg {...base}>
+      <path d="M12 19V5M5 12l7-7 7 7" />
+    </svg>
+  );
+}
+
+export function ArrowDownIcon() {
+  return (
+    <svg {...base}>
+      <path d="M12 5v14M19 12l-7 7-7-7" />
+    </svg>
+  );
+}
+
 /* For text: 1em, so they match the line they sit in. */
 const inline = { ...base, width: '1em', height: '1em', className: 'icon-inline' };
 
