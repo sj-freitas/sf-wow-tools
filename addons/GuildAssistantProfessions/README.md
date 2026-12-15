@@ -63,6 +63,9 @@ the chat):
   member it counts (`GetNumGuildMembers`, `GetGuildRosterInfo`; a client that lists only who is
   online would make everyone offline look gone), and named you by your full name, the way the
   addon keys characters (a realm after a "-" doesn't count). Otherwise nobody is forgotten.
+  Seen on WoW Forever (build 16001, 15 December 2026): it is used -- the client named every member
+  it counted and named the player by their full name -- and it forgot Zya Milfred, renamed
+  Cassian Sanctiel, and nobody else.
   What the client answered -- how many members it counts and named, what it calls you, and why the
   roster wasn't used -- is kept in the saved data (`client.roster`) and shown by
   `/ga-prof status`.
