@@ -252,23 +252,40 @@ export function renderEventMessage(
 }
 
 /**
- * After a name in the setup: the leader's crown, or the silver one for an assist, and the bag for
- * the master looter.
+ * Under the setup's groups, who of the placed has a raid role, one line each and left out when
+ * nobody has it: "👑 Raid leader: Name", "💰 Master Looter: Name", "🥈 Assists: Name, Name" (the
+ * leader isn't repeated as an assist). Apart from the groups, whose columns are narrow, so an icon
+ * after a name never wraps onto a line of its own. '' on members events (no raid roles).
  */
-function raidMarks(
+function raidRoles(
   event: Pick<EventView, 'leaderDiscordUserId' | 'masterLooterDiscordUserId' | 'kind'>,
-  entry: EntryView,
+  placed: readonly EntryView[],
   look: Look,
 ): string {
-  // Members events have no raid roles.
   if (!event.kind.hasRaidRoles) return '';
-  const marks: string[] = [];
-  if (entry.discordUserId === event.leaderDiscordUserId) marks.push(look.leader || '👑');
-  else if (entry.assist) marks.push(look.assist || '🥈');
-  if (entry.discordUserId === event.masterLooterDiscordUserId) {
-    marks.push(look.masterLooter || '💰');
+  const isLeader = (entry: EntryView) => entry.discordUserId === event.leaderDiscordUserId;
+  const roles = [
+    { icon: look.leader || '👑', label: 'Raid leader', people: placed.filter(isLeader) },
+    {
+      icon: look.masterLooter || '💰',
+      label: 'Master Looter',
+      people: placed.filter((entry) => entry.discordUserId === event.masterLooterDiscordUserId),
+    },
+    {
+      icon: look.assist || '🥈',
+      label: 'Assists',
+      people: placed.filter((entry) => entry.assist && !isLeader(entry)),
+    },
+  ];
+  const lines: string[] = [];
+  for (const { icon, label, people } of roles) {
+    if (people.length === 0) continue;
+    const prefix = `${icon} ${label}: `;
+    // Whatever room the lines before it leave, so a long list of assists is cut, not refused.
+    const room = MAX_FIELD - lines.reduce((length, line) => length + line.length + 1, 0);
+    lines.push(prefix + nameList(people.map(entryName), room - prefix.length, ', '));
   }
-  return marks.join(' ');
+  return lines.join('\n');
 }
 
 /** The raid setup: groups 1-8 with whoever is in them. Mentions ping the players in groups. */
@@ -291,13 +308,8 @@ export function renderSetupMessage(
     if (members.length === 0) continue;
     placed.push(...members);
     const lines = members.map((entry) =>
-      // "<role icon> <class icon> Name <leader / assist> <master looter>".
-      [
-        entry.role ? roleIconOf(look, entry.role) : '',
-        dot(entry.characterClass),
-        entryName(entry),
-        raidMarks(event, entry, look),
-      ]
+      // "<role icon> <class icon> Name"; the raid roles are listed under the groups.
+      [entry.role ? roleIconOf(look, entry.role) : '', dot(entry.characterClass), entryName(entry)]
         .filter((part) => part !== '')
         .join(' '),
     );
@@ -316,6 +328,9 @@ export function renderSetupMessage(
           ]),
     );
   }
+  const roles = raidRoles(event, placed, look);
+  // A field of its own across the whole width, under the last row of groups.
+  if (roles !== '') fields.push({ name: '\u200b', value: roles, inline: false });
   const embed: APIEmbed = {
     title: `${event.kind.setupTitle} · ${event.title}`,
     url: event.eventUrl,

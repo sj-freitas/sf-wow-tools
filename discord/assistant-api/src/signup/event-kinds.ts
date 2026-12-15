@@ -17,7 +17,7 @@ export interface EventKindConfig {
   /** People sign up with a character and a role (else as themselves). */
   usesCharacters: boolean;
   hasAssignments: boolean;
-  /** The setup has raid roles: a leader, assists and a master looter (crowns and bag by names). */
+  /** The setup has raid roles: a leader, assists and a master looter (listed under the groups). */
   hasRaidRoles: boolean;
   /** How many groups the setup has, and how many places each; null = no limit. */
   groupCount: number;

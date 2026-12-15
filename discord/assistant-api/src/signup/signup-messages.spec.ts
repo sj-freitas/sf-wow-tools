@@ -327,28 +327,52 @@ describe('raid roles in the setup', () => {
   ];
   const look = { leader: '<:lead:1>', assist: '<:assist:2>', masterLooter: '<:ml:3>' };
 
-  it('marks the leader, assists and master looter after their names', () => {
+  it('lists the leader, master looter and assists under the groups, not after names', () => {
     const message = renderSetupMessage(
       { ...EVENT, masterLooterDiscordUserId: 'u-loot' },
       people,
       false,
       look,
     );
-    assert.equal(
-      fieldsOf(message)[0].value,
-      ['Lead <:lead:1>', 'Helper <:assist:2>', 'Looter <:ml:3>', 'Both <:assist:2>'].join('\n') +
-        GAP,
-    );
+    assert.deepEqual(fieldsOf(message), [
+      {
+        name: 'Group 1:',
+        value: ['Lead', 'Helper', 'Looter', 'Both'].join('\n') + GAP,
+        inline: true,
+      },
+      {
+        name: '​',
+        value: [
+          '<:lead:1> Raid leader: Lead',
+          '<:ml:3> Master Looter: Looter',
+          '<:assist:2> Assists: Helper, Both',
+        ].join('\n'),
+        inline: false,
+      },
+    ]);
   });
 
-  it('shows only the leader’s crown for a leader who also has assist', () => {
+  it('doesn’t list a leader who also has assist among the assists', () => {
     const message = renderSetupMessage(
       { ...EVENT, leaderDiscordUserId: 'u-lead2' },
       people,
       false,
       look,
     );
-    assert.match(fieldsOf(message)[0].value, /Both <:lead:1>\n/);
+    assert.equal(
+      fieldsOf(message)[1].value,
+      '<:lead:1> Raid leader: Both\n<:assist:2> Assists: Helper',
+    );
+  });
+
+  it('leaves out the list when nobody placed has a raid role', () => {
+    const message = renderSetupMessage(
+      { ...EVENT, leaderDiscordUserId: 'u-elsewhere' },
+      people.filter((person) => !person.assist),
+      false,
+      look,
+    );
+    assert.equal(fieldsOf(message).length, 1);
   });
 
   it('shows no raid roles on a members event’s invited list', () => {
@@ -358,6 +382,7 @@ describe('raid roles in the setup', () => {
       false,
       look,
     );
+    assert.equal(fieldsOf(message).length, 1);
     assert.doesNotMatch(fieldsOf(message)[0].value, /<:(lead|assist|ml):/);
   });
 });
