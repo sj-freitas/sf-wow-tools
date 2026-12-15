@@ -576,5 +576,35 @@ it("doesn't take an attunement for a character it doesn't know, nor from outside
     eq(luna.ns.db.characters["Nobody-Test Realm"], nil)
 end)
 
+it("doesn't take back from a guildmate someone the guild's roster doesn't name", function()
+    reset()
+    -- Zya was renamed Cassian. Kael's addon reads the guild's roster, which names Cassian now.
+    local members = { "Kael", "Cassian" }
+    local kael = player("Kael", "Relic Hunters", nil, nil, function(env)
+        env.GetNumGuildMembers = function() return #members end
+        env.GetGuildRosterInfo = function(i) return members[i] and members[i] .. "-Test Realm" end
+    end)
+    kael.frame.onEvent(kael.frame, "PLAYER_LOGIN")
+    kael.frame.onEvent(kael.frame, "GUILD_ROSTER_UPDATE")
+    run(60)
+    eq(kael.ns.db.client.roster.why, nil, "the roster is used")
+    -- Cassian's account still holds Zya as its own (an addon that doesn't read the roster), and
+    -- shares it with the hello.
+    local saved = { characters = { ["Zya-Test Realm"] = { name = "Zya", realm = "Test Realm",
+        class = "PALADIN", source = "own", guild = "Relic Hunters", updated = clock - 100,
+        professions = { Blacksmithing = { rank = 296, max = 300, recipes = { ["spell:2660"] = true } } } } } }
+    local cassian = player("Cassian", "Relic Hunters", nil, saved)
+    cassian.frame.onEvent(cassian.frame, "PLAYER_LOGIN")
+    run(120)
+    learn(cassian, "Blacksmithing", 2660)
+    run(30)
+    -- Kael's next hello lacks Zya, which Cassian's addon answers.
+    kael.ns.Sync.hello()
+    run(60)
+    eq(sentBy("Cassian", "Zya") > 0, true, "Zya was sent")
+    eq(kael.ns.db.characters["Zya-Test Realm"], nil, "and not taken")
+    eq(knows(kael, "Cassian", "Blacksmithing", 2660), true, "the new name arrives on its own")
+end)
+
 realPrint(("%d passed, %d failed"):format(passed, failed))
 if failed > 0 then error(failed .. " failed") end

@@ -88,6 +88,55 @@ function Scan.guildAnswers()
     return answers
 end
 
+--- Asks the server for the guild's roster: the client holds it only as fresh as the last time
+--- something asked, and says it has it with GUILD_ROSTER_UPDATE.
+function Scan.requestRoster()
+    pcall(function()
+        if C_GuildInfo and C_GuildInfo.GuildRoster then
+            C_GuildInfo.GuildRoster()
+        elseif GuildRoster then
+            GuildRoster()
+        end
+    end)
+end
+
+--- The guild's roster (Core.readRoster: a set of names, nil when it can't be taken for the whole
+--- guild), and what the client answered, for the saved data's `client` record and /ga-prof status:
+--- how many members it counts and how many it named, the name it gives this player (the format
+--- every guildmate is matched by) and why the roster wasn't used. Never relied on unseen: WoW
+--- Forever answers other name and realm functions in its own way (README, "What it saves").
+function Scan.roster()
+    local first, last = UnitName("player")
+    local own = Core.playerName(first, last)
+    local answers = {}
+    local ok, roster = pcall(function()
+        local total = GetNumGuildMembers and GetNumGuildMembers() or nil
+        answers.total = type(total) == "number" and total or nil
+        local names, named = {}, 0
+        for i = 1, answers.total or 0 do
+            local found, name = pcall(GetGuildRosterInfo, i)
+            if found and type(name) == "string" and name ~= "" then
+                names[i], named = name, named + 1
+                local bare = name:match("^([^-]+)") or name
+                if bare == own then
+                    answers.you = name
+                elseif not answers.you and (bare == first or bare:sub(1, #first + 1) == first .. " ") then
+                    answers.you = name -- not the name the addon keys by: kept to see what it is
+                end
+            end
+        end
+        answers.named = named
+        local roster, why = Core.readRoster(answers.total, names, own)
+        answers.why = why
+        return roster
+    end)
+    if not ok then
+        answers.why = "reading it failed: " .. tostring(roster)
+        return nil, answers
+    end
+    return roster, answers
+end
+
 --- This character's saved entry (with its guild: only characters of the same guild are shared),
 --- under the full name. One saved under the first name alone (1.0.2 and earlier) is renamed.
 --- nil while the game hasn't named the realm and none is remembered (Core.realm): nothing is

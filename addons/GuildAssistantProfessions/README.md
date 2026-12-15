@@ -50,7 +50,22 @@ the chat):
   guildmates keep it while you play it. A guildmate's character not heard of for 90 days (they
   left the guild, or stopped playing it) is forgotten, and so is a profession link not changed for
   60 days. At most the 1,000 most recent characters of each guild are kept. Your own characters
-  are always kept, and Guild Assistant keeps what it already imported.
+  are kept unless the guild's roster no longer names them (below), and Guild Assistant keeps what it
+  already imported.
+- **Who is in the guild.** A character renamed (a name change, or a name the game flagged and its
+  player picked anew), gone from the guild or deleted would otherwise stay in every addon that heard
+  of it, and its own player's addon would go on sharing the old name. So the addon asks for the
+  guild's roster at login, reads it whenever the game sends it again, and forgets the guild's
+  characters it doesn't name -- your own too -- saying so in the chat ("forgot Zya Milfred: not in
+  Relic Hunters any more"). One the roster doesn't name isn't taken back from a guildmate either.
+  The new name needs nothing: it is recorded at that character's first login, like any other.
+  The roster is only used when it can be taken for the whole guild: when the client named every
+  member it counts (`GetNumGuildMembers`, `GetGuildRosterInfo`; a client that lists only who is
+  online would make everyone offline look gone), and named you by your full name, the way the
+  addon keys characters (a realm after a "-" doesn't count). Otherwise nobody is forgotten.
+  What the client answered -- how many members it counts and named, what it calls you, and why the
+  roster wasn't used -- is kept in the saved data (`client.roster`) and shown by
+  `/ga-prof status`.
 
 Which guild that is comes from the client (`IsInGuild`, `GetGuildInfo("player")`), and nothing is
 shared outside the guild they name: a client that won't say shares nothing at all. What they

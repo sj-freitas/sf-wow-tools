@@ -966,5 +966,58 @@ it("names at most eight, counts the rest and says another realm", function()
         "Dir (Other Realm), Smith01, Smith02, Smith03, Smith04, Smith05, Smith06, Smith07 and 3 more")
 end)
 
+-- Who is in the guild ----------------------------------------------------------------------------
+
+it("reads the guild's roster into names keyed like the characters, realm or not", function()
+    local roster, why = Core.readRoster(3, { "Shivan Darkwhisp", "Cassian Sanctiel-RP", "Mira Vale-Other" },
+        "Shivan Darkwhisp")
+    eq(why, nil)
+    eq(roster["Shivan Darkwhisp"], true)
+    eq(roster["Cassian Sanctiel"], true, "the realm after a dash isn't the name")
+    eq(roster["Mira Vale"], true)
+    eq(roster["Zya Milfred"], nil)
+end)
+
+it("doesn't take a roster for the whole guild when it can't be", function()
+    -- A client listing only who is online names fewer than it counts: everyone offline would go.
+    local roster, why = Core.readRoster(3, { "Shivan Darkwhisp", "Mira Vale" }, "Shivan Darkwhisp")
+    eq(roster, nil); eq(why, "the client named 2 of its 3 members")
+    roster, why = Core.readRoster(3, { "Shivan Darkwhisp", nil, "Mira Vale" }, "Shivan Darkwhisp")
+    eq(roster, nil); eq(why, "the client named 1 of its 3 members")
+    -- Names in another format (the first name alone): nobody would match, so nobody is forgotten.
+    roster, why = Core.readRoster(2, { "Shivan", "Mira" }, "Shivan Darkwhisp")
+    eq(roster, nil); eq(why, 'it doesn\'t name you "Shivan Darkwhisp"')
+    roster, why = Core.readRoster(0, {}, "Shivan Darkwhisp")
+    eq(roster, nil); eq(why, "the client counts no members")
+    eq((Core.readRoster(nil, {}, "Shivan Darkwhisp")), nil, "no count at all")
+end)
+
+it("forgets the guild's characters the roster doesn't name, own ones too, and nobody else", function()
+    local function entry(name, realm, guild, source)
+        return { name = name, realm = realm, guild = guild, source = source, updated = 1, professions = {} }
+    end
+    local db = Core.newDB()
+    db.characters = {
+        ["Shivan Darkwhisp-RP"] = entry("Shivan Darkwhisp", "RP", "Relic Hunters", "own"),
+        ["Zya Milfred-RP"] = entry("Zya Milfred", "RP", "Relic Hunters", "guild"), -- renamed
+        ["Old Alt-RP"] = entry("Old Alt", "RP", "Relic Hunters", "own"), -- left, or renamed
+        ["Mira Vale-RP"] = entry("Mira Vale", "RP", "Relic Hunters", "guild"),
+        ["Bank Alt-RP"] = entry("Bank Alt", "RP", "Other Guild", "own"), -- another guild's
+        ["Pvp Alt-PvP"] = entry("Pvp Alt", "PvP", "Relic Hunters", "own"), -- a namesake guild elsewhere
+        ["Link Smith-RP"] = entry("Link Smith", "RP", nil, "link"),
+        ["Lone Wolf-RP"] = entry("Lone Wolf", "RP", nil, "own"), -- in no guild
+    }
+    local roster = Core.readRoster(2, { "Shivan Darkwhisp", "Mira Vale-RP" }, "Shivan Darkwhisp")
+    local gone = Core.forgetLeavers(db, "Relic Hunters", "RP", roster)
+    eq(table.concat(gone, ", "), "Old Alt, Zya Milfred")
+    eq(db.characters["Zya Milfred-RP"], nil)
+    eq(db.characters["Old Alt-RP"], nil)
+    for _, kept in ipairs({ "Shivan Darkwhisp-RP", "Mira Vale-RP", "Bank Alt-RP", "Pvp Alt-PvP",
+        "Link Smith-RP", "Lone Wolf-RP" }) do
+        eq(db.characters[kept] ~= nil, true, kept)
+    end
+    eq(#Core.forgetLeavers(db, "Relic Hunters", "RP", roster), 0, "nothing more the second time")
+end)
+
 print(("%d passed, %d failed"):format(passed, failed))
 if failed > 0 then error(failed .. " failed") end

@@ -104,6 +104,20 @@ local function guildLine()
     return #said > 0 and table.concat(said, ", ") or "the client says nothing"
 end
 
+-- For /ga-prof status: the guild's roster as the client gave it, and whether it is used.
+local function rosterLine()
+    local roster = db().client and db().client.roster
+    if not roster then return "not read yet (it is, a moment after logging in to a guild)" end
+    local parts = {
+        roster.total and ("%d members, %d named"):format(roster.total, roster.named or 0)
+            or "the client counts no members",
+        roster.you and ('you as "%s"'):format(roster.you) or "you not among them",
+        roster.why and ("not used: " .. roster.why) or "whoever it doesn't name is forgotten",
+    }
+    if roster.forgot then parts[#parts + 1] = "last forgotten: " .. table.concat(roster.forgot, ", ") end
+    return table.concat(parts, "; ")
+end
+
 local function status()
     local data = Core.exportData(db())
     Scan.say("%s saved.", Core.describe(data))
@@ -126,6 +140,7 @@ local function status()
     print("  Realm: " .. realmLine() .. ".")
     print("  " .. Sync.describe(db(), when))
     print("  The client's guild functions: " .. guildLine() .. ".")
+    print("  Guild roster: " .. rosterLine() .. ".")
     print("  Attunements: " .. Core.describeAttunements(db()) .. ".")
     print("  Seen for GuildAssistant Database: " .. Core.describeSources(db()) .. ".")
     print("  Recipe tooltips: " .. (Tooltip.enabled() and "on" or "off") .. ".")
@@ -235,6 +250,49 @@ local function readOwnWhenKnown()
     checkSoon() -- what the game has to say about it
     ownChanged() -- and the guild: the login's hello had nothing to send
 end
+-- Who is in the guild (Core.forgetLeavers): a guildmate renamed, gone from the guild or deleted is
+-- forgotten once the roster doesn't name them, and isn't taken back from the guild (Sync.lua, by
+-- ns.roster). Read as the game sends the roster (asked for at login), a moment after the last of a
+-- burst: it is sent again whenever anyone in the guild logs in or out. What the client answered is
+-- kept in the saved data (client.roster) and shown by /ga-prof status: the roster is only used
+-- when it names every member, and this player the way the addon keys them.
+local ROSTER_DELAY = 5
+local rosterPending = 0
+local function checkRoster()
+    local guild = Scan.guild()
+    local client = db().client
+    if not guild or not client then
+        ns.roster = nil
+        return
+    end
+    local first, last = UnitName("player")
+    local realm = Core.realmOf(db(), Scan.realmName(), Core.playerName(first, last), guild)
+    local roster, answers = Scan.roster()
+    answers.at = ns.now()
+    answers.forgot = client.roster and client.roster.forgot
+    client.roster = answers
+    if not roster or not realm or realm == "" then
+        ns.roster = nil
+        return
+    end
+    ns.roster = { guild = guild, realm = realm, names = roster }
+    local gone = Core.forgetLeavers(db(), guild, realm, roster)
+    if #gone > 0 then
+        answers.forgot = gone
+        Scan.say("forgot %s: not in %s any more (renamed, left the guild or deleted).",
+            table.concat(gone, ", "), guild)
+        refreshExport()
+    end
+end
+local function checkRosterSoon()
+    if not (C_Timer and C_Timer.After) then return checkRoster() end
+    rosterPending = rosterPending + 1
+    local this = rosterPending
+    C_Timer.After(ROSTER_DELAY, function()
+        if this == rosterPending then safely(checkRoster) end
+    end)
+end
+
 -- A guildmate's character arrived (Sync.lua).
 Sync.onReceived = function()
     safely(readOwnWhenKnown)
@@ -311,6 +369,8 @@ local function onEvent(self, event, arg, ...)
         refreshExport()
     elseif event == "CHAT_MSG_ADDON" then
         Sync.onMessage(arg, ...)
+    elseif event == "GUILD_ROSTER_UPDATE" then
+        checkRosterSoon()
     elseif event == "PLAYER_LOGIN" then
         -- The character is in the saved data from login (and one saved under its first name alone
         -- is renamed), whether or not the game has anything to say about it yet. What it has is
@@ -319,6 +379,8 @@ local function onEvent(self, event, arg, ...)
         -- What the realm and guild functions answer once the login is through, which isn't what
         -- they answered as the addon loaded (recordClient).
         recordClient()
+        -- Who is in the guild: the roster comes back as GUILD_ROSTER_UPDATE (checkRoster).
+        Scan.requestRoster()
         checkSoon()
         checkAfterLogin(1)
         checkAttunements()
@@ -354,6 +416,8 @@ events:SetScript("OnEvent", function(...) safely(onEvent, ...) end)
 -- Era has TRADE_SKILL_UPDATE and the CRAFT_ ones; the modern client the TRADE_SKILL_LIST_ ones.
 events.missing = {}
 for _, event in ipairs({ "ADDON_LOADED", "PLAYER_LOGIN", "PLAYER_LOGOUT", "SKILL_LINES_CHANGED", "CHAT_MSG_ADDON",
+    -- Who is in the guild (checkRoster).
+    "GUILD_ROSTER_UPDATE",
     -- A recipe learned (the modern client's event, Classic Era's, and either's spells changing).
     "NEW_RECIPE_LEARNED", "LEARNED_SPELL_IN_TAB", "SPELLS_CHANGED",
     -- The raids this character is attuned to (Attunements.lua). QUEST_LOG_UPDATE is how the game

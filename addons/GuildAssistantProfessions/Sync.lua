@@ -310,6 +310,12 @@ local function onCharacter(sender, payload)
         and Core.isOwnName(received.name, UnitName("player")) then
         return
     end
+    -- Nor one the guild's roster doesn't name (renamed, gone or deleted, Core.forgetLeavers), which
+    -- a guildmate still holds, or still plays under its old name: forgotten here, it stays so.
+    local roster = ns.roster
+    if roster and roster.guild == g and roster.realm == received.realm and not roster.names[received.name] then
+        return
+    end
     local key = received.name .. "-" .. received.realm
     -- Someone sent it: unless ours is newer, our answer needn't go.
     local answer = answering[key]

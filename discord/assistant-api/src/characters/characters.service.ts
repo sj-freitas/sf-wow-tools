@@ -13,6 +13,7 @@ import {
 import { ROLE_LABELS } from './role-labels';
 import { RealtimeService } from '../realtime/realtime.service';
 import type { CharacterName } from './character-name';
+import { rewriteMentions } from './character-rename';
 
 export interface DiscordNames {
   username?: string;
@@ -270,6 +271,9 @@ export class CharactersService {
     patch: CharacterUpdate,
     newOwner?: { discordUserId: string | null; names?: DiscordNames },
   ): Promise<void> {
+    // A new name: the old one is rewritten where people wrote it, in the same transaction
+    // (character-rename.ts).
+    let renamed: { from: CharacterName; to: CharacterName; guildIds: string[] } | null = null;
     if (
       patch.firstName !== undefined ||
       patch.lastName !== undefined ||
@@ -280,7 +284,16 @@ export class CharactersService {
     ) {
       const character = await this.prisma.character.findUnique({
         where: { id: characterId },
-        select: { class: true, race: true, roles: true, gameVersion: true, faction: true },
+        select: {
+          class: true,
+          race: true,
+          roles: true,
+          gameVersion: true,
+          faction: true,
+          firstName: true,
+          lastName: true,
+          guilds: { select: { guildId: true } },
+        },
       });
       if (!character) {
         throw new NotFoundException('Character not found');
@@ -328,16 +341,39 @@ export class CharactersService {
           );
         }
       }
+      const to = {
+        firstName: patch.firstName ?? character.firstName,
+        lastName: patch.lastName ?? character.lastName,
+      };
+      if (to.firstName !== character.firstName || to.lastName !== character.lastName) {
+        renamed = {
+          from: { firstName: character.firstName, lastName: character.lastName },
+          to,
+          guildIds: character.guilds.map(({ guildId }) => guildId),
+        };
+      }
     }
 
     const { playerId, previousPlayerId } = newOwner
       ? await this.ownerChange(characterId, newOwner)
       : { playerId: undefined, previousPlayerId: null };
-    await this.prisma.character.update({
-      where: { id: characterId },
-      data: playerId === undefined ? patch : { ...patch, playerId },
-      select: { id: true },
-    });
+    const data = playerId === undefined ? patch : { ...patch, playerId };
+    if (renamed) {
+      const { from, to, guildIds } = renamed;
+      await this.prisma.$transaction(
+        async (tx) => {
+          await tx.character.update({ where: { id: characterId }, data, select: { id: true } });
+          await rewriteMentions(tx, characterId, guildIds, from, to);
+        },
+        { timeout: 30_000 },
+      );
+    } else {
+      await this.prisma.character.update({
+        where: { id: characterId },
+        data,
+        select: { id: true },
+      });
+    }
     await this.removeIfNoCharacters(previousPlayerId);
     await this.publishToItsGuilds(characterId);
   }

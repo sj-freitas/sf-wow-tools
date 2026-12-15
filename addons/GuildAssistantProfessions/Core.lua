@@ -764,6 +764,51 @@ function Core.prune(db, now)
     return removed
 end
 
+-- Who is in the guild -----------------------------------------------------------------------------
+-- A guildmate renamed (a name change, or a name the game flagged and its player picked anew), gone
+-- from the guild or deleted stays in every addon that heard of them, and their own player's addon
+-- goes on sharing the old name: it is that account's own character, never forgotten by age. The
+-- guild's roster says who is in it, so a character of this guild the roster doesn't name is
+-- forgotten, and not taken back from a guildmate. The new name needs nothing: it is recorded at its
+-- first login, like any character, and travels to the guild from there.
+
+--- The guild's roster, as a set of names keyed like the saved characters ("Shivan Darkwhisp"):
+--- `total` is how many members the client counts (GetNumGuildMembers), `names` what it named for
+--- each (GetGuildRosterInfo, index by index), anything after a "-" being a realm. Nil and why when
+--- it can't be taken for the whole guild, so that nobody is forgotten by it: a member it didn't
+--- name (a client listing only who is online), or a roster that doesn't name this player `own` the
+--- way the addon does (a name format this addon doesn't know -- the first name alone, say).
+function Core.readRoster(total, names, own)
+    if type(total) ~= "number" or total < 1 then return nil, "the client counts no members" end
+    local roster = {}
+    for i = 1, total do
+        local name = names[i]
+        if type(name) ~= "string" or name == "" then
+            return nil, ("the client named %d of its %d members"):format(i - 1, total)
+        end
+        roster[name:match("^([^-]+)") or name] = true
+    end
+    if not roster[own] then return nil, ('it doesn\'t name you "%s"'):format(own) end
+    return roster
+end
+
+--- Forgets the characters of `guild` on `realm` that `roster` (Core.readRoster) doesn't name:
+--- renamed, gone from the guild or deleted. This account's own too: a character renamed is saved
+--- again under its new name at its first login, and one gone from the guild is recorded with its
+--- new guild at its next. Returns the names forgotten, sorted.
+function Core.forgetLeavers(db, guild, realm, roster)
+    local gone = {}
+    for _, key in ipairs(sortedKeys(db.characters)) do
+        local character = db.characters[key]
+        if character.guild == guild and character.realm == realm and not roster[character.name]
+            and (character.source == "guild" or character.source == "own") then
+            db.characters[key] = nil
+            gone[#gone + 1] = character.name
+        end
+    end
+    return gone
+end
+
 --- A payload in numbered pieces that each fit in one addon message: "<kind><id>\t<i>\t<n>\t<part>".
 function Core.pieces(kind, id, payload, size)
     size = size or 230

@@ -583,5 +583,91 @@ it("keeps what the client answered about the guild, and says it in the status", 
     _G.IsInGuild, _G.GetGuildInfo = nil, nil
 end)
 
+it("forgets a guildmate the guild's roster doesn't name (renamed, left or deleted), and says so", function()
+    local ns = loadAddon()
+    local function entry(name, source)
+        return { name = name, realm = "RP", class = "PALADIN", source = source, guild = "Relic Hunters",
+            updated = os.time(), professions = { Blacksmithing = { rank = 296, max = 300, recipes = {} } } }
+    end
+    local saved = ns.Core.newDB()
+    saved.characters["Shivan Darkwhisp-RP"] = entry("Shivan Darkwhisp", "own")
+    saved.characters["Zya Milfred-RP"] = entry("Zya Milfred", "guild") -- renamed Cassian Sanctiel
+    saved.characters["Mira Vale-RP"] = entry("Mira Vale", "guild")
+    _G.GuildAssistantProfessionsDB = saved
+    _G.UnitName = function() return "Shivan", "Darkwhisp" end
+    _G.GetRealmName = function() return "CAMWOW EU4 Realm 10 RP" end
+    _G.IsInGuild = function() return true end
+    _G.GetGuildInfo = function(unit) return unit == "player" and "Relic Hunters" or nil end
+    local asked = 0
+    _G.C_GuildInfo = { GuildRoster = function() asked = asked + 1 end }
+    local members = { "Shivan Darkwhisp-RP", "Cassian Sanctiel-RP", "Mira Vale-RP" }
+    _G.GetNumGuildMembers = function() return #members, 1, 1 end
+    _G.GetGuildRosterInfo = function(i) return members[i], "Member", 2 end
+    fire("ADDON_LOADED", "GuildAssistantProfessions")
+    fire("PLAYER_LOGIN")
+    eq(asked, 1, "the roster is asked for at login")
+    eq(GuildAssistantProfessionsDB.characters["Zya Milfred-RP"] ~= nil, true, "kept until the roster says")
+    fire("GUILD_ROSTER_UPDATE")
+    eq(GuildAssistantProfessionsDB.characters["Zya Milfred-RP"], nil, "forgotten")
+    eq(GuildAssistantProfessionsDB.characters["Mira Vale-RP"] ~= nil, true, "a guildmate on it stays")
+    eq(GuildAssistantProfessionsDB.export:find("Zya Milfred", 1, true), nil, "nor in the export")
+    eq(said("forgot Zya Milfred: not in Relic Hunters any more"), true, table.concat(chat, "\n"))
+    local roster = GuildAssistantProfessionsDB.client.roster
+    eq(roster.total, 3); eq(roster.named, 3); eq(roster.you, "Shivan Darkwhisp-RP"); eq(roster.why, nil)
+    SlashCmdList.GAPROF("status")
+    eq(said('Guild roster: 3 members, 3 named; you as "Shivan Darkwhisp-RP"; whoever it doesn\'t name is forgotten; last forgotten: Zya Milfred.'),
+        true, table.concat(chat, "\n"))
+    _G.IsInGuild, _G.GetGuildInfo, _G.C_GuildInfo = nil, nil, nil
+    _G.GetNumGuildMembers, _G.GetGuildRosterInfo = nil, nil
+end)
+
+it("forgets nobody by a roster it can't take for the whole guild, and says why", function()
+    local ns = loadAddon()
+    local saved = ns.Core.newDB()
+    saved.characters["Mira Vale-RP"] = { name = "Mira Vale", realm = "RP", source = "guild",
+        guild = "Relic Hunters", updated = os.time(), professions = {} }
+    _G.GuildAssistantProfessionsDB = saved
+    _G.UnitName = function() return "Shivan", "Darkwhisp" end
+    _G.GetRealmName = function() return "CAMWOW EU4 Realm 10 RP" end
+    _G.IsInGuild = function() return true end
+    _G.GetGuildInfo = function() return "Relic Hunters" end
+    -- Only who is online, out of 40: everyone offline would look gone.
+    _G.GetNumGuildMembers = function() return 40, 1, 1 end
+    _G.GetGuildRosterInfo = function(i) return i == 1 and "Shivan Darkwhisp" or nil end
+    fire("ADDON_LOADED", "GuildAssistantProfessions")
+    fire("PLAYER_LOGIN")
+    fire("GUILD_ROSTER_UPDATE")
+    eq(GuildAssistantProfessionsDB.characters["Mira Vale-RP"] ~= nil, true, "kept")
+    SlashCmdList.GAPROF("status")
+    eq(said('Guild roster: 40 members, 1 named; you as "Shivan Darkwhisp"; not used: the client named 1 of its 40 members.'),
+        true, table.concat(chat, "\n"))
+
+    -- A client whose roster names people some other way: the first name alone.
+    ns = loadAddon()
+    _G.GuildAssistantProfessionsDB = saved
+    _G.UnitName = function() return "Shivan", "Darkwhisp" end
+    _G.GetNumGuildMembers = function() return 2 end
+    _G.GetGuildRosterInfo = function(i) return ({ "Shivan", "Mira" })[i] end
+    fire("ADDON_LOADED", "GuildAssistantProfessions")
+    fire("PLAYER_LOGIN")
+    fire("GUILD_ROSTER_UPDATE")
+    eq(GuildAssistantProfessionsDB.characters["Mira Vale-RP"] ~= nil, true, "kept")
+    eq(GuildAssistantProfessionsDB.client.roster.you, "Shivan", "what it calls you, to see the format")
+    eq(GuildAssistantProfessionsDB.client.roster.why, 'it doesn\'t name you "Shivan Darkwhisp"')
+
+    -- And one that errors: nothing forgotten, the error kept.
+    ns = loadAddon()
+    _G.GuildAssistantProfessionsDB = saved
+    _G.UnitName = function() return "Shivan", "Darkwhisp" end
+    _G.GetNumGuildMembers = function() error("not now") end
+    fire("ADDON_LOADED", "GuildAssistantProfessions")
+    fire("PLAYER_LOGIN")
+    fire("GUILD_ROSTER_UPDATE")
+    eq(GuildAssistantProfessionsDB.characters["Mira Vale-RP"] ~= nil, true, "kept")
+    eq(GuildAssistantProfessionsDB.client.roster.why:find("reading it failed", 1, true), 1)
+    eq(said("something went wrong"), false, "no error in the chat")
+    _G.IsInGuild, _G.GetGuildInfo, _G.GetNumGuildMembers, _G.GetGuildRosterInfo = nil, nil, nil, nil
+end)
+
 print(("%d passed, %d failed"):format(passed, failed))
 if failed > 0 then error(failed .. " failed") end

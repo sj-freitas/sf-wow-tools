@@ -30,9 +30,11 @@ describe('CharactersService last name rule', () => {
   let charactersLeft: number;
   let nameTaken: boolean;
   let nameQueries: unknown[];
+  let transactions: number;
   let service: CharactersService;
 
   beforeEach(() => {
+    transactions = 0;
     gameVersion = 'Forever';
     faction = 'ALLIANCE';
     characterRace = '';
@@ -49,6 +51,7 @@ describe('CharactersService last name rule', () => {
       guild: {
         findFirst: async () => ({ id: 'g', gameVersion, faction, region: 'EU', realm: 'RP' }),
         findUnique: async () => ({ id: 'g', gameVersion, faction, region: 'EU', realm: 'RP' }),
+        findMany: async () => [],
       },
       player: {
         upsert: async (args: any) => {
@@ -73,15 +76,35 @@ describe('CharactersService last name rule', () => {
           faction: characterFaction,
           roles: ['TANK'],
           gameVersion,
+          firstName: 'Arthas',
+          lastName: 'Menethil',
+          guilds: [{ guildId: 'g' }],
           playerId: 'old-player',
           player: { discordUserId: 'old-user' },
         }),
+        // The texts a rename rewrites (character-rename.ts): none here.
+        findMany: async () => [],
         count: async () => charactersLeft,
         update: async (args: any) => void updated.push(args.data),
       },
       characterGuildMembership: {
         create: async () => undefined,
         findMany: async () => [{ guildId: 'g' }],
+      },
+      ...Object.fromEntries(
+        [
+          'characterOfficerNote',
+          'scheduledTask',
+          'guildPlugin',
+          'signupEvent',
+          'signupEntry',
+          'signupAssignment',
+        ].map((model) => [model, { findMany: async () => [] }]),
+      ),
+      // The transaction is the client itself here.
+      $transaction(fn: (tx: unknown) => Promise<unknown>) {
+        transactions++;
+        return fn(this);
       },
     } as unknown as PrismaService;
     service = new CharactersService(
@@ -325,6 +348,13 @@ describe('CharactersService last name rule', () => {
     it('lets a rename keep a last name', async () => {
       await service.update('c', { firstName: 'Arthas', lastName: 'Menethil' });
       assert.equal(updated.length, 1);
+      assert.equal(transactions, 0, 'the same name: nothing to rewrite');
+    });
+
+    it('renames it in a transaction that rewrites the old name where it was written', async () => {
+      await service.update('c', { firstName: 'Cassian', lastName: 'Sanctiel' });
+      assert.deepEqual(updated, [{ firstName: 'Cassian', lastName: 'Sanctiel' }]);
+      assert.equal(transactions, 1);
     });
 
     it('rejects a rename that removes the last name in Forever', async () => {
