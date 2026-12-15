@@ -1,5 +1,10 @@
 # GuildAssistant Database
 
+## 1.11.6
+
+- Recipe data from the game's build 1.60.1.71427.
+- What players found of how recipes are obtained, up to date.
+
 ## 1.11.5
 
 - Recipe data from the game's build 1.60.1.71309.
