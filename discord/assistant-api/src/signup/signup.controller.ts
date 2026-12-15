@@ -470,7 +470,10 @@ export class SignupController {
     );
   }
 
-  /** Posts the setup (or, when posted, updates it). `mention`: ping the players in it. */
+  /**
+   * Posts the setup (or, when posted, updates it). `mention`: ping the players in groups; `bench`:
+   * list the bench too, never pinged.
+   */
   @Post('events/:eventId/setup/post')
   @HttpCode(HttpStatus.NO_CONTENT)
   async postSetup(
@@ -481,7 +484,10 @@ export class SignupController {
   ): Promise<void> {
     const { event } = await this.eventContext(req, guildId, eventId, 'organize');
     assertPosted(event);
-    await this.events.postSetup(event.id, body.mention === true);
+    await this.events.postSetup(event.id, {
+      mention: body.mention === true,
+      bench: body.bench === true,
+    });
     this.realtime.publish(guildId, 'signup');
   }
 

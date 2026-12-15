@@ -2,8 +2,8 @@
 -- prisma/migrations/20261015090000_signup, 20261016090000_signup_archive,
 -- 20261017090000_signup_event_kind, 20261018090000_signup_schedule,
 -- 20261019090000_signup_raid_roles, 20261202120000_signup_criteria,
--- 20261214120000_signup_blessings and 20261214170000_signup_raid_size. Outside the signup_*
--- tables it only removes the guilds'
+-- 20261214120000_signup_blessings, 20261214170000_signup_raid_size and
+-- 20261215170000_signup_setup_bench. Outside the signup_* tables it only removes the guilds'
 -- Recurring Event plugins (sign-ups' plugin kind); the RECURRING_EVENT value of plugin_kind stays,
 -- unused (Postgres can't drop an enum value), and so does its migration.
 --
@@ -39,7 +39,8 @@ DELETE FROM "_prisma_migrations"
     '20261019090000_signup_raid_roles',
     '20261202120000_signup_criteria',
     '20261214120000_signup_blessings',
-    '20261214170000_signup_raid_size'
+    '20261214170000_signup_raid_size',
+    '20261215170000_signup_setup_bench'
   );
 
 COMMIT;

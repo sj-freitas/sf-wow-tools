@@ -1,5 +1,5 @@
 import type { Role, SignupAssignmentScope, SignupStatus } from '@prisma/client';
-import type { APIEmbed } from 'discord-api-types/v10';
+import type { APIEmbed, APIEmbedField } from 'discord-api-types/v10';
 import type { RichMessage } from '../discord/discord-bot.service';
 import { renderLine, type AssignmentLine } from './assignment-lines';
 import { PREFIX, compactId, customId } from './signup-ids';
@@ -288,14 +288,55 @@ function raidRoles(
   return lines.join('\n');
 }
 
-/** The raid setup: groups 1-8 with whoever is in them. Mentions ping the players in groups. */
+/** How the setup is posted, as organisers chose on the Raid setup tab (saved with the event). */
+export interface SetupPost {
+  /** Ping the players in groups. */
+  mention: boolean;
+  /** List the bench under the groups too (never mentioned). Characters events only. */
+  bench?: boolean;
+}
+
+const BENCH_STATUS: Partial<Record<SignupStatus, string>> = {
+  LATE: ' (late)',
+  TENTATIVE: ' (tentative)',
+};
+
+/**
+ * The bench as the Raid setup tab shows it: whoever answered (not absent) and isn't in a group,
+ * by role and then name. "Bench (3):" over "🛡️ Name, 💚 Name (late), 🏹 Name (tentative)"; null
+ * when nobody is.
+ */
+function benchField(entries: readonly EntryView[], look: Look): APIEmbedField | null {
+  const roleOrder = (entry: EntryView) =>
+    entry.role ? ROLE_CATEGORIES.findIndex(({ role }) => role === entry.role) : 9;
+  const bench = entries
+    .filter((entry) => entry.groupNumber === null && entry.status !== 'ABSENT')
+    .sort((a, b) => roleOrder(a) - roleOrder(b) || entryName(a).localeCompare(entryName(b)));
+  if (bench.length === 0) return null;
+  const names = bench.map(
+    (entry) =>
+      (entry.role ? `${roleIconOf(look, entry.role)} ` : '') +
+      entryName(entry) +
+      (BENCH_STATUS[entry.status] ?? ''),
+  );
+  return {
+    name: `Bench (${bench.length}):`,
+    value: nameList(names, MAX_FIELD, ', '),
+    inline: false,
+  };
+}
+
+/**
+ * The raid setup: groups 1-8 with whoever is in them, who has a raid role, and the bench when
+ * asked. Mentions ping the players in groups only, never the bench.
+ */
 export function renderSetupMessage(
   event: Pick<
     EventView,
     'title' | 'startsAt' | 'eventUrl' | 'kind' | 'leaderDiscordUserId' | 'masterLooterDiscordUserId'
   >,
   entries: readonly EntryView[],
-  mention: boolean,
+  { mention, bench = false }: SetupPost,
   look: Look = {},
 ): RichMessage {
   const dot = dotOf(look);
@@ -331,11 +372,15 @@ export function renderSetupMessage(
   const roles = raidRoles(event, placed, look);
   // A field of its own across the whole width, under the last row of groups.
   if (roles !== '') fields.push({ name: '\u200b', value: roles, inline: false });
+  // Asked for, and only where people bring characters: a members event's bench is who wasn't
+  // invited.
+  const benched = bench && event.kind.usesCharacters ? benchField(entries, look) : null;
+  if (benched) fields.push(benched);
   const embed: APIEmbed = {
     title: `${event.kind.setupTitle} · ${event.title}`,
     url: event.eventUrl,
     description:
-      fields.length === 0
+      placed.length === 0
         ? event.kind.groupCount === 1
           ? 'Nobody has been invited yet.'
           : 'Nobody has been placed in a group yet.'

@@ -1213,8 +1213,10 @@ own form, everyone's list), **Raid setup**, **Assignments**, and **Not signed up
   The owner and Officers can also sign someone up from here.
 - **Raid setup**: drag signed-up characters (not the absent) into groups 1-8, five places each;
   everyone else is on the **bench**. On a phone, tap someone and then a place. It is posted as its
-  own message replying to the sign-up post, optionally mentioning the players; saving later edits
-  it, and it can be removed and posted again. **Pally Power** (there once a paladin is in the
+  own message replying to the sign-up post, optionally mentioning the players in groups, and on a
+  Characters event optionally listing the bench under them ("Bench (3): 🛡️ Name, 💚 Name (late)",
+  by role then name, `signup_events.setup_shows_bench`), never mentioned; saving later edits it,
+  and it can be removed and posted again. **Pally Power** (there once a paladin is in the
   groups) sets what each paladin buffs: the blessing each class gets, and the players who get
   something else, with **Suggest** working a whole config out from the groups (the backoffice's
   `src/signup/blessings.md`; which blessings a version's paladins have is its own config,

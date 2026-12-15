@@ -288,6 +288,7 @@ export class SignupUserEventsService {
         ? messageUrl(event.serverId, event.channelId, event.setupMessageId)
         : null,
       setupMentions: event.setupMentions,
+      setupShowsBench: event.setupShowsBench,
       // Raid roles: the leader (its creator unless changed) and the master looter (or null).
       leaderDiscordUserId: event.leaderDiscordUserId ?? event.createdByDiscordId,
       masterLooterDiscordUserId: event.masterLooterDiscordUserId,

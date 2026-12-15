@@ -144,6 +144,7 @@ export function SetupEditor({
     };
   }, [menuFor]);
   const [mention, setMention] = useState(event.setupMentions);
+  const [showBench, setShowBench] = useState(event.setupShowsBench);
   // Raid roles, saved with the setup: who leads (its creator unless changed), who is master
   // looter, and who has assist (Officers get it when they sign up).
   const [leader, setLeader] = useState(event.leaderDiscordUserId);
@@ -995,6 +996,16 @@ export function SetupEditor({
             ? `Mention (ping) everyone in ${groupName}`
             : 'Mention (ping) the players in groups'}
         </label>
+        {event.layout.usesCharacters && (
+          <label className="field-toggle">
+            <input
+              type="checkbox"
+              checked={showBench}
+              onChange={(e) => setShowBench(e.target.checked)}
+            />
+            List the bench too (never pinged)
+          </label>
+        )}
         <div className="settings-actions">
           <button
             type="button"
@@ -1004,7 +1015,11 @@ export function SetupEditor({
             onClick={() =>
               run(async () => {
                 if (dirty) await save();
-                await postSetup(guild.id, event.id, mention);
+                await postSetup(guild.id, event.id, {
+                  mention,
+                  // A members event's bench is who wasn't invited: never listed.
+                  bench: event.layout.usesCharacters && showBench,
+                });
               })
             }
           >

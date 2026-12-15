@@ -161,7 +161,7 @@ describe('renderSetupMessage', () => {
   ];
 
   it('shows the groups in order and leaves the bench out', () => {
-    const message = renderSetupMessage(EVENT, entries, false);
+    const message = renderSetupMessage(EVENT, entries, { mention: false });
     const fields = (message.embeds?.[0].fields ?? []) as Field[];
     assert.deepEqual(fields, [
       { name: 'Group 2:', value: '🛡️ First\n💚 Second' + GAP, inline: true },
@@ -171,9 +171,58 @@ describe('renderSetupMessage', () => {
   });
 
   it('mentions the placed players when asked', () => {
-    const message = renderSetupMessage(EVENT, entries, true);
+    const message = renderSetupMessage(EVENT, entries, { mention: true });
     assert.equal(message.content, '<@u-b> <@u-a>');
     assert.equal(message.mention, true);
+  });
+
+  describe('the bench', () => {
+    const withBench = [
+      ...entries,
+      entry({ id: 'd', characterName: 'Zed', role: 'TANK', status: 'LATE' }),
+      entry({ id: 'e', characterName: 'Amy', role: 'TANK' }),
+      entry({ id: 'f', characterName: 'Maybe', role: 'MELEE_DPS', status: 'TENTATIVE' }),
+      entry({ id: 'g', characterName: 'Away', role: 'TANK', status: 'ABSENT' }),
+    ];
+
+    it('lists who isn’t in a group, by role then name, never the absent', () => {
+      const fields = fieldsOf(
+        renderSetupMessage(EVENT, withBench, { mention: false, bench: true }),
+      );
+      assert.deepEqual(fields.at(-1), {
+        name: 'Bench (4):',
+        value: '🛡️ Amy, 🛡️ Zed (late), 💚 Char c, ⚔️ Maybe (tentative)',
+        inline: false,
+      });
+    });
+
+    it('never mentions the bench, even with mentions on', () => {
+      const message = renderSetupMessage(EVENT, withBench, { mention: true, bench: true });
+      assert.equal(message.content, '<@u-b> <@u-a>');
+    });
+
+    it('is left out unless asked, and when nobody is on it', () => {
+      const off = fieldsOf(renderSetupMessage(EVENT, withBench, { mention: false }));
+      assert.ok(!off.some((field) => field.name.startsWith('Bench')));
+      const placed = withBench.filter((person) => person.groupNumber !== null);
+      const empty = fieldsOf(renderSetupMessage(EVENT, placed, { mention: false, bench: true }));
+      assert.ok(!empty.some((field) => field.name.startsWith('Bench')));
+    });
+
+    it('shows on a setup nobody is placed in yet', () => {
+      const bench = withBench.filter((person) => person.groupNumber === null);
+      const message = renderSetupMessage(EVENT, bench, { mention: false, bench: true });
+      assert.equal(message.embeds?.[0].description, 'Nobody has been placed in a group yet.');
+      assert.equal(fieldsOf(message)[0].name, 'Bench (4):');
+    });
+
+    it('isn’t shown on a members event (its bench is who wasn’t invited)', () => {
+      const message = renderSetupMessage({ ...EVENT, kind: EVENT_KINDS.MEMBERS }, withBench, {
+        mention: false,
+        bench: true,
+      });
+      assert.ok(!fieldsOf(message).some((field) => field.name.startsWith('Bench')));
+    });
   });
 });
 
@@ -253,7 +302,7 @@ describe('a members event', () => {
     const invited = Array.from({ length: 7 }, (_, i) =>
       entry({ id: `p${i}`, characterName: null, role: null, groupNumber: 1, groupSlot: i }),
     );
-    const message = renderSetupMessage(MEMBERS, invited, true);
+    const message = renderSetupMessage(MEMBERS, invited, { mention: true });
     assert.equal(message.embeds?.[0].title, 'Invited · Naxxramas');
     assert.equal((message.embeds?.[0].fields as Field[])[0].name, 'Invited (7):');
     assert.equal(message.content?.split(' ').length, 7);
@@ -274,7 +323,7 @@ describe('role and leader icons', () => {
     const message = renderSetupMessage(
       EVENT,
       [entry({ id: 'a', role: 'TANK', groupNumber: 1, groupSlot: 0, characterName: 'Tanky' })],
-      false,
+      { mention: false },
       { role: () => '<:r_tank_1:1>' },
     );
     assert.equal(fieldsOf(message)[0].value, '<:r_tank_1:1> Tanky' + GAP);
@@ -331,7 +380,7 @@ describe('raid roles in the setup', () => {
     const message = renderSetupMessage(
       { ...EVENT, masterLooterDiscordUserId: 'u-loot' },
       people,
-      false,
+      { mention: false },
       look,
     );
     assert.deepEqual(fieldsOf(message), [
@@ -356,7 +405,7 @@ describe('raid roles in the setup', () => {
     const message = renderSetupMessage(
       { ...EVENT, leaderDiscordUserId: 'u-lead2' },
       people,
-      false,
+      { mention: false },
       look,
     );
     assert.equal(
@@ -369,7 +418,7 @@ describe('raid roles in the setup', () => {
     const message = renderSetupMessage(
       { ...EVENT, leaderDiscordUserId: 'u-elsewhere' },
       people.filter((person) => !person.assist),
-      false,
+      { mention: false },
       look,
     );
     assert.equal(fieldsOf(message).length, 1);
@@ -379,7 +428,7 @@ describe('raid roles in the setup', () => {
     const message = renderSetupMessage(
       { ...EVENT, kind: EVENT_KINDS.MEMBERS, masterLooterDiscordUserId: 'u-loot' },
       people,
-      false,
+      { mention: false },
       look,
     );
     assert.equal(fieldsOf(message).length, 1);

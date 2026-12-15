@@ -37,6 +37,7 @@ import {
   type Look,
   type EntryView,
   type EventView,
+  type SetupPost,
 } from './signup-messages';
 import {
   MAX_DESCRIPTION_LENGTH,
@@ -674,7 +675,12 @@ export class SignupEventsService {
         await this.discord.editRichMessage(
           event.channelId,
           event.setupMessageId,
-          renderSetupMessage(view, entries, event.setupMentions, look),
+          renderSetupMessage(
+            view,
+            entries,
+            { mention: event.setupMentions, bench: event.setupShowsBench },
+            look,
+          ),
         );
       } catch (error) {
         if (!isDiscordError(error, UNKNOWN_MESSAGE)) throw error;
@@ -686,8 +692,11 @@ export class SignupEventsService {
     }
   }
 
-  /** Posts the raid setup as its own message, replying to the sign-up post; edits it if posted. */
-  async postSetup(eventId: string, mention: boolean): Promise<void> {
+  /**
+   * Posts the raid setup as its own message, replying to the sign-up post; edits it if posted.
+   * `mention` pings the players in groups; `bench` lists the bench too (never pinged).
+   */
+  async postSetup(eventId: string, { mention, bench = false }: SetupPost): Promise<void> {
     const event = await this.prisma.signupEvent.findUniqueOrThrow({
       where: { id: eventId },
       include: { ...EVENT_INCLUDE, guild: { select: GUILD_SELECT } },
@@ -695,7 +704,7 @@ export class SignupEventsService {
     if (event.setupMessageId) {
       await this.prisma.signupEvent.update({
         where: { id: eventId },
-        data: { setupMentions: mention },
+        data: { setupMentions: mention, setupShowsBench: bench },
       });
       this.refresh(eventId);
       return;
@@ -704,7 +713,7 @@ export class SignupEventsService {
       const message = renderSetupMessage(
         this.eventView(event.guild, event),
         event.entries.map(toEntryView),
-        mention,
+        { mention, bench },
         await this.look(event.guild),
       );
       const setupMessageId = await this.discord.sendRichMessage(event.channelId, {
@@ -713,7 +722,7 @@ export class SignupEventsService {
       });
       await this.prisma.signupEvent.update({
         where: { id: eventId },
-        data: { setupMessageId, setupMentions: mention },
+        data: { setupMessageId, setupMentions: mention, setupShowsBench: bench },
       });
     } catch (error) {
       throw new BadRequestException(`Could not post the setup: ${describeDiscordError(error)}`);

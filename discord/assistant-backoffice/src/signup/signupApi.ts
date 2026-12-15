@@ -187,6 +187,8 @@ export interface SignupEvent {
   postUrl: string | null;
   setupPostUrl: string | null;
   setupMentions: boolean;
+  /** The setup post also lists the bench (Characters events; never pinged). */
+  setupShowsBench: boolean;
   /** Raid roles shown in the setup: the leader (its creator unless changed) and master looter. */
   leaderDiscordUserId: string;
   masterLooterDiscordUserId: string | null;
@@ -392,8 +394,12 @@ export const saveSetup = (
   roles?: RaidRoles,
 ): Promise<void> => request('PUT', `${ev(guildId, eventId)}/setup`, { placements, ...roles });
 
-export const postSetup = (guildId: string, eventId: string, mention: boolean): Promise<void> =>
-  request('POST', `${ev(guildId, eventId)}/setup/post`, { mention });
+/** `mention` pings the players in groups; `bench` lists the bench too, never pinged. */
+export const postSetup = (
+  guildId: string,
+  eventId: string,
+  options: { mention: boolean; bench: boolean },
+): Promise<void> => request('POST', `${ev(guildId, eventId)}/setup/post`, options);
 
 export const removeSetupPost = (guildId: string, eventId: string): Promise<void> =>
   request('DELETE', `${ev(guildId, eventId)}/setup/post`);

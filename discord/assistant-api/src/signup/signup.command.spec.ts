@@ -74,6 +74,7 @@ function makeEvent(over: Partial<EventRow> = {}): EventRow {
     closedShown: false,
     setupMessageId: null,
     setupMentions: false,
+    setupShowsBench: false,
     pluginKey: null,
     pluginAutoRun: true,
     archivedAt: null,

@@ -88,6 +88,8 @@ model SignupEvent {
   // The raid setup (groups, from SignupEntry.groupNumber), posted as its own message.
   setupMessageId            String?            @map("setup_message_id")
   setupMentions             Boolean            @default(false) @map("setup_mentions")
+  // Whether the setup post also lists the bench (signed up, not in a group); never mentioned.
+  setupShowsBench           Boolean            @default(false) @map("setup_shows_bench")
   // Reserved for plugins (src/signup/plugins.ts), which will create assignments automatically:
   // which one the event uses, and whether it still runs on its own (turned off by a manual edit).
   pluginKey                 String?            @map("plugin_key")

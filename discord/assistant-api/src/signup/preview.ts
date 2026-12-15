@@ -112,7 +112,7 @@ function main(): void {
 
   let message;
   if (which === 'setup') {
-    message = renderSetupMessage(event, people, false, { dot });
+    message = renderSetupMessage(event, people, { mention: false, bench: true }, { dot });
   } else if (which === 'assignment') {
     message = renderAssignmentMessage(
       {
