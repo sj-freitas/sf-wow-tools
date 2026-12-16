@@ -352,6 +352,19 @@ function Core.autoInviteStep(setup, now, missing)
     return "invite"
 end
 
+--- Whether a whisper asks for an invite: "inv", in any case, spaces around it ignored.
+function Core.isInviteWhisper(text)
+    return type(text) == "string" and text:lower():match("^%s*(.-)%s*$") == "inv"
+end
+
+--- Who in the setup a whisper's `sender` is, or nil: as `Core.match` pairs the raid with the
+--- setup (the same name, else the same first word when only one player in the setup has it),
+--- with any realm after a dash ("Name-Realm") left out.
+function Core.whisperer(setup, sender)
+    local name = sender:match("^%s*([^-]+)") or sender
+    return Core.match(setup, { { name = name } })[1]
+end
+
 --- How many groups and players a setup has, for showing it.
 function Core.describe(setup)
     local groups = 0

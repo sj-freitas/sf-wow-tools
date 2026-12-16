@@ -400,5 +400,26 @@ it("works out raid roles, leader last, skipping what an assistant can't do", fun
     eq(table.concat(skipped, ", "), "leader Lead", "assistant can't change the leader")
 end)
 
+it("reads a whispered inv, and who in the setup whispered it", function()
+    for _, text in ipairs({ "inv", "INV", "  Inv " }) do
+        eq(Core.isInviteWhisper(text), true, text)
+    end
+    for _, text in ipairs({ "invite", "inv pls", "", "hi" }) do
+        eq(Core.isInviteWhisper(text), false, text)
+    end
+    eq(Core.isInviteWhisper(nil), false, "nothing")
+
+    local setup = assert(Core.read('{ { "Shivan Darkwhisp", "Dark Shivan", "Dark Other" } }'))
+    local name = function(sender)
+        local member = Core.whisperer(setup, sender)
+        return member and member.name or "nobody"
+    end
+    eq(name("Shivan Darkwhisp"), "Shivan Darkwhisp", "the same name")
+    eq(name("shivan darkwhisp-RP"), "Shivan Darkwhisp", "any case, a realm after it")
+    eq(name("Shivan"), "Shivan Darkwhisp", "a first name only one player has")
+    eq(name("Dark"), "nobody", "a first name two players have")
+    eq(name("Someone Else"), "nobody", "not in the setup")
+end)
+
 print(("%d passed, %d failed"):format(passed, failed))
 if failed > 0 then error(failed .. " failed", 0) end

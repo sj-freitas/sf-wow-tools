@@ -49,7 +49,8 @@ SlashCmdList.RAIDSORT = function(message)
         print("  /ga-rs upload - paste a raid setup")
         print("  /ga-rs sort - sort the raid by the setup")
         print("  /ga-rs invite - invite everyone in the setup")
-        print("  /ga-rs auto - Auto-Invite on or off: every minute from the invite time to the start")
+        print("  /ga-rs auto - Auto-Invite on or off: every minute from the invite time to the start;")
+        print("    while it's on, whispering you \"inv\" invites and sorts someone in the setup")
         print("  /ga-rs blessings - send the setup's Pally Power config to the raid's paladins")
         print("  /ga-rs post <number> - post one of the setup's messages as raid warnings (no number: list them)")
     end
@@ -58,11 +59,15 @@ end
 local events = CreateFrame("Frame")
 events:RegisterEvent("ADDON_LOADED")
 events:RegisterEvent("GROUP_ROSTER_UPDATE")
-events:SetScript("OnEvent", function(self, event, arg)
+events:RegisterEvent("CHAT_MSG_WHISPER")
+events:SetScript("OnEvent", function(self, event, arg, ...)
     if event == "ADDON_LOADED" and arg == addonName then
         self:UnregisterEvent("ADDON_LOADED")
         Raid.say("Loaded. Type /ga-rs to open it.")
     elseif event == "GROUP_ROSTER_UPDATE" then
         Raid.onRosterUpdate()
+    elseif event == "CHAT_MSG_WHISPER" then
+        -- The text, then who sent it.
+        Raid.onWhisper(arg, (...))
     end
 end)

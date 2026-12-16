@@ -199,6 +199,72 @@ it("Auto-Invite stops once everyone is in, and needs an invite time", function()
     assert(not Raid.autoInviting())
 end)
 
+-- A whispered "inv" ----------------------------------------------------------------------------
+
+-- Auto-Invite on, before the invite time (so it invites nobody by itself).
+local function autoOn(setupText)
+    local setup = assert(Core.read(setupText))
+    clock = 1000
+    Raid.setAutoInvite(setup, true)
+    return setup
+end
+local WHISPER_SETUP = '{ { "Me", "Shivan Darkwhisp" }, { "Wwolf Grimm" }, startsAt = 2000, invitesAt = 1100 }'
+
+it("invites someone in the setup who whispers inv, and sorts the raid once they join", function()
+    reset({ { "Me", 1, 2 }, { "Wwolf Grimm", 1 } })
+    autoOn(WHISPER_SETUP)
+    Raid.onWhisper(" INV ", "Shivan Darkwhisp")
+    has(calls, "InviteUnit:Shivan Darkwhisp")
+    has(printed, "Invited Shivan Darkwhisp: whispered inv.")
+    raid[3] = { name = "Shivan Darkwhisp", group = 3, rank = 0 }
+    Raid.onRosterUpdate()
+    runGame()
+    assert(raid[3].group == 1 and raid[2].group == 2, "sorted")
+    has(printed, "Raid sorted.")
+    -- Once: a later change doesn't sort again for them.
+    local sorted = #printed
+    Raid.onRosterUpdate()
+    runGame()
+    assert(#printed == sorted, "sorted once")
+end)
+
+it("knows them by the setup's name with a realm after it, or by a first name only they have", function()
+    reset({ { "Me", 1, 2 } })
+    autoOn(WHISPER_SETUP)
+    Raid.onWhisper("inv", "Shivan Darkwhisp-RP")
+    has(calls, "InviteUnit:Shivan Darkwhisp")
+    has(printed, "Invited Shivan Darkwhisp: whispered inv (as Shivan Darkwhisp-RP).")
+    Raid.onWhisper("inv", "Wwolf")
+    has(calls, "InviteUnit:Wwolf Grimm")
+end)
+
+it("invites nobody outside the setup, already in, or while Auto-Invite is off", function()
+    Raid.setAutoInvite(nil, false) -- the last test left it on
+    reset({ { "Me", 1, 2 }, { "Wwolf Grimm", 1 } })
+    Raid.onWhisper("inv", "Shivan Darkwhisp")
+    assert(#calls == 0 and #printed == 0, "Auto-Invite is off: nothing")
+
+    autoOn(WHISPER_SETUP)
+    Raid.onWhisper("inv", "Stranger Danger")
+    has(printed, "Stranger Danger whispered inv: not in the setup, not invited.")
+    Raid.onWhisper("inv", "Wwolf Grimm")
+    Raid.onWhisper("inv please", "Shivan Darkwhisp")
+    Raid.onWhisper("hi", "Shivan Darkwhisp")
+    assert(#calls == 0, "no invites, got " .. table.concat(calls, ", "))
+
+    Raid.setAutoInvite(nil, false)
+    Raid.onWhisper("inv", "Shivan Darkwhisp")
+    assert(#calls == 0, "off again: nothing")
+end)
+
+it("can't invite for someone who isn't leader or assistant", function()
+    reset({ { "Me", 1, 0 }, { "Lead", 1, 2 } })
+    autoOn(WHISPER_SETUP)
+    Raid.onWhisper("inv", "Shivan Darkwhisp")
+    has(printed, "Shivan Darkwhisp whispered inv: only the leader or an assistant can invite.")
+    assert(#calls == 0)
+end)
+
 -- Messages (raid warnings) ----------------------------------------------------------------------
 
 local WITH_MESSAGES = '{ { "Me" }, messages = { { title = "Totems", lines = { "[Totems] {square} Windfury Totem: Me", "[Totems] {square} Grace of Air Totem: Tank" } } } }'

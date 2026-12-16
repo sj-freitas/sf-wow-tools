@@ -24,7 +24,7 @@ sessions.
 | `/ga-rs upload`    | Opens the window to paste a setup                                      |
 | `/ga-rs sort`      | Sorts the raid by the loaded setup                                     |
 | `/ga-rs invite`    | Invites everyone in the setup who isn't in your group yet              |
-| `/ga-rs auto`      | Turns [Auto-Invite](#auto-invite) on or off                            |
+| `/ga-rs auto`      | Turns [Auto-Invite](#auto-invite) (and whispered `inv`) on or off      |
 | `/ga-rs blessings` | Sends the setup's [Pally Power config](#pally-power-blessings) to the paladins |
 | `/ga-rs post 2`    | Posts the setup's [message](#messages-raid-warnings) number 2 as raid warnings (no number: lists them) |
 | `/ga-rs help`      | Lists the commands                                                     |
@@ -116,6 +116,13 @@ When the setup comes from a Guild Assistant event with an **invite time**, the w
 time it invites everyone in the setup who isn't in your group, once a minute, until the raid
 starts or everyone is in; then it turns itself off and says why. Before the invite time it just
 waits. Loading another setup turns it off. Times are the realm's clock.
+
+**Whisper "inv":** while Auto-Invite is on (before the invite time too), someone in the setup who
+whispers you `inv` is invited at once, and the raid is sorted as soon as they join. They're known
+by their name in the setup (a realm after it doesn't matter), or by their first name when only
+they in the setup have it; the invite goes to the setup's name. Anyone not in the setup isn't
+invited, and the chat says so, with the name the game gave. You need to be the leader or an
+assistant if you're in a group; a full party is made a raid first.
 
 ## The setup
 

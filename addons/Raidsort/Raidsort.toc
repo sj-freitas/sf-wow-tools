@@ -1,6 +1,6 @@
 ## Interface: 16001, 11509
 ## Title: GuildAssistant RaidSort
-## Notes: Sorts your raid's groups from a pasted setup, with assists, master looter, main tanks and marks, auto-invites from the invite time, sends a preloaded Pally Power config to PallyPower, and posts the setup's messages (who buffs what) as raid warnings.
+## Notes: Sorts your raid's groups from a pasted setup, with assists, master looter, main tanks and marks, auto-invites from the invite time (or on a whispered "inv" from someone in the setup), sends a preloaded Pally Power config to PallyPower, and posts the setup's messages (who buffs what) as raid warnings.
 ## Version: 2.4.0
 ## Author: Sérgio Freitas
 ## X-License: MIT

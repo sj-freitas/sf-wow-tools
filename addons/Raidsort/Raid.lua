@@ -316,6 +316,8 @@ end
 -- Auto-Invite ---------------------------------------------------------------------------------
 
 local auto -- { setup, token } while on
+-- Who whispered "inv" and was invited, until they join: the raid is sorted then.
+local whispered = {} -- setup member -> the setup
 
 -- The realm's clock (Unix seconds), else this computer's.
 local function now() return (GetServerTime and GetServerTime()) or time() end
@@ -353,6 +355,7 @@ function Raid.setAutoInvite(setup, on)
     if not on then
         if auto then say("Auto-Invite is off.") end
         auto = nil
+        whispered = {}
         return
     end
     if not (setup and setup.invitesAt) then
@@ -364,6 +367,64 @@ function Raid.setAutoInvite(setup, on)
     local until_ = setup.startsAt and (" until %s"):format(date("%H:%M", setup.startsAt)) or ""
     say("Auto-Invite is on: invites every minute from %s%s.", date("%H:%M", setup.invitesAt), until_)
     autoTick(token)
+end
+
+--- Whether `member` of the setup is in the group.
+local function inGroup(setup, member)
+    for _, found in pairs(Core.match(setup, groupNames())) do
+        if found == member then return true end
+    end
+    return false
+end
+
+--- A whisper (CHAT_MSG_WHISPER). While Auto-Invite is on, "inv" from someone in its setup who
+--- isn't in the group invites them (their name as the setup has it), and the raid is sorted once
+--- they join. Anyone else gets nothing; the chat says why, with the name the game gave.
+function Raid.onWhisper(text, sender)
+    if not auto or type(sender) ~= "string" or not Core.isInviteWhisper(text) then return end
+    local setup = auto.setup
+    local member = Core.whisperer(setup, sender)
+    if not member then return say("%s whispered inv: not in the setup, not invited.", sender) end
+    if inGroup(setup, member) then return end
+    if IsInGroup() and not (UnitIsGroupLeader("player") or UnitIsGroupAssistant("player")) then
+        return say("%s whispered inv: only the leader or an assistant can invite.", sender)
+    end
+    whispered[member] = setup
+    inviting = inviting or {}
+    for i = #inviting, 1, -1 do
+        if inviting[i] == member.name then table.remove(inviting, i) end
+    end
+    table.insert(inviting, 1, member.name)
+    local sent = sendInvites() or {}
+    local as = Core.key(sender) == member.key and "" or (" (as %s)"):format(sender)
+    if sent[1] == member.name then
+        return say("Invited %s: whispered inv%s.", member.name, as)
+    end
+    -- A full party: a raid has room.
+    if UnitIsGroupLeader("player") then ConvertToRaid() end
+    say("Invited %s once the group is a raid: whispered inv%s.", member.name, as)
+end
+
+--- After a change in the group: sorts the raid for whoever whispered "inv" and has joined, once.
+--- A party is made a raid first (by its leader); a sort already running takes them in.
+local function sortWhisperers()
+    local setup
+    for member, of in pairs(whispered) do
+        if inGroup(of, member) then setup = of end
+    end
+    if not setup then return end
+    if not IsInRaid() then
+        -- Unless the invites waiting for a raid already make it one (onRosterUpdate).
+        if not inviting and UnitIsGroupLeader("player") then ConvertToRaid() end
+        return
+    end
+    if InCombatLockdown() or not (UnitIsGroupLeader("player") or UnitIsGroupAssistant("player")) then
+        return
+    end
+    for member, of in pairs(whispered) do
+        if inGroup(of, member) then whispered[member] = nil end
+    end
+    if not sorting and not following then Raid.sort(setup) end
 end
 
 --- Invites everyone missing, makes the group a raid, and sorts it: now if it's a raid already,
@@ -407,4 +468,5 @@ function Raid.onRosterUpdate()
     end
     -- Once a sort ends (or none runs), sort for whoever just joined.
     if following then C_Timer.After(SETTLE, Raid.followUp) end
+    if next(whispered) then sortWhisperers() end
 end
