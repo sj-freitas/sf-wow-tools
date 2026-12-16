@@ -30,21 +30,17 @@ import { AddonExportDialog } from './AddonExportDialog';
 import { PallyPowerDrawer } from './PallyPowerDrawer';
 import { blessingsOf, isPaladin, type Blessings } from './blessings';
 import { planBlessings } from './blessingPlan';
-import { describeBuffs, planBuffs } from './buffPlan.ts';
-import { describeRaidAssignments } from './raids.ts';
-import { TOTEMS_MARKER, TOTEMS_TITLE } from './buffRules.ts';
+import { describeRaidAssignments, describeTotems } from './raids.ts';
 import { useGames } from '../game';
 import { describePick, pickRaid, raidGroupCount, type Candidate } from './raidComposition.ts';
 import { arrangeGroups, describeArrangement } from './raidGroups.ts';
 import { RAID_GROUP_RULES } from './raidGroupRules.ts';
 import { RoleSwitchDialog } from './RoleSwitchDialog';
 import {
-  AUTOSORT_BUFFS_KEY,
   fetchOfficerEntries,
   postSetup,
   removeSetupPost,
   runRaidAssignments,
-  saveOwnedAssignment,
   saveSetup,
   setEntryRole,
   type Entry,
@@ -279,9 +275,9 @@ export function SetupEditor({
    * composition it wants (raidComposition.ts: Officers first, then the event's own pseudo-random
    * order), asking before it switches anyone's role to fill a tank or healer place; rearranges the
    * groups by `RAID_GROUP_RULES`; works the Pally Power config out from them; and writes which
-   * shaman drops which raid totem as the event's Totems assignment (buffPlan.ts), over the one it
-   * wrote before; and has the API write the assignments of the raid the event's location names,
-   * one per boss (its scripts, `assistant-api/src/game/raid-scripts`). Then says over the page how
+   * shaman drops which raid totem as the event's Totems assignment, over the one it wrote before,
+   * and the assignments of the raid the event's location names, one per boss: the API works both
+   * out (`assistant-api/src/game/raid-scripts`), and redoes them when someone with a job signs off. Then says over the page how
    * it all came out. The groups save like a drag.
    */
   const autosort = async () => {
@@ -289,7 +285,7 @@ export function SetupEditor({
     setSorting(true);
     try {
       // Anyone in a group past the raid's (5 on in a 20-man) stands by: left where they are, and
-      // out of the pick, the sort, Pally Power, the buffs and the raid's scripts.
+      // out of the pick, the sort, Pally Power, the totems and the raid's scripts.
       const inRaid = (entry: Entry) => (places[entry.id]?.group ?? Infinity) <= raidGroups;
       const standingBy = people.filter((entry) => places[entry.id] && !inRaid(entry));
       const standbyPlaces: Places = Object.fromEntries(
@@ -360,15 +356,6 @@ export function SetupEditor({
         event.layout.hasRaidRoles && inGroups.some(isPaladin)
           ? planBlessings(inGroups, blessingsOf(games, guild.gameVersion))
           : null;
-      const buffs = planBuffs(
-        arranged.flatMap((ids, group) =>
-          ids.map((id) => {
-            const entry = rosterById.get(id)!;
-            return { id, characterClass: entry.characterClass, role: entry.role, group: group + 1 };
-          }),
-        ),
-      );
-
       const arrangedPlaces: Places = {
         ...standbyPlaces,
         ...Object.fromEntries(
@@ -378,36 +365,9 @@ export function SetupEditor({
       change(() => arrangedPlaces);
       if (blessingPlan) setBlessings(blessingPlan.blessings);
 
-      // The Totems assignment: rewritten each run (never a second one); asks first if it was edited.
-      let buffNote = describeBuffs(buffs);
-      if (event.layout.hasAssignments && buffs.lines.length > 0) {
-        const owned = event.assignments.find((a) => a.pluginKey === AUTOSORT_BUFFS_KEY);
-        const write =
-          !owned?.editedManually ||
-          (await confirm({
-            title: 'Replace the Totems assignment?',
-            message:
-              'It was edited by hand since Autosort wrote it. Autosort writes it again from the new groups.',
-            confirmLabel: 'Replace',
-          }));
-        if (write) {
-          await saveOwnedAssignment(guild.id, event.id, AUTOSORT_BUFFS_KEY, {
-            scope: 'GLOBAL',
-            scopeLabel: '',
-            title: TOTEMS_TITLE,
-            lines: buffs.lines,
-            notes: owned?.notes ?? '',
-            mentions: owned?.mentions ?? false,
-            marker: TOTEMS_MARKER,
-            imageIds: owned?.imageIds ?? [],
-          });
-          buffNote += ' See the Totems assignment.';
-        } else {
-          buffNote = 'The Totems assignment was kept as it is.';
-        }
-      }
-      // The raid's own assignments: the API runs the scripts of the raid the event's location
-      // names on these groups, one assignment per boss. Asks first before replacing any edited.
+      // The Totems assignment and the raid's own: the API hands the raid totems out to the
+      // shamans, and runs the scripts of the raid the event's location names on these groups, one
+      // assignment per boss. Asks first before replacing any edited by hand.
       let raidNote = '';
       if (event.layout.hasAssignments) {
         const raidInput = (replaceEdited: boolean) => ({
@@ -424,14 +384,16 @@ export function SetupEditor({
         if (
           raidResult.kept.length > 0 &&
           (await confirm({
-            title: 'Replace the raid’s assignments?',
+            title: 'Replace Autosort’s assignments?',
             message: `Edited by hand since Autosort wrote them: ${raidResult.kept.join('; ')}. Autosort writes them again from the new groups.`,
             confirmLabel: 'Replace',
           }))
         ) {
           raidResult = await runRaidAssignments(guild.id, event.id, raidInput(true));
         }
-        raidNote = describeRaidAssignments(raidResult);
+        raidNote = [describeTotems(raidResult), describeRaidAssignments(raidResult)]
+          .filter(Boolean)
+          .join(' ');
       }
       showToast(
         [
@@ -441,7 +403,6 @@ export function SetupEditor({
             : '',
           describeArrangement(results),
           blessingPlan ? 'Pally Power set from the groups.' : '',
-          buffNote,
           raidNote,
         ]
           .filter(Boolean)
@@ -826,7 +787,7 @@ export function SetupEditor({
                 (rule, i) => `(${i + 1}) ${rule.why}`,
               ).join(
                 ' ',
-              )} Last, it sets Pally Power from the groups and writes which shaman drops which raid totem as the Totems assignment, replacing the one it wrote before. When the event's location names a raid (Hyjal, Barrow Deeps), it also writes that raid's assignments, one per boss: who removes which debuff, who interrupts, who does a job. Autosort asks before replacing any of them edited by hand.`}
+              )} Last, it sets Pally Power from the groups and writes which shaman drops which raid totem as the Totems assignment, replacing the one it wrote before. When the event's location names a raid (Hyjal, Barrow Deeps), it also writes that raid's assignments, one per boss: who removes which debuff, who interrupts, who does a job. Autosort asks before replacing any of them edited by hand. If someone with one of those jobs signs off, someone of the same role comes in from the bench and they are written again by themselves.`}
           </Help>
         </div>
       </div>

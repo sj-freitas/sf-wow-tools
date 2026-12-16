@@ -47,6 +47,20 @@ export function raidOf(
   return null;
 }
 
+/**
+ * Autosort's message about the Totems assignment (the API's `raid-scripts/totems.ts`): "Totems:
+ * 3 of 3." or "Totems: 2 of 3, nobody for Grace of Air Totem."; empty when the version has none.
+ */
+export function describeTotems(result: Pick<RaidAssignmentsResult, 'totems'>): string {
+  const totems = result.totems;
+  if (!totems) return '';
+  const total = totems.assigned + totems.missing.length;
+  if (totems.assigned === 0) return 'No shaman in the groups for the raid totems.';
+  return totems.missing.length === 0
+    ? `Totems: ${totems.assigned} of ${total}.`
+    : `Totems: ${totems.assigned} of ${total}, nobody for ${totems.missing.join(', ')}.`;
+}
+
 /** How many of the scripts' notes Autosort's message shows; the rest are "…". */
 const NOTES_SHOWN = 3;
 

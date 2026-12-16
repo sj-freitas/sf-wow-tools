@@ -28,6 +28,12 @@ file says what it says and nothing more.
    boss nobody in the groups can cure) goes, unless edited by hand.
 4. **What a script couldn't do** comes back as notes ("Kathris the Haunted: Only 1 of 2 to
    interrupt Shriek.") for Autosort's message.
+5. **The Totems assignment** is written by the same call, first, whatever the raid
+   (`totems.ts`, `totems.md`): which shaman drops which of the version's `raidTotems`.
+6. **When someone with a job signs off**, the API pulls someone of the same role from the bench
+   into their place and makes the same call itself on the groups as they are now
+   (`signup/signup-sign-off.service.ts`; `assistant-backoffice/src/signup/autosort.md`, "When
+   someone signs off").
 
 ## The base scripts (`scripts.ts`)
 

@@ -421,20 +421,6 @@ export const fetchOfficerEntries = (
   eventId: string,
 ): Promise<{ entryIds: string[] }> => request('GET', `${ev(guildId, eventId)}/officers`);
 
-/**
- * Assignments the backoffice writes and rewrites itself, by key (`Assignment.pluginKey`): the
- * setup's Autosort keeps its buff plan in "autosort-buffs".
- */
-export const AUTOSORT_BUFFS_KEY = 'autosort-buffs';
-
-/** Writes the assignment kept under `key`: replaces the one written before, else adds it. */
-export const saveOwnedAssignment = (
-  guildId: string,
-  eventId: string,
-  key: string,
-  input: AssignmentInput,
-): Promise<void> => request('PUT', `${ev(guildId, eventId)}/owned-assignments/${key}`, input);
-
 /** What running the event's raid's scripts did (the API's `RaidAssignmentsDto`). */
 export interface RaidAssignmentsResult {
   /** The raid the location (or name) names; null when it names none the version knows. */
@@ -445,6 +431,8 @@ export interface RaidAssignmentsResult {
   removed: number;
   /** What the scripts couldn't do: "Kathris the Haunted: Only 1 of 2 to interrupt …". */
   notes: string[];
+  /** The Totems assignment: how many raid totems have a shaman, and those nobody can drop. */
+  totems: { assigned: number; missing: string[] } | null;
 }
 
 /**

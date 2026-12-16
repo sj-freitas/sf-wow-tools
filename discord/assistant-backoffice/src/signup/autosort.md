@@ -15,8 +15,8 @@ called the Magic wand at first, and only did step 2.
 2. **Sorts the groups** by a list of rules (below): who goes with whom.
 3. **Sets Pally Power** from the groups, as the Pally Power drawer's Suggest does
    (`blessings.md`).
-4. **Writes which shaman drops which raid totem** (`buffs.md`) as the event's **Totems**
-   assignment. It owns that one assignment (`pluginKey` "autosort-buffs"): running Autosort again
+4. **Writes which shaman drops which raid totem** as the event's **Totems** assignment: the API
+   works it out (`assistant-api/src/game/raid-scripts/totems.md`), with step 5. It owns that one assignment (`pluginKey` "autosort-buffs"): running Autosort again
    rewrites it, never adds a second. If it was edited by hand since, Autosort asks before writing
    over it.
 5. **Writes the raid's assignments**, one per boss, when the event's location (or name) names one
@@ -38,13 +38,29 @@ Raid Sort, which posts them as raid warnings.
 | `raidComposition.ts`, `raidComposition.test.ts` | Step 1 (`pickRaid`, `describePick`) and its tests.                           |
 | `raidGroupRules.ts`                             | **The rules** of step 2: the only file to edit to change who goes with whom. |
 | `raidGroups.ts`, `raidGroups.test.ts`           | Step 2 (`arrangeGroups`, `describeArrangement`) and its tests.               |
-| `buffRules.ts`                                  | **Which totems**: the only file to edit to change step 4.                    |
-| `buffPlan.ts`, `buffPlan.test.ts`               | Step 4 (`planBuffs`, `describeBuffs`) and its tests.                         |
 | `RoleSwitchDialog.tsx`                          | Step 1's question about switching roles.                                     |
 | `SetupEditor.tsx`                               | The button (`autosort`), which runs the steps, and the setup's help text.    |
 
 The API side: `GET …/events/:id/officers` (who the Officers are, for step 1) and
-`PUT …/events/:id/owned-assignments/autosort-buffs` (step 4's assignment, replaced in place).
+`POST …/events/:id/raid-assignments` (steps 4 and 5, `runRaidAssignments`).
+
+## When someone signs off
+
+When someone in the raid's groups signs off (Absent: in Discord, on their page, or set by an
+organiser) and one of Autosort's assignments (steps 4 and 5) gave them a job, the API
+(`assistant-api/src/signup/signup-sign-off.service.ts`, rules in `sign-off.ts`), on its own:
+
+1. **Pulls someone from the bench into their place**: someone signed up as the same role, on the
+   bench or standing by after the raid's groups. Of those, the same class first (they can take
+   over the job), then as step 1 picks: Officers, Available or Late before Tentative, then the
+   event's own order. Nobody of that role on the bench: nobody is pulled, and the jobs go to those
+   already in the raid.
+2. **Writes Autosort's assignments again** from the groups as they are now, as steps 4 and 5 do.
+   Those already posted in Discord are edited there; one with nothing left to say goes, with its
+   message. Any edited by hand is left as it is, even if it names whoever signed off.
+
+The setup post follows the groups. Someone who signs off without a job in them changes nothing
+here: their place is left empty, as before.
 
 Tests: `npm test` in `discord/assistant-backoffice`.
 

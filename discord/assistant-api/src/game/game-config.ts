@@ -209,6 +209,12 @@ export interface GameConfig<C extends string = string> {
   /** Who interrupts, best first, for the raids' `interrupts` scripts. Left out: nobody. */
   interrupts?: readonly Who[];
   /**
+   * The totems a shaman drops for the whole raid, one owner each, for the setup's Autosort's
+   * Totems assignment (`raid-scripts/totems.ts`), in the order they are handed out. Left out: no
+   * Totems assignment.
+   */
+  raidTotems?: readonly RaidTotem[];
+  /**
    * The servers a guild of this version can be on, per region (the regions of `config/regions.ts`),
    * by name, each with its rule set. A region with no entry is not available for this version.
    */
@@ -290,6 +296,7 @@ export function gameConfigProblems(config: unknown): string[] {
   if (game.interrupts !== undefined) {
     problems.push(...whoProblems(game.interrupts, game.classes, 'interrupts'));
   }
+  if (game.raidTotems !== undefined) problems.push(...raidTotemProblems(game.raidTotems));
   if (game.raids !== undefined && Array.isArray(game.raids)) {
     problems.push(...taskClassProblems(game.raids, game.classes));
   }
@@ -534,6 +541,32 @@ function cureTotemProblems(totems: unknown, classes: unknown): string[] {
       ? []
       : [`cureTotems: ${type}'s class must be a class`];
   });
+}
+
+export const TOTEM_ELEMENTS = ['Earth', 'Fire', 'Water', 'Air'] as const;
+export type TotemElement = (typeof TOTEM_ELEMENTS)[number];
+
+/** A totem that reaches the whole raid, and its element: a shaman drops one totem per element. */
+export interface RaidTotem {
+  totem: string;
+  element: TotemElement;
+}
+
+/** What is wrong with a version's `raidTotems`: a list of totems, each named, with its element. */
+function raidTotemProblems(totems: unknown): string[] {
+  if (!Array.isArray(totems)) return ['raidTotems must be a list of totems'];
+  const problems = totems.flatMap((value: unknown, i) => {
+    const totem = value as Partial<{ totem: unknown; element: unknown }> | null;
+    if (!totem || typeof totem.totem !== 'string' || totem.totem.trim() === '') {
+      return [`raidTotems: totem ${i + 1} must have a name`];
+    }
+    return (TOTEM_ELEMENTS as readonly unknown[]).includes(totem.element)
+      ? []
+      : [`raidTotems: ${totem.totem}'s element must be one of ${TOTEM_ELEMENTS.join(', ')}`];
+  });
+  const names = totems.map((totem: { totem?: unknown }) => totem?.totem);
+  if (new Set(names).size !== names.length) problems.push('raidTotems lists a totem twice');
+  return problems;
 }
 
 /** A raid's `task` scripts may only name the version's classes. */

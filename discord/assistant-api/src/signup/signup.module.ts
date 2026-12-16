@@ -4,6 +4,7 @@ import { SignupAccessService } from './signup-access.service';
 import { SignupAssignmentsService } from './signup-assignments.service';
 import { SignupCoreModule } from './signup-core.module';
 import { SignupEntriesService } from './signup-entries.service';
+import { SignupSignOffService } from './signup-sign-off.service';
 import { SignupRemindersService } from './signup-reminders.service';
 import { McpToolRegistryModule } from '../mcp/mcp-tool-registry';
 import { PluginsCoreModule } from '../plugins/plugins-core.module';
@@ -25,6 +26,7 @@ import { SignupController } from './signup.controller';
     SignupAccessService,
     SignupEntriesService,
     SignupAssignmentsService,
+    SignupSignOffService,
     SignupRemindersService,
     SignupCommand,
     SignupUserEventsService,

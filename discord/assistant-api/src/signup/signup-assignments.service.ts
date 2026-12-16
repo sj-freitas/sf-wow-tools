@@ -23,6 +23,12 @@ import {
   type PlannedAssignment,
 } from '../game/raid-scripts/raid-assignments';
 import type { RaidPlayer } from '../game/raid-scripts/scripts';
+import {
+  planTotems,
+  TOTEMS_MARKER,
+  TOTEMS_TITLE,
+  type TotemPlan,
+} from '../game/raid-scripts/totems';
 import type { Placement } from './signup-rules';
 import { EVENT_KINDS } from './event-kinds';
 import { raidGroupCount } from './raid-size';
@@ -48,6 +54,11 @@ export interface RaidAssignmentsDto {
   removed: number;
   /** What the scripts couldn't do: "Kathris the Haunted: Only 1 of 2 to interrupt …". */
   notes: string[];
+  /**
+   * The Totems assignment (`raid-scripts/totems.ts`): how many of the version's raid totems have
+   * a shaman, and those nobody can drop. Null when the version has none.
+   */
+  totems: { assigned: number; missing: string[] } | null;
 }
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -67,12 +78,14 @@ export interface AssignmentInput {
 type AssignmentRow = SignupAssignment & { images: { id: string }[] };
 
 /**
- * Assignments the backoffice itself writes and rewrites, by key (`SignupAssignment.pluginKey`):
- * the setup's Autosort keeps its buff plan in one ("autosort-buffs"), so running it again
+ * Assignments Autosort writes and rewrites, by key (`SignupAssignment.pluginKey`): its Totems
+ * assignment is "autosort-buffs" (the key from when it was every buff), so running it again
  * replaces that assignment instead of adding another. Like a plugin's, editing one by hand sets
  * `editedManually`, which the backoffice asks about before overwriting it.
  */
 export const OWNED_ASSIGNMENT_KEYS = ['autosort-buffs'] as const;
+/** The Totems assignment's key. */
+export const TOTEMS_KEY = 'autosort-buffs' satisfies OwnedAssignmentKey;
 export type OwnedAssignmentKey = (typeof OWNED_ASSIGNMENT_KEYS)[number];
 export const isOwnedAssignmentKey = (value: unknown): value is OwnedAssignmentKey =>
   typeof value === 'string' && (OWNED_ASSIGNMENT_KEYS as readonly string[]).includes(value);
@@ -234,11 +247,14 @@ export class SignupAssignmentsService {
 
   /**
    * The setup's Autosort, after arranging the groups (`placements`, already checked; maybe not
-   * saved yet): reads the event's raid from its location, then its name, runs that raid's scripts
-   * on who is in the raid's groups, and writes what they give (`saveRaidAssignments`). With no
-   * raid, nothing is written and what a raid wrote before goes (unless edited by hand). Only the
+   * saved yet), and a sign-off that leaves a job behind (`signup-sign-off.service.ts`): writes the
+   * Totems assignment from the version's raid totems (`raid-scripts/totems.ts`), then reads the
+   * event's raid from its location, then its name, runs that raid's scripts on who is in the
+   * raid's groups, and writes what they give (`saveRaidAssignments`). With no raid, no boss
+   * assignment is written and what a raid wrote before goes (unless edited by hand). Only the
    * groups that hold the event's raid size count (`raidGroupCount`): in a 20-man raid, someone in
    * group 5 is a standby, never given a task, and group 5 is in nobody's share of the groups.
+   * Those already posted are edited in Discord.
    */
   async runRaidAssignments(
     event: EventRow,
@@ -268,6 +284,8 @@ export class SignupAssignmentsService {
           slot: place.slot ?? 0,
         };
       });
+    const totemPlan = game?.raidTotems ? planTotems(players, game.raidTotems) : null;
+    const totemsKept = totemPlan ? await this.saveTotems(event, totemPlan, replaceEdited) : [];
     const plan = raid
       ? planRaidAssignments(raid, players, {
           cures: game?.cures,
@@ -276,7 +294,51 @@ export class SignupAssignmentsService {
         })
       : { assignments: [], notes: [] };
     const saved = await this.saveRaidAssignments(event, plan.assignments, replaceEdited);
-    return { raid: raid?.name ?? null, ...saved, notes: plan.notes };
+    return {
+      raid: raid?.name ?? null,
+      ...saved,
+      kept: [...totemsKept, ...saved.kept],
+      notes: plan.notes,
+      totems: totemPlan ? { assigned: totemPlan.lines.length, missing: totemPlan.missing } : null,
+    };
+  }
+
+  /**
+   * Writes the Totems assignment Autosort owns ("autosort-buffs"), over the one written before
+   * (the notes, pinging and images set on it stay), unless that was edited by hand and
+   * `replaceEdited` is false: then it is kept, and named in what this returns. With no shaman in
+   * the groups, the one written before goes, unless edited by hand.
+   */
+  private async saveTotems(
+    event: EventRow,
+    plan: TotemPlan,
+    replaceEdited: boolean,
+  ): Promise<string[]> {
+    const previous = await this.prisma.signupAssignment.findFirst({
+      where: { eventId: event.id, pluginKey: TOTEMS_KEY },
+      include: { images: { select: { id: true }, orderBy: { createdAt: 'asc' } } },
+    });
+    if (plan.lines.length === 0) {
+      if (previous && !previous.editedManually) {
+        if (previous.messageId)
+          await this.events.deleteQuietly(event.channelId, previous.messageId);
+        await this.prisma.signupAssignment.delete({ where: { id: previous.id } });
+        this.realtime.publish(event.guildId, 'signup');
+      }
+      return [];
+    }
+    if (previous?.editedManually && !replaceEdited) return [previous.title];
+    await this.saveOwned(event, TOTEMS_KEY, {
+      scope: 'GLOBAL',
+      scopeLabel: '',
+      title: TOTEMS_TITLE,
+      lines: plan.lines,
+      notes: previous?.notes ?? '',
+      mentions: previous?.mentions ?? false,
+      marker: TOTEMS_MARKER,
+      imageIds: previous?.images.map((image) => image.id) ?? [],
+    });
+    return [];
   }
 
   /**

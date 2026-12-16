@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { Prisma, type Role, type SignupStatus } from '@prisma/client';
 import { formatCharacterName } from '../characters/character-name';
 import { PrismaService } from '../database/prisma.service';
@@ -8,6 +8,7 @@ import { EVENT_KINDS } from './event-kinds';
 import { isEmpty, readBlessings } from './signup-blessings';
 import { reasonFor, type Criteria } from './signup-criteria';
 import { MAX_NOTE_LENGTH, isClosed, validatePlacements, type Placement } from './signup-rules';
+import { SignupSignOffService } from './signup-sign-off.service';
 
 /** One of a person's characters that could go to an event of the guild. */
 export interface CharacterOption {
@@ -63,6 +64,8 @@ export class SignupEntriesService {
     private readonly prisma: PrismaService,
     private readonly events: SignupEventsService,
     private readonly realtime: RealtimeService,
+    /** Redoes Autosort's assignments when someone with a job signs off (left out in tests). */
+    @Optional() private readonly signOffs?: SignupSignOffService,
   ) {}
 
   /**
@@ -144,6 +147,7 @@ export class SignupEntriesService {
       );
     }
     const note = this.note(choice.status, choice.note);
+    const before = event.entries.find((entry) => entry.discordUserId === person.discordUserId);
 
     const data = {
       discordName: person.name,
@@ -172,6 +176,7 @@ export class SignupEntriesService {
       this.realtime.publish(guild.id, 'characters');
     }
     this.changed(event);
+    if (choice.status === 'ABSENT' && before) this.signedOff(event, before);
     return { characterName: character.name };
   }
 
@@ -211,7 +216,20 @@ export class SignupEntriesService {
       update: data,
     });
     this.changed(event);
+    if (status === 'ABSENT' && existing) this.signedOff(event, existing);
     return 'updated';
+  }
+
+  /** Someone who was in the raid signed off: Autosort's assignments are redone without them. */
+  private signedOff(event: EventRow, before: EventRow['entries'][number]): void {
+    this.signOffs?.signedOff(event, {
+      id: before.id,
+      groupNumber: before.groupNumber,
+      groupSlot: before.groupSlot,
+      role: before.role,
+      status: before.status,
+      characterClass: before.character?.class ?? null,
+    });
   }
 
   /**

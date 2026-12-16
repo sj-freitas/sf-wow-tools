@@ -192,19 +192,22 @@ describe('a raid’s assignments (Autosort runs the raid’s scripts)', () => {
     rows = [];
     deletedMessages = [];
     let next = 0;
+    const findMany = ({ where }: { where: { pluginKey: string | { startsWith: string } } }) =>
+      Promise.resolve(
+        rows
+          .filter((row) =>
+            typeof where.pluginKey === 'string'
+              ? row.pluginKey === where.pluginKey
+              : (row.pluginKey ?? '').startsWith(where.pluginKey.startsWith),
+          )
+          .map((row) => Object.assign(row, { images: [] as { id: string }[], notes: '' })),
+      );
     service = new SignupAssignmentsService(
       {
         signupAssignment: {
-          findMany: ({ where }: { where: { pluginKey: string | { startsWith: string } } }) =>
-            Promise.resolve(
-              rows
-                .filter((row) =>
-                  typeof where.pluginKey === 'string'
-                    ? row.pluginKey === where.pluginKey
-                    : (row.pluginKey ?? '').startsWith(where.pluginKey.startsWith),
-                )
-                .map((row) => Object.assign(row, { images: [] })),
-            ),
+          findMany,
+          findFirst: (args: Parameters<typeof findMany>[0]) =>
+            findMany(args).then((found) => found[0] ?? null),
           aggregate: () => Promise.resolve({ _max: { position: rows.length - 1 } }),
           create: ({ data }: { data: Row }) => {
             rows.push({ ...data, id: `new${(next += 1)}`, editedManually: false, messageId: null });
@@ -332,5 +335,55 @@ describe('a raid’s assignments (Autosort runs the raid’s scripts)', () => {
     // In a 40-man raid, group 5 is in it.
     await service.runRaidAssignments(raid(40), 'Forever', placements, false);
     assert.ok(named().includes('mage'));
+  });
+
+  describe('the Totems assignment, written with them', () => {
+    const shamanRaid = (shamans: number) =>
+      ({
+        ...EVENT,
+        kind: 'CHARACTERS',
+        raidSize: 20,
+        location: 'Somewhere',
+        title: 'Raid night',
+        entries: Array.from({ length: shamans }, (_, i) => ({
+          id: `shaman${i + 1}`,
+          discordName: `shaman${i + 1}`,
+          role: 'HEALER',
+          character: { firstName: `S${i + 1}`, lastName: 'Test', class: 'Shaman', roles: [] },
+        })),
+      }) as unknown as EventRow;
+    const placed = (shamans: number) =>
+      Array.from({ length: shamans }, (_, i) => ({ entryId: `shaman${i + 1}`, group: 1, slot: i }));
+
+    it('writes Totems, the Square marker, under the owned key, and says how many have a shaman', async () => {
+      const result = await service.runRaidAssignments(shamanRaid(2), 'Forever', placed(2), false);
+      assert.deepEqual(result.totems, { assigned: 3, missing: [] });
+      const totems = rows.find((row) => row.pluginKey === 'autosort-buffs') as Row & {
+        marker?: string;
+        lines?: { task: string }[];
+      };
+      assert.equal(totems.title, 'Totems');
+      assert.equal(totems.marker, 'SQUARE');
+      assert.deepEqual(
+        totems.lines?.map((line) => line.task),
+        ['Windfury Totem', 'Strength of Earth Totem', 'Grace of Air Totem'],
+      );
+    });
+
+    it('keeps one edited by hand unless asked, and removes it when no shaman is left', async () => {
+      await service.runRaidAssignments(shamanRaid(1), 'Forever', placed(1), false);
+      rows[0].editedManually = true;
+      const kept = await service.runRaidAssignments(shamanRaid(2), 'Forever', placed(2), false);
+      assert.deepEqual(kept.kept, ['Totems']);
+      rows[0].editedManually = false;
+      rows[0].messageId = 'posted';
+      // Editing a posted one re-posts it, which this test doesn't follow: take it down first.
+      await service.runRaidAssignments(shamanRaid(0), 'Forever', [], false);
+      assert.equal(
+        rows.some((row) => row.pluginKey === 'autosort-buffs'),
+        false,
+      );
+      assert.deepEqual(deletedMessages, ['posted']);
+    });
   });
 });

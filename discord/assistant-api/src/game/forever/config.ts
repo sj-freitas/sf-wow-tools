@@ -53,6 +53,15 @@ export default defineGame({
   // Poisons are a totem's, as there is a shaman in each group (Sérgio, 2026-12-14): its group's
   // first shaman drops it; only groups without one get someone from `cures`.
   cureTotems: { poison: { class: 'Shaman', totem: 'Poison Cleansing Totem' } },
+  // The totems the setup's Autosort hands out, one shaman each, in this order (Sérgio,
+  // 2026-12-16: "Shaman Totems one -> Perfect"; Mana Spring "don't need to be announced"; "Not
+  // any resistance totems now"). Windfury and Grace of Air are both Air: two shamans. The
+  // forever-buffs skill has why.
+  raidTotems: [
+    { totem: 'Windfury Totem', element: 'Air' },
+    { totem: 'Strength of Earth Totem', element: 'Earth' },
+    { totem: 'Grace of Air Totem', element: 'Air' },
+  ],
   // Who interrupts, best first (Sérgio, 2026-12-14): Elemental shamans, rogues, warriors,
   // Enhancement shamans. Never a tank.
   interrupts: [

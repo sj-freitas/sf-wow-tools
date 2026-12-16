@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { GameConfig } from '../types';
-import { describeRaidAssignments, raidKey, raidOf } from './raids.ts';
+import { describeRaidAssignments, describeTotems, raidKey, raidOf } from './raids.ts';
 
 const GAMES = [
   {
@@ -53,7 +53,14 @@ describe('raidOf', () => {
 });
 
 describe('describeRaidAssignments', () => {
-  const result = { raid: 'Hyjal Summit', written: 10, kept: [], removed: 0, notes: [] };
+  const result = {
+    raid: 'Hyjal Summit',
+    written: 10,
+    kept: [],
+    removed: 0,
+    notes: [],
+    totems: null,
+  };
 
   it('says nothing without a raid', () => {
     assert.equal(describeRaidAssignments({ ...result, raid: null }), '');
@@ -70,5 +77,23 @@ describe('describeRaidAssignments', () => {
       }),
       'Hyjal Summit: 1 assignment written, 1 kept as edited by hand. A: one. B: two. C: three. …',
     );
+  });
+});
+
+describe('describeTotems', () => {
+  it('says how many raid totems have a shaman, and which nobody can drop', () => {
+    assert.equal(describeTotems({ totems: { assigned: 3, missing: [] } }), 'Totems: 3 of 3.');
+    assert.equal(
+      describeTotems({ totems: { assigned: 2, missing: ['Grace of Air Totem'] } }),
+      'Totems: 2 of 3, nobody for Grace of Air Totem.',
+    );
+    assert.equal(
+      describeTotems({ totems: { assigned: 0, missing: ['A', 'B', 'C'] } }),
+      'No shaman in the groups for the raid totems.',
+    );
+  });
+
+  it('says nothing when the version has no raid totems', () => {
+    assert.equal(describeTotems({ totems: null }), '');
   });
 });
