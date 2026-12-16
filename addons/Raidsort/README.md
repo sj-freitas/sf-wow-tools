@@ -203,12 +203,12 @@ joining later tells the raid what their own PallyPower holds.
 
 ### Messages (raid warnings)
 
-A setup can carry messages to post in the raid, such as who buffs what or who dispels on a boss.
-The main window lists them, a button each with the message's title; clicking one posts its lines as
-**raid warnings**, a line at a time (the title only names the button). Guild Assistant packs each of
-its assignments into as few lines as hold it, each starting with what it is about and each job
-behind its raid mark, so a boss is usually one raid warning. `/ga-rs post 2` posts the second one
-(handy in a macro).
+A setup can carry messages to post in the raid, such as who drops which totem or who dispels on a
+boss. The main window lists them, a button each with the message's title; clicking one posts its
+lines as **raid warnings**, a line at a time (the title only names the button). Guild Assistant
+packs each of its assignments into as few lines as hold it: what it is about in brackets, its raid
+mark, then each job and who does it, so a boss is usually one raid warning. `/ga-rs post 2` posts
+the second one (handy in a macro).
 
 ```lua
 {
@@ -217,7 +217,7 @@ behind its raid mark, so a boss is usually one raid warning. `/ga-rs post 2` pos
     {
       title = "Kathris the Haunted: Interrupts, curses",
       lines = {
-        "Kathris the Haunted: {cross} Dark Shivan interrupts Shriek {diamond} Tearyn removes Tortured Mind (curse)",
+        "[Kathris the Haunted] {diamond} Interrupt (Shriek): Dark Shivan / Dispel Curse: Tearyn",
       },
     },
   },
@@ -234,7 +234,7 @@ While the game locks the chat (during some encounters), nothing is posted: post 
 The event's groups (not the bench), the leader, the master looter and the assists, as long as they're in
 a group, and when the event and its invites start (`startsAt`, `invitesAt`, Unix time, for
 Auto-Invite). The event's **Pally Power** blessings go in it too, when it has any, and its
-**assignments** as messages (the Buffs one that the raid setup's Autosort writes among them). The
+**assignments** as messages (the Totems one that the raid setup's Autosort writes among them). The
 export window says if anything was left out.
 
 ## When Save says something is wrong

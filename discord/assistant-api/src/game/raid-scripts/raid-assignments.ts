@@ -1,12 +1,20 @@
 import type { SignupAssignmentScope } from '@prisma/client';
-import { MAX_LINES, type AssignmentLine } from '../../signup/assignment-lines';
+import { MAX_LINES, type AssignmentLine, type Marker } from '../../signup/assignment-lines';
 import { raidKey, type RaidConfig } from '../game-config';
-import { runScript, scriptTitle, type RaidPlayer, type RaidRules, type ScriptUse } from './scripts';
+import {
+  runScript,
+  scriptTitle,
+  type RaidPlayer,
+  type RaidRules,
+  type ScriptLine,
+  type ScriptUse,
+} from './scripts';
 
 /**
  * A raid's assignments, worked out from its config (`src/game/<version>/raids/`): one for the raid
- * when it lists `assignments` of its own, and one per boss that does, each joining what its
- * scripts give. The setup's Autosort writes them as assignments it owns, under these keys.
+ * when it lists `assignments` of its own, and one per boss that does (only those its `assign`
+ * lists, in that order, when it has one), each joining what its scripts give. The setup's
+ * Autosort writes them as assignments it owns, under these keys.
  */
 
 /** Every key here starts with this, so the ones a raid wrote before can be found and replaced. */
@@ -22,6 +30,8 @@ export interface PlannedAssignment {
   scopeLabel: string;
   /** Its scripts' titles: "Interrupts, curses". */
   title: string;
+  /** The boss's raid marker, after its name in the raid warning; null for none. */
+  marker: Marker | null;
   lines: AssignmentLine[];
 }
 
@@ -58,6 +68,34 @@ export function raidOf(
 }
 
 /**
+ * The bosses Autosort assigns, in the order their assignments are posted: those the raid's
+ * `assign` names, in its order (Sérgio, 2026-12-16: "for now let's only include assignments for
+ * (in order) …"), else every boss, in the file's order.
+ */
+export function bossesToAssign(raid: RaidConfig): NonNullable<RaidConfig['bosses']> {
+  const bosses = raid.bosses ?? [];
+  if (!raid.assign) return bosses;
+  return raid.assign.flatMap((name) => {
+    const boss = bosses.find((candidate) => raidKey(candidate.name) === raidKey(name));
+    return boss ? [boss] : [];
+  });
+}
+
+/**
+ * "Dispel Magic (Lunar and Umbral Fire)": a line's job with its qualifier (the debuff), only where
+ * the boss has two jobs of that name. Otherwise just the job: "Dispel Curse".
+ */
+function named(lines: readonly ScriptLine[]): AssignmentLine[] {
+  const count = new Map<string, number>();
+  for (const line of lines) count.set(line.task, (count.get(line.task) ?? 0) + 1);
+  return lines.map(({ qualifier, ...line }) =>
+    qualifier && (count.get(line.task) ?? 0) > 1
+      ? { ...line, task: `${line.task} (${qualifier})` }
+      : line,
+  );
+}
+
+/**
  * Runs the raid's scripts on who is in the groups (in group and slot order), with the version's
  * rules on who removes and interrupts what (`rules`: its `cures`, `cureTotems`, `interrupts`).
  * Within a boss, its scripts run in order, and each picks whoever the earlier ones named last.
@@ -71,18 +109,21 @@ export function planRaidAssignments(
     key: string;
     scope: PlannedAssignment['scope'];
     label: string;
+    marker: Marker | null;
     uses: readonly ScriptUse[];
   }[] = [
     {
       key: `${RAID_ASSIGNMENT_PREFIX}${slug(raid.name)}`,
       scope: 'RAID',
       label: raid.name,
+      marker: null,
       uses: raid.assignments ?? [],
     },
-    ...(raid.bosses ?? []).map((boss) => ({
+    ...bossesToAssign(raid).map((boss) => ({
       key: `${RAID_ASSIGNMENT_PREFIX}${slug(raid.name)}/${slug(boss.name)}`,
       scope: 'BOSS' as const,
       label: boss.name,
+      marker: boss.marker ?? null,
       uses: boss.assignments ?? [],
     })),
   ];
@@ -90,7 +131,7 @@ export function planRaidAssignments(
   const notes: string[] = [];
   for (const part of parts) {
     if (part.uses.length === 0) continue;
-    const lines: AssignmentLine[] = [];
+    const lines: ScriptLine[] = [];
     const titles: string[] = [];
     // Whoever an earlier script named is picked last by the next: one job each, where possible.
     const taken = new Set<string>();
@@ -113,7 +154,8 @@ export function planRaidAssignments(
       scopeLabel: part.label,
       // "Interrupts, curses": the first as it is, the rest in lower case.
       title: titles.map((title, i) => (i === 0 ? title : title.toLowerCase())).join(', '),
-      lines: lines.slice(0, MAX_LINES),
+      marker: part.marker,
+      lines: named(lines.slice(0, MAX_LINES)),
     });
   }
   return { assignments, notes };

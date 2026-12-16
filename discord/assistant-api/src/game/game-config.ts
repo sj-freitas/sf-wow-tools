@@ -1,4 +1,5 @@
 import { REGIONS, type RegionId } from '../config/regions';
+import { MARKERS, isMarker, type Marker } from '../signup/assignment-lines';
 import {
   CURE_TYPES,
   ROLES,
@@ -65,6 +66,11 @@ export interface RaidConfig {
   assignments?: readonly ScriptUse[];
   /** Its bosses, in the order they are usually killed, each with what Autosort assigns for it. */
   bosses?: readonly BossConfig[];
+  /**
+   * The bosses Autosort assigns for now, by name, in the order their assignments are posted.
+   * Left out: every boss with assignments, in `bosses`' order.
+   */
+  assign?: readonly string[];
 }
 
 /** A raid's boss (or council: "Ravus and Darlissa"). */
@@ -76,6 +82,8 @@ export interface BossConfig {
    * "for the boss", its lines in this order. Left out: nothing (yet).
    */
   assignments?: readonly ScriptUse[];
+  /** Its raid marker, after its name in the raid warning ("[Kathris the Haunted] {diamond}"). */
+  marker?: Marker;
 }
 
 /** For a raid's file: checks its type, nothing else (`gameConfigProblems` checks the rest). */
@@ -438,8 +446,25 @@ function raidProblems(raids: unknown): string[] {
       }
       if (bossNames.has(raidKey(boss.name))) problems.push(`${name}: ${boss.name} is there twice`);
       bossNames.add(raidKey(boss.name));
+      if (boss.marker !== undefined && !isMarker(boss.marker)) {
+        problems.push(`${name}, ${boss.name}: marker must be one of ${MARKERS.join(', ')}`);
+      }
       problems.push(...assignmentProblems(boss.assignments, `${name}, ${boss.name}`));
     });
+    const { assign } = raid;
+    if (assign !== undefined) {
+      if (!Array.isArray(assign) || !assign.every((boss) => typeof boss === 'string')) {
+        problems.push(`${name}: assign must be a list of its bosses' names`);
+      } else {
+        const seen = new Set<string>();
+        for (const boss of assign) {
+          if (!bossNames.has(raidKey(boss)))
+            problems.push(`${name}: assign names ${boss}, not one of its bosses`);
+          if (seen.has(raidKey(boss))) problems.push(`${name}: assign names ${boss} twice`);
+          seen.add(raidKey(boss));
+        }
+      }
+    }
   });
   return problems;
 }

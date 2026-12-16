@@ -15,9 +15,10 @@ called the Magic wand at first, and only did step 2.
 2. **Sorts the groups** by a list of rules (below): who goes with whom.
 3. **Sets Pally Power** from the groups, as the Pally Power drawer's Suggest does
    (`blessings.md`).
-4. **Writes who buffs what** (`buffs.md`) as the event's **Buffs** assignment. It owns that one
-   assignment (`pluginKey` "autosort-buffs"): running Autosort again rewrites it, never adds a
-   second. If it was edited by hand since, Autosort asks before writing over it.
+4. **Writes which shaman drops which raid totem** (`buffs.md`) as the event's **Totems**
+   assignment. It owns that one assignment (`pluginKey` "autosort-buffs"): running Autosort again
+   rewrites it, never adds a second. If it was edited by hand since, Autosort asks before writing
+   over it.
 5. **Writes the raid's assignments**, one per boss, when the event's location (or name) names one
    of the version's raids: the API runs that raid's scripts on the new groups (who removes which
    debuff, who interrupts, who does a job, as the **forever-raid-bosses** skill says;
@@ -27,8 +28,8 @@ called the Magic wand at first, and only did step 2.
 
 The groups save by themselves a moment later, like a drag. A note over the page then says how it
 came out ("Picked 7 from the bench (2 Officers first). Tanks 1/1, … With a Shaman: Healers 3/3.
-Buffs for 8 players."). The setup's help text says all this (the tap route on a phone, where
-there is no hover). Export for addon carries the Buffs assignment, with the event's others, to
+Totems: 3 of 3."). The setup's help text says all this (the tap route on a phone, where
+there is no hover). Export for addon carries the Totems assignment, with the event's others, to
 Raid Sort, which posts them as raid warnings.
 
 | File                                            | What it is                                                                   |
@@ -37,7 +38,7 @@ Raid Sort, which posts them as raid warnings.
 | `raidComposition.ts`, `raidComposition.test.ts` | Step 1 (`pickRaid`, `describePick`) and its tests.                           |
 | `raidGroupRules.ts`                             | **The rules** of step 2: the only file to edit to change who goes with whom. |
 | `raidGroups.ts`, `raidGroups.test.ts`           | Step 2 (`arrangeGroups`, `describeArrangement`) and its tests.               |
-| `buffRules.ts`                                  | **Who buffs what**: the only file to edit to change step 4.                  |
+| `buffRules.ts`                                  | **Which totems**: the only file to edit to change step 4.                    |
 | `buffPlan.ts`, `buffPlan.test.ts`               | Step 4 (`planBuffs`, `describeBuffs`) and its tests.                         |
 | `RoleSwitchDialog.tsx`                          | Step 1's question about switching roles.                                     |
 | `SetupEditor.tsx`                               | The button (`autosort`), which runs the steps, and the setup's help text.    |

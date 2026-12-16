@@ -11,52 +11,55 @@ export default defineRaid({
   aliases: ['Hyjal'],
   // Nature, shadow and fire damage (the forever-buffs skill): the resistance auras, in this order.
   resistances: ['nature', 'shadow', 'fire'],
+  // Only these for now, in this order (Sérgio, 2026-12-16). Council of Thorns and the Wild King
+  // keep their assignments below for when they're back.
+  assign: [
+    'Old Gloomlurker',
+    'Kathris the Haunted',
+    'Ancient of Decay',
+    'Time-Lost Battalion',
+    'Sylvestris Dusksong',
+    'Anara Chillwind',
+    'Elder Minderel',
+  ],
+  // Each boss's marker tags its raid warning: Old Gloomlurker's and Kathris's are Sérgio's
+  // (2026-12-16), the others picked from those left, and he kept them.
   bosses: [
     { name: 'Bandalar' },
     // Verdant Labyrinth
     {
+      // Mycosis is removed once they've moved left to drop it, not right away: the post says it,
+      // the assignment just names who (Sérgio, 2026-12-16).
       name: 'Ancient of Decay',
-      assignments: [
-        {
-          script: 'cures',
-          type: 'disease',
-          debuff: 'Mycosis',
-          detail: "once they've moved left to drop it, not right away",
-        },
-      ],
+      marker: 'SKULL',
+      assignments: [{ script: 'cures', type: 'disease', debuff: 'Mycosis' }],
     },
     {
       name: 'Time-Lost Battalion',
+      marker: 'CROSS',
       assignments: [{ script: 'cures', type: 'magic', debuff: 'Fel Kindling' }],
     },
     {
       // With Stormwraith. Ruination's type is Wowhead's (a curse); the post says to dispel it.
       name: 'Sylvestris Dusksong',
+      marker: 'CIRCLE',
       assignments: [{ script: 'cures', type: 'curse', debuff: 'Ruination' }],
     },
     // Southern Peaks
     {
       // The types are Wowhead's (magic). The tanks' dispeller comes first, so the marks'
-      // dispellers are others where the raid has them.
+      // dispellers are others where the raid has them. The Fire comes off the tank once they're
+      // at the dispel point; the Marks once they've moved out, anticlockwise.
       name: 'Anara Chillwind',
+      marker: 'MOON',
       assignments: [
-        {
-          script: 'cures',
-          type: 'magic',
-          debuff: 'Lunar and Umbral Fire',
-          count: 1,
-          detail: "off the tank once they're at the dispel point",
-        },
-        {
-          script: 'cures',
-          type: 'magic',
-          debuff: 'Lunar and Umbral Mark',
-          detail: "once they've moved out, anticlockwise",
-        },
+        { script: 'cures', type: 'magic', debuff: 'Lunar and Umbral Fire', count: 1 },
+        { script: 'cures', type: 'magic', debuff: 'Lunar and Umbral Mark' },
       ],
     },
     {
       name: 'Elder Minderel',
+      marker: 'STAR',
       assignments: [{ script: 'cures', type: 'curse', debuff: 'Prismatic Affliction' }],
     },
     { name: 'Tracker Stillwind' },
@@ -64,11 +67,12 @@ export default defineRaid({
     {
       // The DPS all kill the Horrors; two hunters spot them.
       name: 'Old Gloomlurker',
+      marker: 'TRIANGLE',
       assignments: [
         {
           script: 'task',
           title: 'Spotters',
-          task: 'spot the Horrors',
+          task: 'Spot (Horrors)',
           count: 2,
           classes: ['Hunter'],
         },
@@ -77,6 +81,7 @@ export default defineRaid({
     { name: 'Gharalis the Abyssal' },
     {
       name: 'Kathris the Haunted',
+      marker: 'DIAMOND',
       assignments: [
         { script: 'interrupts', target: 'Shriek', count: 2 },
         { script: 'cures', type: 'curse', debuff: 'Tortured Mind' },
@@ -84,18 +89,19 @@ export default defineRaid({
     },
     // Rootspire, once every other boss is dead
     {
-      // Moonfire is Lady Starsong's; its type is Wowhead's (magic).
+      // Moonfire is Lady Starsong's; its type is Wowhead's (magic). It comes off the tank
+      // instantly.
       name: 'Council of Thorns',
       assignments: [
-        { script: 'cures', type: 'magic', debuff: 'Moonfire', detail: 'off the tank instantly' },
+        { script: 'cures', type: 'magic', debuff: 'Moonfire' },
         { script: 'cures', type: 'poison', debuff: 'Mass Insect Swarm' },
       ],
     },
     { name: 'Nythus the Dreambound' },
     {
-      // The post doesn't name the poison.
+      // The post doesn't name the poison: the ones in Spider Form.
       name: 'The Wild King',
-      assignments: [{ script: 'cures', type: 'poison', detail: 'in Spider Form' }],
+      assignments: [{ script: 'cures', type: 'poison' }],
     },
   ],
 });

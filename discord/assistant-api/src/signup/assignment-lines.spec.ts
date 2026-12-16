@@ -1,10 +1,17 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { entriesIn, parseLines, readLines, remapLines, renderLine } from './assignment-lines';
+import {
+  entriesIn,
+  lineLabel,
+  parseLines,
+  readLines,
+  remapLines,
+  renderLine,
+} from './assignment-lines';
 
 const ENTRIES = new Set(['dark', 'teary', 'arthas']);
 const NAMES: Record<string, string> = { dark: 'Darkshivan', teary: 'Tearyn', arthas: 'Arthas' };
-const nameOf = (id: string) => NAMES[id] ?? null;
+const nameOf = (id: string) => (NAMES[id] ? `<@${NAMES[id]}>` : null);
 
 describe('parseLines', () => {
   it('keeps players, a task and a target, dropping empty lines', () => {
@@ -18,33 +25,19 @@ describe('parseLines', () => {
       ENTRIES,
     );
     assert.deepEqual(lines, [
-      {
-        entryIds: ['dark'],
-        task: 'heals',
-        target: { kind: 'player', entryId: 'teary' },
-        marker: null,
-      },
-      {
-        entryIds: ['dark'],
-        task: 'tanks',
-        target: { kind: 'marker', marker: 'CROSS' },
-        marker: null,
-      },
-      { entryIds: ['arthas'], task: 'moves to the end of the room', target: null, marker: null },
+      { entryIds: ['dark'], task: 'heals', target: { kind: 'player', entryId: 'teary' } },
+      { entryIds: ['dark'], task: 'tanks', target: { kind: 'marker', marker: 'CROSS' } },
+      { entryIds: ['arthas'], task: 'moves to the end of the room', target: null },
     ]);
   });
 
-  it('keeps a line’s own marker, and refuses one that isn’t a raid marker', () => {
+  it('no longer keeps a line’s own marker: markers tag the assignment or a target', () => {
     assert.deepEqual(
       parseLines(
-        [{ entryIds: ['dark'], task: 'decurses', target: null, marker: 'DIAMOND' }],
+        [{ entryIds: ['dark'], task: 'Dispel Curse', target: null, marker: 'DIAMOND' }],
         ENTRIES,
       ),
-      [{ entryIds: ['dark'], task: 'decurses', target: null, marker: 'DIAMOND' }],
-    );
-    assert.match(
-      parseLines([{ entryIds: ['dark'], task: 'x', marker: 'PINK' }], ENTRIES) as string,
-      /marker is not a raid marker/,
+      [{ entryIds: ['dark'], task: 'Dispel Curse', target: null }],
     );
   });
 
@@ -62,52 +55,58 @@ describe('parseLines', () => {
 });
 
 describe('renderLine', () => {
-  it('writes players, the task and the target', () => {
+  it('writes the task first, then who: "**Dispel Curse:** @a @b"', () => {
     assert.equal(
-      renderLine(
-        { entryIds: ['dark'], task: 'heals', target: { kind: 'player', entryId: 'teary' } },
-        nameOf,
-      ),
-      '• **Darkshivan** heals **Tearyn**',
-    );
-    assert.equal(
-      renderLine(
-        { entryIds: ['dark', 'arthas'], task: 'tank', target: { kind: 'marker', marker: 'SKULL' } },
-        nameOf,
-      ),
-      '• **Darkshivan**, **Arthas** tank [Skull]',
+      renderLine({ entryIds: ['dark', 'arthas'], task: 'Dispel Curse', target: null }, nameOf),
+      '**Dispel Curse:** <@Darkshivan> <@Arthas>',
     );
   });
 
-  it('shows a marker as its emoji when there is one, else as text', () => {
-    const line = {
-      entryIds: ['dark'],
-      task: 'tanks',
-      target: { kind: 'marker' as const, marker: 'SKULL' as const },
-    };
-    const emoji = (marker: string) => (marker === 'Skull' ? '<:m_skull_1:9>' : '');
-    assert.equal(renderLine(line, nameOf, emoji), '• **Darkshivan** tanks <:m_skull_1:9>');
+  it('puts the target after the task: a player as they are written, a marker by its name', () => {
     assert.equal(
-      renderLine({ ...line, target: { kind: 'marker', marker: 'CIRCLE' } }, nameOf, emoji),
-      '• **Darkshivan** tanks [Circle]',
+      renderLine(
+        { entryIds: ['dark'], task: 'heal', target: { kind: 'player', entryId: 'teary' } },
+        nameOf,
+      ),
+      '**Heal <@Tearyn>:** <@Darkshivan>',
     );
-  });
-
-  it('puts the line’s own marker in place of the bullet', () => {
-    const line = { entryIds: ['dark'], task: 'kicks', target: null, marker: 'CROSS' as const };
     assert.equal(
-      renderLine(line, nameOf, () => '<:m_cross:7>'),
-      '<:m_cross:7> **Darkshivan** kicks',
+      renderLine(
+        { entryIds: ['dark'], task: 'Tank Ragnaros', target: { kind: 'marker', marker: 'SKULL' } },
+        nameOf,
+      ),
+      '**Tank Ragnaros Skull:** <@Darkshivan>',
     );
-    assert.equal(renderLine(line, nameOf), '[Cross] **Darkshivan** kicks');
   });
 
   it('leaves out people who left, and says nothing when nothing is left', () => {
     assert.equal(
-      renderLine({ entryIds: ['ghost', 'dark'], task: 'stacks', target: null }, nameOf),
-      '• **Darkshivan** stacks',
+      renderLine({ entryIds: ['ghost', 'dark'], task: 'stack', target: null }, nameOf),
+      '**Stack:** <@Darkshivan>',
     );
     assert.equal(renderLine({ entryIds: ['ghost'], task: '', target: null }, nameOf), null);
+    assert.equal(
+      renderLine({ entryIds: [], task: 'everyone stacks', target: null }, nameOf),
+      '**Everyone stacks**',
+    );
+  });
+});
+
+describe('lineLabel', () => {
+  it('is the task with a capital, then the target as given', () => {
+    const line = {
+      entryIds: [],
+      task: 'tank',
+      target: { kind: 'marker' as const, marker: 'CROSS' as const },
+    };
+    assert.equal(
+      lineLabel(line, () => '{cross}'),
+      'Tank {cross}',
+    );
+    assert.equal(
+      lineLabel({ ...line, target: null }, () => 'x'),
+      'Tank',
+    );
   });
 });
 
@@ -120,9 +119,9 @@ describe('readLines / entriesIn', () => {
     ]);
     assert.equal(lines.length, 2);
     assert.equal(lines[1].target, null);
-    assert.equal(lines[0].marker, null);
-    assert.equal(readLines([{ entryIds: [], task: 'x', marker: 'STAR' }])[0].marker, 'STAR');
-    assert.equal(readLines([{ entryIds: [], task: 'x', marker: 'nope' }])[0].marker, null);
+    assert.deepEqual(readLines([{ entryIds: [], task: 'x', target: null, marker: 'STAR' }]), [
+      { entryIds: [], task: 'x', target: null },
+    ]);
     assert.deepEqual(entriesIn(lines), ['dark', 'teary', 'arthas']);
   });
 });
@@ -139,12 +138,7 @@ describe('remapLines', () => {
       ),
       {
         lines: [
-          {
-            entryIds: ['dark2'],
-            task: 'heals',
-            target: { kind: 'player', entryId: 'teary2' },
-            marker: null,
-          },
+          { entryIds: ['dark2'], task: 'heals', target: { kind: 'player', entryId: 'teary2' } },
         ],
         dropped: 0,
       },
@@ -157,19 +151,14 @@ describe('remapLines', () => {
         { entryIds: ['dark', 'ghost'], task: 'tanks', target: { kind: 'marker', marker: 'SKULL' } },
         { entryIds: ['dark'], task: 'heals', target: { kind: 'player', entryId: 'ghost' } },
         { entryIds: ['ghost'], task: '', target: null },
-        { entryIds: [], task: 'everyone stacks', target: null, marker: 'MOON' },
+        { entryIds: [], task: 'everyone stacks', target: null },
       ],
       mapEntry,
     );
     assert.deepEqual(lines, [
-      {
-        entryIds: ['dark2'],
-        task: 'tanks',
-        target: { kind: 'marker', marker: 'SKULL' },
-        marker: null,
-      },
-      { entryIds: ['dark2'], task: 'heals', target: null, marker: null },
-      { entryIds: [], task: 'everyone stacks', target: null, marker: 'MOON' },
+      { entryIds: ['dark2'], task: 'tanks', target: { kind: 'marker', marker: 'SKULL' } },
+      { entryIds: ['dark2'], task: 'heals', target: null },
+      { entryIds: [], task: 'everyone stacks', target: null },
     ]);
     assert.equal(dropped, 3);
   });

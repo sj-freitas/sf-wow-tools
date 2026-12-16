@@ -14,15 +14,15 @@
   },
   messages = {
     {
-      title = "Buffs",
+      title = "Totems",
       lines = {
-        "Buffs: {moon} Tearyn buffs Fortitude, Spirit and Shadow Protection (groups 1-3) {diamond} Dark Shivan runs Devotion Aura (group 1)",
+        "[Totems] {square} Windfury Totem: Tearyn / Grace of Air Totem - raid: Dark Shivan",
       },
     },
     {
       title = "Ragnaros: Tanks",
       lines = {
-        "Ragnaros: Wwolf Test, On The Bench tanks {skull}",
+        "[Ragnaros] Tank {skull}: Wwolf Test, On The Bench",
       },
     },
   },

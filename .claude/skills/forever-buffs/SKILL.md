@@ -201,16 +201,16 @@ Seen nowhere first-hand; check in game before an algorithm depends on them:
   only thing to edit, a plan that applies it, a `.md` that explains it, and tests.
   `blessingRules.ts` / `blessingPlan.ts` / `blessings.md` (Pally Power's Suggest) and
   `raidGroupRules.ts` / `raidGroups.ts` / `autosort.md` (Autosort).
-- **The buff planner** built on this file: `buffRules.ts` (who casts, owns or runs what) and
-  `buffPlan.ts` (`planBuffs`), explained in `buffs.md`, all in
+- **The totem planner** built on this file: `buffRules.ts` (the raid totems and who owns them
+  first) and `buffPlan.ts` (`planBuffs`), explained in `buffs.md`, all in
   `discord/assistant-backoffice/src/signup/`. The setup's Autosort runs it after sorting the
-  groups and writes the result as the event's **Buffs** assignment (one it owns and rewrites).
-  It covers kinds 1, 2 (from Pally Power), 3 (the raid totems, and a resistance aura from each
-  paladin in a group of only ranged DPS and healers, since Devotion does little for casters: the
-  schools the event's raid wants, read from its free-text location by `raids.ts`, or Shadow, then
-  Fire, then Frost when it names no raid) and 4 (Water totems, and the
-  auras of paladins in a group with a tank or melee DPS); per-fight utility is left to the
-  players.
+  groups and writes the result as the event's **Totems** assignment (one it owns and rewrites):
+  Windfury, Strength of Earth and Grace of Air, a shaman each, the Square marker in game. Only
+  those since 2026-12-16 (Sérgio: "Shaman Totems one -> Perfect. Everything else, remove it, the
+  paladin ones are hidden and handled by pally power"; Mana Spring "don't need to be announced";
+  "Not any resistance totems now"). Kinds 1, 2 and 4 and the per-fight utility are left to the
+  players and Pally Power. Until then it wrote a **Buffs** assignment covering kinds 1 to 4, with
+  resistance auras for the event's raid.
 - Into the game: **Export for addon** (`addonExport.ts`; the contract is
   `addons/dev/Raidsort/export.fixture.lua`) carries `blessings`, which Raid Sort's Send Blessings
   hands to PallyPower, and the event's assignments as `messages`, which Raid Sort posts as raid

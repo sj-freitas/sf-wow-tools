@@ -6,7 +6,14 @@ import { describeDiscordError, isDiscordError, UNKNOWN_MESSAGE } from '../discor
 import { sniffImageType } from '../guilds/banner';
 import { MAX_IMAGE_BYTES } from '../officer-requests/attachments';
 import { RealtimeService } from '../realtime/realtime.service';
-import { parseLines, readLines, remapLines, type AssignmentLine } from './assignment-lines';
+import {
+  isMarker,
+  parseLines,
+  readLines,
+  remapLines,
+  type AssignmentLine,
+  type Marker,
+} from './assignment-lines';
 import { formatCharacterName } from '../characters/character-name';
 import { getGame } from '../game/games';
 import {
@@ -19,7 +26,6 @@ import type { RaidPlayer } from '../game/raid-scripts/scripts';
 import type { Placement } from './signup-rules';
 import { EVENT_KINDS } from './event-kinds';
 import { raidGroupCount } from './raid-size';
-import { ClassEmojiService, emojiText } from '../discord/class-emojis.service';
 import { SignupEventsService, toEntryView, type EventRow } from './signup-events.service';
 import { renderAssignmentMessage } from './signup-messages';
 
@@ -53,6 +59,8 @@ export interface AssignmentInput {
   /** Markdown said only in Discord, under the lines; '' for none. */
   notes: string;
   mentions: boolean;
+  /** The raid marker after its name in the raid warning; null for none. */
+  marker: Marker | null;
   imageIds: string[];
 }
 
@@ -88,7 +96,6 @@ export class SignupAssignmentsService {
     private readonly discord: DiscordBotService,
     private readonly events: SignupEventsService,
     private readonly realtime: RealtimeService,
-    private readonly emojis: ClassEmojiService,
   ) {}
 
   list(eventId: string): Promise<AssignmentRow[]> {
@@ -124,6 +131,10 @@ export class SignupAssignmentsService {
         `The Discord notes can be at most ${MAX_ASSIGNMENT_NOTES} characters.`,
       );
     }
+    if (body.marker !== undefined && body.marker !== null && !isMarker(body.marker)) {
+      throw new BadRequestException('The assignment’s marker is not a raid marker.');
+    }
+    const marker = isMarker(body.marker) ? body.marker : null;
     const imageIds = Array.isArray(body.imageIds)
       ? [
           ...new Set(
@@ -136,7 +147,16 @@ export class SignupAssignmentsService {
         `An assignment can have at most ${MAX_ASSIGNMENT_IMAGES} images.`,
       );
     }
-    return { scope, scopeLabel, title, lines, notes, mentions: body.mentions === true, imageIds };
+    return {
+      scope,
+      scopeLabel,
+      title,
+      lines,
+      notes,
+      mentions: body.mentions === true,
+      marker,
+      imageIds,
+    };
   }
 
   /** `pluginKey`: whose it is, for one the backoffice owns (saveOwned); null for one by hand. */
@@ -291,6 +311,7 @@ export class SignupAssignmentsService {
         // What the organiser set on it stays: pinging, the Discord notes and the images.
         notes: previous?.notes ?? '',
         mentions: previous?.mentions ?? false,
+        marker: assignment.marker,
         imageIds: previous?.images.map((image) => image.id) ?? [],
       });
       written++;
@@ -459,6 +480,7 @@ export class SignupAssignmentsService {
             lines: remapped.lines,
             notes: assignment.notes,
             mentions: assignment.mentions,
+            marker: isMarker(assignment.marker) ? assignment.marker : null,
             imageIds: [],
           }),
           position: position++,
@@ -540,6 +562,7 @@ export class SignupAssignmentsService {
       lines: input.lines as unknown as object,
       notes: input.notes,
       mentions: input.mentions,
+      marker: input.marker,
     };
   }
 
@@ -606,16 +629,9 @@ export class SignupAssignmentsService {
       }),
       this.events.loadById(event.id).then((row) => (row?.entries ?? []).map(toEntryView)),
     ]);
-    const guild = await this.events.findGuild(event.guildId);
-    const [markerOf, look] = await Promise.all([
-      this.emojis.markersFor(guild.gameVersion),
-      this.events.look(guild),
-    ]);
     const message = renderAssignmentMessage(
       { ...assignment, lines: readLines(assignment.lines) },
       entries,
-      (marker) => emojiText(markerOf(marker)),
-      look,
     );
     const files: BotFile[] = assignment.images.map((image, index) => ({
       name: `assignment-${index + 1}.${image.contentType.split('/')[1] ?? 'png'}`,

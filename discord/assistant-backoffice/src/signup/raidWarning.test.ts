@@ -34,95 +34,97 @@ const ENTRIES = [
 
 const boss = (
   lines: AssignmentLine[],
-): Pick<Assignment, 'scope' | 'scopeLabel' | 'title' | 'lines'> => ({
+  marker: Assignment['marker'] = 'DIAMOND',
+): Pick<Assignment, 'scope' | 'scopeLabel' | 'title' | 'marker' | 'lines'> => ({
   scope: 'BOSS',
   scopeLabel: 'Kathris the Haunted',
   title: 'Interrupts, curses',
+  marker,
   lines,
 });
 
-const line = (
-  entryIds: string[],
-  task: string,
-  marker: AssignmentLine['marker'] = null,
-): AssignmentLine => ({
+const line = (entryIds: string[], task: string): AssignmentLine => ({
   entryIds,
   task,
   target: null,
-  marker,
 });
 
 describe('raid warnings', () => {
-  it('puts a boss’s jobs in one warning, each behind its marker, after the boss’s name', () => {
+  it('puts a boss’s jobs in one warning: the boss in brackets, its marker, then job: who', () => {
     assert.deepEqual(
       raidWarnings(
         boss([
-          line(['wwolf', 'effe'], 'interrupt Shriek', 'CROSS'),
-          line(['kumen', 'dat'], 'remove Tortured Mind (curse)', 'DIAMOND'),
+          line(['wwolf', 'effe'], 'Interrupt (Shriek)'),
+          line(['dat', 'kumen'], 'Dispel Curse'),
         ]),
         ENTRIES,
       ),
       [
-        'Kathris the Haunted: {cross} Wwolf Grimm, Effe Ill interrupt Shriek {diamond} Kumen Lunaris, Dat Otus remove Tortured Mind (curse)',
+        '[Kathris the Haunted] {diamond} Interrupt (Shriek): Wwolf Grimm, Effe Ill / Dispel Curse: Dat Otus, Kumen Lunaris',
       ],
     );
   });
 
-  it('starts everyone’s with its title, and sets a line without a marker apart', () => {
-    assert.deepEqual(
-      raidWarnings(
-        {
-          scope: 'GLOBAL',
-          scopeLabel: '',
-          title: 'Buffs',
-          lines: [
-            line(['kumen'], 'buffs Gift of the Wild (groups 1–2)', 'CIRCLE'),
-            line(['dat'], 'stacks'),
-          ],
-        },
-        ENTRIES,
-      ),
-      ['Buffs: {circle} Kumen Lunaris buffs Gift of the Wild (groups 1-2) / Dat Otus stacks'],
-    );
+  it('starts everyone’s with its title, and leaves the marker out when it has none', () => {
+    const totems = {
+      scope: 'GLOBAL' as const,
+      scopeLabel: '',
+      title: 'Totems',
+      lines: [line(['kumen'], 'Windfury Totem'), line(['dat'], 'Grace of Air Totem')],
+    };
+    assert.deepEqual(raidWarnings({ ...totems, marker: 'SQUARE' }, ENTRIES), [
+      '[Totems] {square} Windfury Totem: Kumen Lunaris / Grace of Air Totem: Dat Otus',
+    ]);
+    assert.deepEqual(raidWarnings({ ...totems, marker: null }, ENTRIES), [
+      '[Totems] Windfury Totem: Kumen Lunaris / Grace of Air Totem: Dat Otus',
+    ]);
   });
 
   it('writes a target marker as its code and a target player by name, leaving out who left', () => {
     assert.equal(
       warningLine(
-        { entryIds: ['wwolf', 'gone'], task: 'tanks', target: { kind: 'marker', marker: 'SKULL' } },
+        {
+          entryIds: ['wwolf', 'gone'],
+          task: 'Tank Bandalar',
+          target: { kind: 'marker', marker: 'SKULL' },
+        },
         ENTRIES,
       ),
-      'Wwolf Grimm tanks {skull}',
+      'Tank Bandalar {skull}: Wwolf Grimm',
     );
     assert.equal(
       warningLine(
-        { entryIds: ['effe'], task: 'heals', target: { kind: 'player', entryId: 'dat' } },
+        { entryIds: ['effe'], task: 'heal', target: { kind: 'player', entryId: 'dat' } },
         ENTRIES,
       ),
-      'Effe Ill heals Dat Otus',
+      'Heal Dat Otus: Effe Ill',
     );
+    assert.equal(warningLine(line([], 'everyone stacks'), ENTRIES), 'Everyone stacks');
     assert.equal(warningLine(line(['gone'], ''), ENTRIES), null);
   });
 
   it('makes the text plain for the game: dashes, quotes, and never a "|"', () => {
     assert.equal(
-      warningLine(line(['dat'], 'moves left — “not right” … a|b'), ENTRIES),
-      'Dat Otus moves left - "not right" ... a/b',
+      warningLine(line(['dat'], 'move left — “not right” … a|b'), ENTRIES),
+      'Move left - "not right" ... a/b: Dat Otus',
     );
   });
 
   it('goes on in another warning, between lines, when one would pass 255 bytes', () => {
-    const long = 'removes Lunar and Umbral Mark (magic) once they have moved out, anticlockwise';
+    const long = 'Dispel Magic (Lunar and Umbral Mark) once they have moved out, anticlockwise';
     const warnings = raidWarnings(
-      boss([
-        line(['wwolf', 'effe', 'kumen'], long, 'SQUARE'),
-        line(['dat', 'mirel'], long, 'SQUARE'),
-        line(['effe'], long, 'SQUARE'),
-      ]),
+      boss(
+        [
+          line(['wwolf', 'effe', 'kumen'], long),
+          line(['dat', 'mirel'], long),
+          line(['effe'], long),
+        ],
+        'MOON',
+      ),
       ENTRIES,
     );
     assert.equal(warnings.length, 2);
-    assert.ok(warnings.every((w) => w.startsWith('Kathris the Haunted: {square} ')));
+    assert.ok(warnings.every((w) => w.startsWith('[Kathris the Haunted] {moon} Dispel Magic')));
     assert.ok(
       warnings.every((w) => chatBytes(w) <= MAX_CHAT),
       warnings.map(chatBytes).join(', '),
@@ -131,15 +133,14 @@ describe('raid warnings', () => {
 
   it('counts bytes as the chat does, and cuts a line too long on its own between words', () => {
     assert.equal(chatBytes('Mírel'), 6);
-    const warnings = raidWarnings(
-      boss([line(['mirel'], 'stands '.repeat(60).trim(), 'STAR')]),
-      ENTRIES,
-    );
+    const warnings = raidWarnings(boss([line(['mirel'], 'stand '.repeat(60).trim())]), ENTRIES);
     assert.ok(warnings.length > 1);
     assert.ok(
-      warnings.every((w) => chatBytes(w) <= MAX_CHAT && w.startsWith('Kathris the Haunted: ')),
+      warnings.every(
+        (w) => chatBytes(w) <= MAX_CHAT && w.startsWith('[Kathris the Haunted] {diamond} '),
+      ),
     );
-    assert.ok(warnings.every((w) => !w.endsWith(' ') && !/stand$|stan$/.test(w)));
+    assert.ok(warnings.every((w) => !w.endsWith(' ') && !/stan$|sta$/.test(w)));
   });
 
   it('says nothing for an assignment with nothing left to say', () => {

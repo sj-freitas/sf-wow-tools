@@ -34,23 +34,56 @@ but the game's data does: a debuff's type (curse, poison, disease, magic) where 
 
 ## Rules for every boss
 
-Sérgio, 2026-12-14. They live in Forever's config (`discord/assistant-api/src/game/forever/config.ts`:
-`cures`, `cureTotems`, `interrupts`), so a change here is a change there.
+Sérgio, 2026-12-14, and 2026-12-16 where dated. They live in Forever's config
+(`discord/assistant-api/src/game/forever/config.ts`: `cures`, `cureTotems`, `interrupts`) and in
+the scripts (`raid-scripts/scripts.ts`), so a change here is a change there.
 
-1. **Dispels: at most 3 per kind, one line, no groups.** "Ann, Bo and Cy remove Tortured Mind
-   (curse)". A dispel is an instant global cooldown, easy to handle individually, so nobody gets
-   groups. Never a tank.
-2. **Curses: Boomkins and Resto druids first**, then mages, then other druids.
-3. **Poisons: Poison Cleansing Totem**, which is why Autosort wants a shaman in each group: each
+1. **Dispels: 2 per kind, one line, no groups** (2026-12-16: "Let's keep it to 2 dispellers /
+   decursers / etc per fight"), 3 at most when a boss says so. A dispel is an instant global
+   cooldown, easy to handle individually, so nobody gets groups.
+2. **Dispels go to healers first** (2026-12-16: "Avoid assigning it to melee, always assign it to
+   a healer > ranged DPS > melee DPS > tanks"): by role first, then within a role by the class
+   order below. A tank only when nobody else can.
+3. **Curses: Boomkins and Resto druids first**, then mages, then other druids (within a role, rule
+   2: a Resto druid comes before a Boomkin).
+4. **Poisons: Poison Cleansing Totem**, which is why Autosort wants a shaman in each group: each
    group's shaman drops it. Someone from the poison list (druids, paladins, shamans) is named only
    when a group has no shaman, and the note after Autosort says which group.
-4. **Magic** (priests, then paladins) and **diseases** (priests, paladins, shamans): this order is
-   mine, not Sérgio's; change it here when he gives one. Healers first among the same class.
-5. **Interrupts: Elemental shamans, rogues, warriors, Enhancement shamans**, in that order, and
+5. **Magic** (priests, then paladins) and **diseases** (priests, paladins, shamans): this class
+   order is mine, not Sérgio's; change it here when he gives one.
+6. **Interrupts: Elemental shamans, rogues, warriors, Enhancement shamans**, in that order, and
    nobody else. Never a tank (mine: they are holding the boss).
-6. **One job each on a boss** (mine, from Anara's "dedicated dispel for the tanks"): a boss's
+7. **One job each on a boss** (mine, from Anara's "dedicated dispel for the tanks"): a boss's
    assignments are worked out in the order written, and someone named by an earlier one is asked
    again only when nobody else can. So a dedicated job goes first.
+
+## How an assignment reads
+
+Sérgio, 2026-12-16: "simplify all assignements to Disease: name, name; Curse: name, name;
+Interrupt (spell name): name, name", and "Add Dispel before". The job first, then who:
+
+- **Dispels**: "Dispel Curse", "Dispel Poison", "Dispel Disease", "Dispel Magic". The debuff is
+  said only where a boss has two dispels of one type, to tell them apart: "Dispel Magic (Lunar and
+  Umbral Fire)" and "Dispel Magic (Lunar and Umbral Mark)".
+- **Poison Cleansing Totem**: the totem's name.
+- **Interrupts**: "Interrupt (Shriek)".
+- **Any other job**: as written here, "Spot (Horrors)".
+
+How and when ("once they've moved left") is the strategy, said in the posts, not the assignment.
+
+- **In game**, one raid warning per boss: the boss in brackets, its raid marker, then each job,
+  " / " between them, players by character name (first and last):
+  `[Kathris the Haunted] {diamond} Interrupt (Shriek): Wwolf Grimm, Effe Ill / Dispel Curse: Dat Otus, Kumen Lunaris`.
+- **In Discord** (2026-12-16: "add the user tag instead of character name"): `### Kathris the
+  Haunted`, then `**Interrupt (Shriek):** @Wwolf @Effe`, no markers or icons (no emojis). The tags
+  ping only when the assignment's Ping switch is on.
+
+**Markers**: each assigned boss has its own raid marker after its name in game, written in its
+section here ("Marker: Diamond"). Sérgio chose Old Gloomlurker Triangle and Kathris Diamond, and
+the Totems Square ("since it's blue like shamans"); the others are mine, and he kept them.
+
+**Which bosses, for now** (2026-12-16): a raid's file can list the bosses Autosort assigns, in
+the order they're posted ("Assigned for now"). The others keep their assignments here for later.
 
 **Specs:** characters have no spec, so the role someone signed up as stands for it. A Boomkin is a
 Druid signed up as ranged DPS, a Resto druid a Druid as healer, an Elemental shaman a Shaman as
@@ -78,19 +111,15 @@ its README has the options):
 
 | Written as                                        | Script                                                                     |
 | ------------------------------------------------- | -------------------------------------------------------------------------- |
-| Decurse / Dispel magic / Cure poison / disease: X | `cures`, `type` and `debuff: 'X'` (rules 1 to 4)                           |
-| … (n dispellers): X                               | the same, `count: n` (1 to 3; 3 when not said)                             |
-| …: X — how                                        | the same, `detail: 'how'`, said after X: "remove X (magic) how"            |
+| Decurse / Dispel magic / Cure poison / disease: X | `cures`, `type` and `debuff: 'X'` (rules 1 to 5)                           |
+| … (n dispellers): X                               | the same, `count: n` (1 to 3; 2 when not said)                             |
 | n interrupters (on X)                             | `interrupts`, `count: n`, `target`: X, else the boss                       |
-| n hunters (any class): do X                       | `task`, `classes: ['Hunter']`, `count: n`, `task: 'do X'`                  |
-| n ranged (or melee, healers): do X                | `task`, `roles`, `count`, `task`                                           |
+| n hunters (any class): Job                        | `task`, `classes: ['Hunter']`, `count: n`, `task: 'Job'`                   |
+| n ranged (or melee, healers): Job                 | `task`, `roles`, `count`, `task`                                           |
 | Tanks: X, Y                                       | `tanks`, `targets: ['X', 'Y']`, raid markers in that order (Skull, Cross…) |
 | Tank swap on X                                    | `tank-swap`, `on: 'X'`                                                     |
-| … (marker: Moon)                                  | any of these, `marker: 'MOON'`, in front of its lines instead of its own   |
-
-Each job has its marker in front of its line, in Discord and in the raid warning: a dispel its
-debuff's colour (magic Square, curse Diamond, poison Triangle, disease Circle), an interrupt the
-Cross, any other job the Star. Say "(marker: …)" only to change one.
+| Marker: Diamond (the boss's, under its name)      | the boss's `marker: 'DIAMOND'`                                             |
+| Assigned for now: A, B (the raid's)               | the raid's `assign: ['A', 'B']`, in that order                             |
 
 Anything else: ask, then add a script if it needs one (README: "Adding a script").
 
@@ -99,11 +128,10 @@ Anything else: ask, then add a script if it needs one (README: "Adding a script"
 When Sérgio changes a raid's file here and asks to apply it:
 
 1. Make `discord/assistant-api/src/game/forever/raids/<raid>.ts` say exactly what the file here
-   says: its bosses in the same order, each boss's `assignments` in order, and nothing more. A
-   boss with none has none.
+   says: its bosses in the same order, each boss's `assignments` in order and its `marker`, the
+   raid's `assign` as its "Assigned for now", and nothing more. A boss with none has none.
 2. Update the raid's test in `raid-scripts/raid-assignments.spec.ts` (what a sorted raid gets).
 3. Run the API's tests, lint and build; commit, push and check the deploy (CLAUDE.md). Autosort
    writes the new assignments the next time someone presses it on an event at that raid.
 
-The raid's resistances (what its paladins' auras are) are the **forever-buffs** skill's, and so
-is the Buffs assignment.
+The raid's resistances are the **forever-buffs** skill's, and so is the Totems assignment.

@@ -31,7 +31,8 @@ import { PallyPowerDrawer } from './PallyPowerDrawer';
 import { blessingsOf, isPaladin, type Blessings } from './blessings';
 import { planBlessings } from './blessingPlan';
 import { describeBuffs, planBuffs } from './buffPlan.ts';
-import { describeRaidAssignments, raidOf } from './raids.ts';
+import { describeRaidAssignments } from './raids.ts';
+import { TOTEMS_MARKER, TOTEMS_TITLE } from './buffRules.ts';
 import { useGames } from '../game';
 import { describePick, pickRaid, raidGroupCount, type Candidate } from './raidComposition.ts';
 import { arrangeGroups, describeArrangement } from './raidGroups.ts';
@@ -277,11 +278,11 @@ export function SetupEditor({
    * Autosort (autosort.md): fills the groups up to the event's raid size from the bench by the
    * composition it wants (raidComposition.ts: Officers first, then the event's own pseudo-random
    * order), asking before it switches anyone's role to fill a tank or healer place; rearranges the
-   * groups by `RAID_GROUP_RULES`; works the Pally Power config out from them; and writes who buffs
-   * what as the event's Buffs assignment (buffPlan.ts), over the one it wrote before; and has the
-   * API write the assignments of the raid the event's location names, one per boss (its scripts,
-   * `assistant-api/src/game/raid-scripts`). Then says over the page how it all came out. The groups
-   * save like a drag.
+   * groups by `RAID_GROUP_RULES`; works the Pally Power config out from them; and writes which
+   * shaman drops which raid totem as the event's Totems assignment (buffPlan.ts), over the one it
+   * wrote before; and has the API write the assignments of the raid the event's location names,
+   * one per boss (its scripts, `assistant-api/src/game/raid-scripts`). Then says over the page how
+   * it all came out. The groups save like a drag.
    */
   const autosort = async () => {
     if (groupSize === null) return;
@@ -366,9 +367,6 @@ export function SetupEditor({
             return { id, characterClass: entry.characterClass, role: entry.role, group: group + 1 };
           }),
         ),
-        blessingPlan?.blessings ?? blessings,
-        // The resistance auras follow the raid the event's location (or name) names.
-        raidOf(games, guild.gameVersion, event.location, event.title),
       );
 
       const arrangedPlaces: Places = {
@@ -380,14 +378,14 @@ export function SetupEditor({
       change(() => arrangedPlaces);
       if (blessingPlan) setBlessings(blessingPlan.blessings);
 
-      // The Buffs assignment: rewritten each run (never a second one); asks first if it was edited.
+      // The Totems assignment: rewritten each run (never a second one); asks first if it was edited.
       let buffNote = describeBuffs(buffs);
       if (event.layout.hasAssignments && buffs.lines.length > 0) {
         const owned = event.assignments.find((a) => a.pluginKey === AUTOSORT_BUFFS_KEY);
         const write =
           !owned?.editedManually ||
           (await confirm({
-            title: 'Replace the Buffs assignment?',
+            title: 'Replace the Totems assignment?',
             message:
               'It was edited by hand since Autosort wrote it. Autosort writes it again from the new groups.',
             confirmLabel: 'Replace',
@@ -396,15 +394,16 @@ export function SetupEditor({
           await saveOwnedAssignment(guild.id, event.id, AUTOSORT_BUFFS_KEY, {
             scope: 'GLOBAL',
             scopeLabel: '',
-            title: owned?.title ?? 'Buffs',
+            title: TOTEMS_TITLE,
             lines: buffs.lines,
             notes: owned?.notes ?? '',
             mentions: owned?.mentions ?? false,
+            marker: TOTEMS_MARKER,
             imageIds: owned?.imageIds ?? [],
           });
-          buffNote += ' See the Buffs assignment.';
+          buffNote += ' See the Totems assignment.';
         } else {
-          buffNote = 'The Buffs assignment was kept as it is.';
+          buffNote = 'The Totems assignment was kept as it is.';
         }
       }
       // The raid's own assignments: the API runs the scripts of the raid the event's location
@@ -827,7 +826,7 @@ export function SetupEditor({
                 (rule, i) => `(${i + 1}) ${rule.why}`,
               ).join(
                 ' ',
-              )} Last, it sets Pally Power from the groups and writes who buffs what as the Buffs assignment, replacing the one it wrote before. When the event's location names a raid (Hyjal, Barrow Deeps), it also writes that raid's assignments, one per boss: who removes which debuff, who interrupts, who does a job. Autosort asks before replacing any of them edited by hand.`}
+              )} Last, it sets Pally Power from the groups and writes which shaman drops which raid totem as the Totems assignment, replacing the one it wrote before. When the event's location names a raid (Hyjal, Barrow Deeps), it also writes that raid's assignments, one per boss: who removes which debuff, who interrupts, who does a job. Autosort asks before replacing any of them edited by hand.`}
           </Help>
         </div>
       </div>

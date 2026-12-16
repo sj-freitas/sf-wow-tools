@@ -406,61 +406,43 @@ export interface AssignmentView {
 }
 
 /**
- * An assignment's heading: a boss's or raid's name, with the title under it in small print
- * ("### Kathris the Haunted" / "-# Interrupts, curses"), or just the title for everyone's.
+ * An assignment's heading: the boss's or raid's name ("### Kathris the Haunted"), or the title for
+ * everyone's ("### Totems"). The title of a boss's assignment ("Interrupts, curses") isn't said:
+ * the lines say it (Sérgio, 2026-12-16: less verbose).
  */
 export function assignmentHeading(
   assignment: Pick<AssignmentView, 'scope' | 'scopeLabel' | 'title'>,
 ): string {
   const label = assignment.scopeLabel.trim();
-  return assignment.scope === 'GLOBAL' || label === ''
-    ? `### ${assignment.title}`
-    : `### ${label}\n-# ${assignment.title}`;
+  return assignment.scope === 'GLOBAL' || label === '' ? `### ${assignment.title}` : `### ${label}`;
 }
 
 /**
  * An assignment as a plain message (so its images, such as a map, can sit under it): a heading,
- * one line per task (each behind its marker, or a bullet), the notes (Markdown, Discord only),
- * and the players' mentions at the end when it pings them.
+ * one line per task ("**Dispel Curse:** <@1> <@2>"), then the notes (Markdown, Discord only).
+ * Each player is their Discord user tag, and no emojis (Sérgio, 2026-12-16). The tags ping only
+ * when the assignment says so (`mentions`); otherwise they are just names.
  */
 export function renderAssignmentMessage(
   assignment: AssignmentView,
   entries: readonly EntryView[],
-  /** A raid marker's emoji by name (`Skull`), or '' to write the marker as text. */
-  markerEmoji: (marker: string) => string = () => '',
-  /** The role and class icons put in front of each player, as on the sign-up post. */
-  look: Look = {},
 ): RichMessage {
   const byId = new Map(entries.map((entry) => [entry.id, entry]));
-  const nameOf = (entryId: string) => {
+  const tagged = new Set<string>();
+  const personOf = (entryId: string) => {
     const entry = byId.get(entryId);
-    return entry ? entryName(entry) : null;
-  };
-  const dot = dotOf(look);
-  const iconsOf = (entryId: string) => {
-    const entry = byId.get(entryId);
-    if (!entry) return '';
-    return [entry.role ? roleIconOf(look, entry.role) : '', dot(entry.characterClass)]
-      .filter((part) => part !== '')
-      .join(' ');
+    if (!entry) return null;
+    tagged.add(entry.discordUserId);
+    return `<@${entry.discordUserId}>`;
   };
   const lines = assignment.lines
-    .map((line) => renderLine(line, nameOf, markerEmoji, iconsOf))
+    .map((line) => renderLine(line, personOf))
     .filter((line): line is string => line !== null);
   const heading = assignmentHeading(assignment);
   const notes = assignment.notes?.trim() ?? '';
-  const mentioned = assignment.mentions
-    ? assignment.lines
-        .flatMap((line) => line.entryIds)
-        .map((id) => byId.get(id)?.discordUserId)
-        .filter((id): id is string => id !== undefined)
-    : [];
-  const tail = mentioned.length > 0 ? `\n\n${mentionsOf(mentioned)}` : '';
   let body = [heading, ...lines].join('\n') + (notes === '' ? '' : `\n\n${notes}`);
-  if (body.length + tail.length > MAX_CONTENT) {
-    body = `${body.slice(0, MAX_CONTENT - tail.length - 2)}…`;
-  }
-  return { content: body + tail, mention: mentioned.length > 0 };
+  if (body.length > MAX_CONTENT) body = `${body.slice(0, MAX_CONTENT - 1)}…`;
+  return { content: body, mention: assignment.mentions && tagged.size > 0 };
 }
 
 const mentionsOf = (discordUserIds: readonly string[]): string =>

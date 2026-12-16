@@ -3,15 +3,20 @@ import type { Assignment, AssignmentLine, Entry, Marker } from './signupApi';
 
 /**
  * An assignment as raid warnings in game: as few messages as hold it, each at most `MAX_CHAT`
- * bytes, the raid marker codes ({square}) included. Raid Sort posts them (`messages` in the
+ * bytes, the raid marker codes ({diamond}) included. Raid Sort posts them (`messages` in the
  * export, `addonExport.ts`), and the Assignments page previews them. One for a boss, usually:
  *
- *   Kathris the Haunted: {cross} Wwolf Grimm, Effe Ill interrupt Shriek {diamond} Kumen Lunaris,
- *   Dat Otus, Sizzle Finger remove Tortured Mind (curse)
+ *   [Kathris the Haunted] {diamond} Interrupt (Shriek): Wwolf Grimm, Effe Ill / Dispel Curse:
+ *   Dat Otus, Kumen Lunaris
  *
- * Each line goes behind its marker; a line without one after a " / ". An assignment that doesn't
- * fit goes on in another message with the same start, split between lines (a line too long on its
- * own, between words). Discord says more: its notes (Markdown) are never in game.
+ * The boss (or the title) in brackets, its marker after it, then each job and who, " / " between
+ * them (Sérgio, 2026-12-16). An assignment that doesn't fit goes on in another message with the
+ * same start, split between lines (a line too long on its own, between words). Discord says more:
+ * its notes (Markdown) are never in game.
+ *
+ * Counted in bytes, which is never less than characters: Sérgio counts the limit as 255
+ * characters, and which of the two the game cuts at hasn't been seen yet. Bytes is the safe one
+ * (only accented letters differ: "Mírel" is 5 characters, 6 bytes).
  */
 
 /** The most one chat message holds, in bytes (Raid Sort's `Core.MAX_CHAT`). */
@@ -49,30 +54,50 @@ const plain = (text: string): string =>
     .trim();
 
 /**
- * A line as the chat shows it: "{square} Zilloa Flintridge removes Fel Kindling (magic)", a target
- * marker as its code. Anyone no longer signed up is left out (someone on the bench is still named:
- * it is only read out); null when nothing is left to say.
+ * A line as the chat shows it, the job first: "Dispel Magic: Zilloa Flintridge, Elistrasza
+ * Emberspark", "Tank Bandalar {skull}: Shivan Darkwhisp" (a target marker as its code). Anyone no
+ * longer signed up is left out (someone on the bench is still named: it is only read out); null
+ * when nothing is left to say.
  */
 export function warningLine(line: AssignmentLine, entries: readonly Entry[]): string | null {
   const nameOf = (id: string) => {
     const entry = entries.find((e) => e.id === id);
     return entry ? entryName(entry) : null;
   };
-  const players = line.entryIds.map(nameOf).filter((name): name is string => name !== null);
+  const players = plain(
+    line.entryIds
+      .map(nameOf)
+      .filter((name): name is string => name !== null)
+      .join(', '),
+  );
   const target =
     line.target?.kind === 'marker'
       ? MARKER_CODES[line.target.marker]
       : line.target?.kind === 'player'
         ? (nameOf(line.target.entryId) ?? '')
         : '';
-  const text = plain([players.join(', '), line.task, target].filter((p) => p.trim()).join(' '));
-  if (text === '') return null;
-  return line.marker ? `${MARKER_CODES[line.marker]} ${text}` : text;
+  const task = plain(line.task);
+  const label = plain(
+    [task.charAt(0).toUpperCase() + task.slice(1), target].filter((p) => p.trim()).join(' '),
+  );
+  if (label === '') return players === '' ? null : players;
+  return players === '' ? label : `${label}: ${players}`;
 }
 
-/** What each warning starts with: the boss's name ("Kathris the Haunted:"), else the title. */
-export const warningStart = (assignment: Pick<Assignment, 'scope' | 'scopeLabel' | 'title'>) =>
-  `${plain(assignment.scope === 'BOSS' && assignment.scopeLabel.trim() ? assignment.scopeLabel : assignment.title)}:`;
+/**
+ * What each warning starts with: the boss's name in brackets ("[Kathris the Haunted]"), else the
+ * title ("[Totems]"), then the assignment's marker when it has one ("[Totems] {square}").
+ */
+export const warningStart = (
+  assignment: Pick<Assignment, 'scope' | 'scopeLabel' | 'title' | 'marker'>,
+) => {
+  const name = plain(
+    assignment.scope !== 'GLOBAL' && assignment.scopeLabel.trim()
+      ? assignment.scopeLabel
+      : assignment.title,
+  );
+  return assignment.marker ? `[${name}] ${MARKER_CODES[assignment.marker]}` : `[${name}]`;
+};
 
 /** Cuts `text` into pieces of at most `room` bytes, between words where it can. */
 function cut(text: string, room: number): string[] {
@@ -101,20 +126,17 @@ function cut(text: string, room: number): string[] {
 
 /** The assignment's raid warnings, each at most MAX_CHAT bytes; none when no line says anything. */
 export function raidWarnings(
-  assignment: Pick<Assignment, 'scope' | 'scopeLabel' | 'title' | 'lines'>,
+  assignment: Pick<Assignment, 'scope' | 'scopeLabel' | 'title' | 'marker' | 'lines'>,
   entries: readonly Entry[],
 ): string[] {
   const start = warningStart(assignment);
   const room = MAX_CHAT - chatBytes(start) - 1;
-  // Each piece with what goes before it: a line behind a marker reads on its own, one without is
-  // set apart, and the rest of a line cut in pieces simply goes on.
+  // Each piece with what goes before it: a line set apart by " / ", and the rest of a line cut in
+  // pieces simply going on.
   const parts = assignment.lines.flatMap((line) => {
     const text = warningLine(line, entries);
     if (text === null) return [];
-    return cut(text, room).map((piece, i) => ({
-      piece,
-      before: i > 0 || line.marker ? ' ' : ' / ',
-    }));
+    return cut(text, room).map((piece, i) => ({ piece, before: i > 0 ? ' ' : ' / ' }));
   });
   const messages: string[] = [];
   let body = '';

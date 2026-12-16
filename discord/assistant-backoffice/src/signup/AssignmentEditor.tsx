@@ -18,6 +18,7 @@ import {
   type Assignment,
   type AssignmentLine,
   type AssignmentScope,
+  type Marker,
   type SignupEvent,
 } from './signupApi';
 import { Select } from '../Select';
@@ -26,14 +27,14 @@ const MAX_IMAGES = 4;
 /** The API's MAX_ASSIGNMENT_NOTES: room for the lines too in one Discord message. */
 const MAX_NOTES = 1000;
 const SCOPES: AssignmentScope[] = ['GLOBAL', 'RAID', 'BOSS'];
-const emptyLine = (): AssignmentLine => ({ entryIds: [], task: '', target: null, marker: null });
+const emptyLine = (): AssignmentLine => ({ entryIds: [], task: '', target: null });
 
 /**
- * Writing an assignment: who it is for (everyone, a raid or a boss), a title, and lines that give
- * players a task, each optionally behind a raid marker labelling the job and aimed at a raid
- * marker or another player. "{square} Darkshivan · removes magic", "Darkshivan · tanks · Cross",
- * or just "Darkshivan · moves to the end of the room". Notes in Markdown, and images (a map), go
- * only to Discord: in game the lines are the raid warning. Both are previewed under it.
+ * Writing an assignment: who it is for (everyone, a raid or a boss), a title, the raid marker
+ * after its name in game, and lines that each name a job and who does it, optionally aimed at a
+ * raid marker or another player: "Dispel Curse: Dat, Kumen", "Tank Bandalar {skull}: Shivan".
+ * Discord tags the players; the game names them. Notes in Markdown, and images (a map), go only
+ * to Discord: in game the lines are the raid warning. Both are previewed under it.
  */
 export function AssignmentEditor({
   guild,
@@ -54,6 +55,7 @@ export function AssignmentEditor({
   );
   const [notes, setNotes] = useState(assignment?.notes ?? '');
   const [mentions, setMentions] = useState(assignment?.mentions ?? false);
+  const [marker, setMarker] = useState<Marker | null>(assignment?.marker ?? null);
   const [imageIds, setImageIds] = useState<string[]>(assignment?.imageIds ?? []);
   const [uploading, setUploading] = useState(false);
   const [dragOver, setDragOver] = useState(false);
@@ -111,7 +113,7 @@ export function AssignmentEditor({
     e.preventDefault();
     setSaving(true);
     setError(null);
-    const input = { scope, scopeLabel, title, lines, notes, mentions, imageIds };
+    const input = { scope, scopeLabel, title, lines, notes, mentions, marker, imageIds };
     (assignment
       ? updateAssignment(guild.id, event.id, assignment.id, input)
       : createAssignment(guild.id, event.id, input)
@@ -123,7 +125,7 @@ export function AssignmentEditor({
       });
   };
 
-  const preview = { scope, scopeLabel, title, lines, notes };
+  const preview = { scope, scopeLabel, title, marker, lines, notes };
 
   return (
     <form className="task-card assignment-editor" onSubmit={submit}>
@@ -166,19 +168,15 @@ export function AssignmentEditor({
             required
           />
         </label>
+        <div className="field">
+          <span>Marker in game</span>
+          <MarkerPicker gameVersion={guild.gameVersion} value={marker} onChange={setMarker} />
+        </div>
       </div>
 
       <div className="assignment-line-list">
         {lines.map((line, index) => (
           <div key={index} className="assignment-line">
-            <div className="field">
-              <span>Marker</span>
-              <MarkerPicker
-                gameVersion={guild.gameVersion}
-                value={line.marker ?? null}
-                onChange={(marker) => setLine(index, { marker })}
-              />
-            </div>
             <div className="field">
               <span>Players</span>
               <MultiSelect
@@ -194,7 +192,7 @@ export function AssignmentEditor({
                 value={line.task}
                 onChange={(e) => setLine(index, { task: e.target.value })}
                 maxLength={200}
-                placeholder="heals / tanks / moves to the end of the room"
+                placeholder="Dispel Curse / Interrupt (Shriek) / Tank"
               />
             </label>
             <div className="field">
@@ -302,7 +300,7 @@ export function AssignmentEditor({
 
       <label className="field-toggle">
         <input type="checkbox" checked={mentions} onChange={(e) => setMentions(e.target.checked)} />
-        Mention (ping) the assigned players
+        Ping the players it tags
       </label>
 
       <div className="assignment-previews">

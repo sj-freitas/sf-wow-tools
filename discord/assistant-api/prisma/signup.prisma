@@ -205,8 +205,11 @@ model SignupAssignment {
   // Markdown said only in Discord, under the lines: how to do it, where to stand (the raid
   // warning in game has only the lines). Empty for none.
   notes          String                @default("")
-  // Whether the message mentions (pings) the players in it.
+  // Whether the message pings the players tagged in it.
   mentions       Boolean               @default(false)
+  // The raid marker after its name in the raid warning ("[Totems] {square}"): SKULL, CROSS, …
+  // (src/signup/assignment-lines.ts). Null for none. Discord gets none: no emojis there.
+  marker         String?
   messageId      String?               @map("message_id")
   // Reserved for plugins: the plugin that created it, and whether someone edited it since.
   pluginKey      String?               @map("plugin_key")

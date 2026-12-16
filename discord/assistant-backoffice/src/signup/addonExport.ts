@@ -45,7 +45,7 @@ import type { Assignment, Entry } from './signupApi';
  *     {
  *       title = "Kathris the Haunted: Interrupts, curses",
  *       lines = {
- *         "Kathris the Haunted: {cross} Wwolf Grimm interrupts Shriek {diamond} Kumen Lunaris …",
+ *         "[Kathris the Haunted] {diamond} Interrupt (Shriek): Wwolf Grimm, Effe Ill / Dispel Curse: …",
  *       },
  *     },
  *   },
@@ -80,7 +80,7 @@ export interface AddonExportInput {
 export const luaString = (text: string): string =>
   `"${text.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\n/g, '\\n')}"`;
 
-/** An assignment's title as a message's: "Buffs", or "Naxxramas: Tanks" for a raid's or boss's. */
+/** An assignment's title as a message's: "Totems", or "Naxxramas: Tanks" for a raid's or boss's. */
 const messageTitle = (assignment: Assignment): string =>
   assignment.scope !== 'GLOBAL' && assignment.scopeLabel.trim() !== ''
     ? `${assignment.scopeLabel.trim()}: ${assignment.title}`

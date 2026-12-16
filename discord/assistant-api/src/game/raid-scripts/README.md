@@ -10,9 +10,12 @@ file says what it says and nothing more.
 
 1. **A raid is a file**: `src/game/<version>/raids/<raid>.ts`, `defineRaid({...})`, listed in the
    version's `raids` (`config.ts`). It has a `name`, `aliases` (how an event's location may say
-   it), `resistances` (for the paladins' resistance auras, the backoffice's `buffs.md`), and its
-   `bosses` in order. A boss lists its `assignments`: **base scripts by name, with options**.
-   The raid can have `assignments` of its own too, written "for the raid".
+   it), `resistances` (the schools it wants resisted, forever-buffs skill), and its `bosses` in
+   order. A boss lists its `assignments`: **base scripts by name, with options**, and its
+   `marker`, the raid marker that tags its raid warning ("[Kathris the Haunted] {diamond}").
+   `assign` lists the bosses Autosort assigns for now, in the order they're posted (Hyjal: seven,
+   Sérgio's order); without it, every boss with assignments, in file order. The raid can have
+   `assignments` of its own too, written "for the raid".
 2. **An event names its raid in its location** (free text; then its name): "Hyjal", "hyjal
    summit - first clear". `raidOf` reads it as whole words, ignoring case and punctuation.
 3. **Autosort calls** `POST …/events/:eventId/raid-assignments` with the groups it arranged
@@ -28,30 +31,37 @@ file says what it says and nothing more.
 
 ## The base scripts (`scripts.ts`)
 
-| Script       | Options                                                                                 | Writes                                                                                                                                                                                                                            |
-| ------------ | --------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `cures`      | `type`: curse, poison, disease or magic; `debuff`: its name; `count` (3, at most 3); `detail`: how, said after the debuff | Where the version has a totem for it (`cureTotems`: poison), each group's first of that class drops it, on one line. For the groups without one, or with no totem, `count` from the version's `cures`, best first, on one line, no groups: "Ann, Bo and Cy remove Tortured Mind (curse)", "Ann removes Moonfire (magic) off the tank instantly". |
-| `interrupts` | `target`: what to interrupt; `count` (1)                                                | `count` from the version's `interrupts`, best first, on one line: "Ann and Bo interrupt Shriek".                                                                                                                                 |
-| `task`       | `task`: what to do; `count` (1); `roles` (ranged, then melee DPS); `classes` (any)      | `count` players of those roles (and classes), on one line: "Ann, Bo spot the Horrors".                                                                                                                                           |
-| `tanks`      | `targets`: up to 8 names                                                                | A tank per target, with a raid marker in order (Skull, Cross, …). Then DPS whose character tanks (a flex, noted). No raid uses it now.                                                                                            |
-| `tank-swap`  | `on`: what forces the swap                                                              | The first tank "tanks first", the second "taunts after each `on`". No raid uses it now.                                                                                                                                          |
+| Script       | Options                                                                                | Writes                                                                                                                                                                                                                                                                                                    |
+| ------------ | -------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `cures`      | `type`: curse, poison, disease or magic; `debuff`: its name; `count` (2, at most 3)    | Where the version has a totem for it (`cureTotems`: poison), each group's first of that class drops it, on one line: "Poison Cleansing Totem: Ann, Bo". For the groups without one, or with no totem, `count` from the version's `cures` (`pickCurers`), on one line, no groups: "Dispel Curse: Ann, Bo". |
+| `interrupts` | `target`: what to interrupt; `count` (1)                                               | `count` from the version's `interrupts`, best first, on one line: "Interrupt (Shriek): Ann, Bo".                                                                                                                                                                                                          |
+| `task`       | `task`: the job's name; `count` (1); `roles` (ranged, then melee DPS); `classes` (any) | `count` players of those roles (and classes), on one line: "Spot (Horrors): Ann, Bo".                                                                                                                                                                                                                     |
+| `tanks`      | `targets`: up to 8 names                                                               | A tank per target, with a raid marker in order (Skull, Cross, …): "Tank Bandalar {skull}: Ann". Then DPS whose character tanks (a flex, noted). No raid uses it now.                                                                                                                                      |
+| `tank-swap`  | `on`: what forces the swap                                                             | "Tank first" for the first tank, "Taunt after each `on`" for the second. No raid uses it now.                                                                                                                                                                                                             |
 
-`cures` and `interrupts` pick with `pickBy`: by the first entry of the version's list a player
-matches (a class, or a class as a role: a Boomkin is a Druid as RANGED_DPS), then healers, then
-group order, and never a tank. The lists are in Forever's `config.ts`, and the skill says why.
+A line names the job, then who (Sérgio, 2026-12-16: less verbose). A dispel's debuff is said
+only where the boss has two dispels of one type, to tell them apart: "Dispel Magic (Lunar and
+Umbral Fire)" and "Dispel Magic (Lunar and Umbral Mark)" (`named` in `raid-assignments.ts`).
+How and when ("once they've moved left") is the strategy post's, not the assignment's: the raid
+file keeps it as a comment.
+
+`cures` picks with `pickCurers`, by role first (Sérgio, 2026-12-16): healers, then ranged DPS,
+then melee DPS, then tanks; within a role, by the first entry of the version's list a player
+matches (a class, or a class as a role: a Boomkin is a Druid as RANGED_DPS), then group order.
+`interrupts` picks with `pickBy`: by that list, then healers, then group order, and never a tank.
+The lists are in Forever's `config.ts`, and the skill says why.
 
 A boss's scripts run in order, and each gets who the earlier ones named (`taken`): `pickBy` and
 `task` ask them only when nobody else can, so each player has one job on the boss where the raid
 has the people (Anara's dedicated dispeller for the tanks, listed first).
 
 Every script also takes a `title`, to name its part of the assignment's title instead of its own
-("Curses", "Interrupts", "Jobs", "Tanks", "Tank swap"), and a `marker`, the raid marker put in
-front of its lines instead of its own (`SCRIPT_MARKERS`): a dispel in its debuff's colour (magic
-Square, curse Diamond, poison Triangle, disease Circle), an interrupt the Cross, a task the Star,
-and none for the tanks (their lines end with the marker they tank). In game each assignment is one
-raid warning where it fits, each job behind its marker (the backoffice's `raidWarning.ts`). The game config check (`gameConfigProblems`) refuses an
-unknown script, an option it doesn't take, and a wrong value, so a typo stops the API starting
-rather than writing nonsense.
+("Curses", "Interrupts", "Jobs", "Tanks", "Tank swap"). The title shows in the backoffice only:
+Discord heads each post with the boss's name, and the raid warning starts with it, then the
+boss's marker (the backoffice's `raidWarning.ts`). The game config check (`gameConfigProblems`)
+refuses an unknown script, an option it doesn't take, a wrong value, a boss's marker that isn't
+one, and an `assign` naming a boss the raid hasn't, so a typo stops the API starting rather than
+writing nonsense.
 
 ## Adding
 

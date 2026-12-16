@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { beforeEach, describe, it } from 'node:test';
 import type { PrismaService } from '../database/prisma.service';
 import type { DiscordBotService } from '../discord/discord-bot.service';
-import type { ClassEmojiService } from '../discord/class-emojis.service';
 import type { RealtimeService } from '../realtime/realtime.service';
 import {
   isOwnedAssignmentKey,
@@ -33,6 +32,7 @@ const input = (title: string): AssignmentInput => ({
   lines: [],
   notes: '',
   mentions: false,
+  marker: null,
   imageIds: [],
 });
 
@@ -103,7 +103,6 @@ describe('assignments the backoffice owns (Autosort’s buff plan)', () => {
       {} as DiscordBotService,
       events as unknown as SignupEventsService,
       { publish: () => undefined } as unknown as RealtimeService,
-      {} as ClassEmojiService,
     );
   });
 
@@ -185,6 +184,7 @@ describe('a raid’s assignments (Autosort runs the raid’s scripts)', () => {
     scope: 'BOSS' as const,
     scopeLabel: id,
     title: `Tanks for ${id}`,
+    marker: null,
     lines: [],
   });
 
@@ -233,7 +233,6 @@ describe('a raid’s assignments (Autosort runs the raid’s scripts)', () => {
         },
       } as unknown as SignupEventsService,
       { publish: () => undefined } as unknown as RealtimeService,
-      {} as ClassEmojiService,
     );
   });
 

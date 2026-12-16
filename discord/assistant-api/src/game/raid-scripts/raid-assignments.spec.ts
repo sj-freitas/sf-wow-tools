@@ -75,6 +75,70 @@ describe('planRaidAssignments', () => {
     // Kathris: nobody removes curses, so no assignment, and a note saying so.
     assert.deepEqual(plan.notes, ['Kathris the Haunted: Nobody in the groups removes curses.']);
   });
+
+  it('assigns only the bosses `assign` names, in its order, each with its marker', () => {
+    const plan = planRaidAssignments(
+      {
+        name: 'Hyjal Summit',
+        assign: ['Kathris the Haunted', 'Council of Thorns'],
+        bosses: [
+          {
+            name: 'Council of Thorns',
+            marker: 'MOON',
+            assignments: [{ script: 'cures', type: 'curse' }],
+          },
+          { name: 'The Wild King', assignments: [{ script: 'cures', type: 'curse' }] },
+          {
+            name: 'Kathris the Haunted',
+            marker: 'DIAMOND',
+            assignments: [{ script: 'cures', type: 'curse' }],
+          },
+        ],
+      },
+      [member('Mage', 'Mage', 'RANGED_DPS', 1)],
+      { cures: { curse: ['Mage'] } },
+    );
+    assert.deepEqual(
+      plan.assignments.map((a) => [a.scopeLabel, a.marker]),
+      [
+        ['Kathris the Haunted', 'DIAMOND'],
+        ['Council of Thorns', 'MOON'],
+      ],
+    );
+  });
+
+  it('names the debuff only where a boss has two jobs of one name', () => {
+    const plan = planRaidAssignments(
+      {
+        name: 'Hyjal Summit',
+        bosses: [
+          {
+            name: 'Anara Chillwind',
+            assignments: [
+              { script: 'cures', type: 'magic', debuff: 'Lunar and Umbral Fire', count: 1 },
+              { script: 'cures', type: 'magic', debuff: 'Lunar and Umbral Mark' },
+              { script: 'cures', type: 'curse', debuff: 'Tortured Mind' },
+            ],
+          },
+        ],
+      },
+      [
+        member('Holy', 'Priest', 'HEALER', 1),
+        member('Holy2', 'Priest', 'HEALER', 2),
+        member('Mage', 'Mage', 'RANGED_DPS', 2),
+      ],
+      { cures: { magic: ['Priest'], curse: ['Mage'] } },
+    );
+    assert.deepEqual(
+      plan.assignments[0].lines.map((line) => [line.task, ...line.entryIds]),
+      [
+        ['Dispel Magic (Lunar and Umbral Fire)', 'id-Holy'],
+        ['Dispel Magic (Lunar and Umbral Mark)', 'id-Holy2'],
+        ['Dispel Curse', 'id-Mage'],
+      ],
+    );
+    assert.ok(plan.assignments[0].lines.every((line) => !('qualifier' in line)));
+  });
 });
 
 describe("Forever's raids", () => {
@@ -126,67 +190,62 @@ describe("Forever's raids", () => {
   const tasks = (assignment: { lines: { entryIds: string[]; task: string }[] }) =>
     assignment.lines.map((line) => `${line.entryIds.join(', ')} ${line.task}`);
 
-  it("plan a full Hyjal raid from Sérgio's posts: dispels, spotters, Shriek's interrupts", () => {
+  it("plan Hyjal's seven bosses for now, in Sérgio's order: two per dispel, healers first", () => {
     const plan = planRaidAssignments(raidOf(forever.raids, 'Hyjal')!, twenty(), rules);
     assert.deepEqual(plan.notes, []);
     assert.deepEqual(
-      plan.assignments.map((a) => [a.scopeLabel, a.title, ...tasks(a)]),
+      plan.assignments.map((a) => [a.scopeLabel, a.marker, ...tasks(a)]),
       [
-        [
-          'Ancient of Decay',
-          'Diseases',
-          "id-Priest7, id-Priest18, id-Paladin2 remove Mycosis (disease) once they've moved left to drop it, not right away",
-        ],
-        [
-          'Time-Lost Battalion',
-          'Magic',
-          'id-Priest7, id-Priest18, id-Paladin2 remove Fel Kindling (magic)',
-        ],
-        [
-          'Sylvestris Dusksong',
-          'Curses',
-          'id-Druid16, id-Druid11, id-Mage13 remove Ruination (curse)',
-        ],
-        [
-          'Anara Chillwind',
-          'Magic',
-          // The tanks' dispeller is dedicated: the marks go to the others.
-          "id-Priest7 removes Lunar and Umbral Fire (magic) off the tank once they're at the dispel point",
-          "id-Priest18, id-Paladin2 remove Lunar and Umbral Mark (magic) once they've moved out, anticlockwise",
-        ],
-        [
-          'Elder Minderel',
-          'Curses',
-          'id-Druid16, id-Druid11, id-Mage13 remove Prismatic Affliction (curse)',
-        ],
-        ['Old Gloomlurker', 'Spotters', 'id-Hunter10, id-Hunter15 spot the Horrors'],
+        ['Old Gloomlurker', 'TRIANGLE', 'id-Hunter10, id-Hunter15 Spot (Horrors)'],
         [
           'Kathris the Haunted',
-          'Interrupts, curses',
-          'id-Shaman12, id-Rogue4 interrupt Shriek',
-          'id-Druid16, id-Druid11, id-Mage13 remove Tortured Mind (curse)',
+          'DIAMOND',
+          'id-Shaman12, id-Rogue4 Interrupt (Shriek)',
+          // The Resto druid, then the Boomkin: the mages aren't needed.
+          'id-Druid11, id-Druid16 Dispel Curse',
         ],
+        ['Ancient of Decay', 'SKULL', 'id-Priest7, id-Paladin2 Dispel Disease'],
+        ['Time-Lost Battalion', 'CROSS', 'id-Priest7, id-Paladin2 Dispel Magic'],
+        ['Sylvestris Dusksong', 'CIRCLE', 'id-Druid11, id-Druid16 Dispel Curse'],
         [
-          'Council of Thorns',
-          'Magic, poisons',
-          'id-Priest7, id-Priest18, id-Paladin2 remove Moonfire (magic) off the tank instantly',
-          // Poisons: each group's shaman, nobody else.
-          'id-Shaman3, id-Shaman8, id-Shaman12, id-Shaman17 drop Poison Cleansing Totem for Mass Insect Swarm (poison)',
+          'Anara Chillwind',
+          'MOON',
+          // The tanks' dispeller is dedicated: the marks go to the others.
+          'id-Priest7 Dispel Magic (Lunar and Umbral Fire)',
+          'id-Paladin2, id-Priest18 Dispel Magic (Lunar and Umbral Mark)',
         ],
-        [
-          'The Wild King',
-          'Poisons',
-          'id-Shaman3, id-Shaman8, id-Shaman12, id-Shaman17 drop Poison Cleansing Totem for poisons in Spider Form',
-        ],
+        ['Elder Minderel', 'STAR', 'id-Druid11, id-Druid16 Dispel Curse'],
       ],
     );
-    // Never more than 3, never by group.
+    // Two at most, never by group.
     for (const assignment of plan.assignments) {
       for (const line of assignment.lines) {
-        if (!line.task.includes('Totem')) assert.ok(line.entryIds.length <= 3, line.task);
+        assert.ok(line.entryIds.length <= 2, line.task);
         assert.doesNotMatch(line.task, /group/);
       }
     }
+  });
+
+  it('keep Council of Thorns and the Wild King for later: poisons are each group’s shaman', () => {
+    const hyjal = raidOf(forever.raids, 'Hyjal')!;
+    const plan = planRaidAssignments({ ...hyjal, assign: undefined }, twenty(), rules);
+    const later = plan.assignments.filter((a) =>
+      ['Council of Thorns', 'The Wild King'].includes(a.scopeLabel),
+    );
+    assert.deepEqual(
+      later.map((a) => [a.scopeLabel, ...tasks(a)]),
+      [
+        [
+          'Council of Thorns',
+          'id-Priest7, id-Paladin2 Dispel Magic',
+          'id-Shaman3, id-Shaman8, id-Shaman12, id-Shaman17 Poison Cleansing Totem',
+        ],
+        [
+          'The Wild King',
+          'id-Shaman3, id-Shaman8, id-Shaman12, id-Shaman17 Poison Cleansing Totem',
+        ],
+      ],
+    );
   });
 
   it("plan Barrow Deeps: only Khalith's poison", () => {

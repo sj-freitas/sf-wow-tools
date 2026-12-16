@@ -8,8 +8,8 @@
  *   npm run signup:preview -- assignment        one assignment
  *   npm run signup:preview -- event members     a members event (also: setup members)
  *
- * The class icons and raid markers are emojis of our bot, which Discohook can't show: they print
- * as coloured squares / marker names instead.
+ * The class icons are emojis of our bot, which Discohook can't show: they print as coloured
+ * squares instead. Assignments have no emojis: players are user tags, markers their names.
  */
 import type { Role, SignupStatus } from '@prisma/client';
 import { EVENT_KINDS } from './event-kinds';
@@ -119,32 +119,27 @@ function main(): void {
         scope: 'BOSS',
         scopeLabel: 'Illidan Stormrage',
         title: 'Tanks and healers',
-        mentions: true,
+        mentions: false,
         lines: [
           {
             entryIds: ['entry-0'],
-            task: 'tanks Illidan on',
+            task: 'Tank Illidan',
             target: { kind: 'marker', marker: 'SKULL' },
           },
           {
             entryIds: ['entry-1'],
-            task: 'picks up the flames on',
+            task: 'Pick up the flames',
             target: { kind: 'marker', marker: 'CROSS' },
           },
           {
             entryIds: ['entry-4', 'entry-12'],
-            task: 'heal',
+            task: 'Heal',
             target: { kind: 'player', entryId: 'entry-0' },
           },
-          {
-            entryIds: ['entry-10'],
-            task: 'moves out with the Parasitic Shadowfiend',
-            target: null,
-          },
+          { entryIds: ['entry-10', 'entry-11'], task: 'Dispel Magic', target: null },
         ],
       },
       people,
-      (marker) => `:${marker.toLowerCase()}:`,
     );
   } else {
     message = renderEventMessage(event, people, { dot });

@@ -9,25 +9,25 @@ import type { Assignment, Entry } from './signupApi';
 /** How an assignment is shown: as its Discord message, or as the raid warnings posted in game. */
 export type PreviewView = 'discord' | 'game';
 
-type Previewed = Pick<Assignment, 'scope' | 'scopeLabel' | 'title' | 'lines' | 'notes'>;
+type Previewed = Pick<Assignment, 'scope' | 'scopeLabel' | 'title' | 'marker' | 'lines' | 'notes'>;
 
 /**
- * An assignment's heading as Discord shows it: a boss's or raid's name, the title under it in
- * small print; everyone's, its title alone (the API's `assignmentHeading`).
+ * An assignment's heading as Discord shows it: a boss's or raid's name; everyone's, its title (the
+ * API's `assignmentHeading`).
  */
 export function AssignmentHeading({ assignment }: { assignment: Previewed }) {
   const label = assignment.scope === 'GLOBAL' ? '' : assignment.scopeLabel.trim();
   return (
     <div className="assignment-heading">
       <h4>{label || assignment.title || 'Title'}</h4>
-      {label && <span className="muted">{assignment.title || 'Title'}</span>}
     </div>
   );
 }
 
 /**
- * What an assignment says, in Discord (its lines, its notes in Markdown, its images) or in game
- * (its raid warnings, each with how much of the chat's 255 bytes it takes).
+ * What an assignment says, in Discord (its lines with the players tagged, its notes in Markdown,
+ * its images) or in game (its raid warnings, each with how much of the chat's 255 it takes, in
+ * bytes and in characters).
  */
 export function AssignmentBody({
   assignment,
@@ -52,15 +52,7 @@ export function AssignmentBody({
             <span className="raid-warning-text">
               <WarningText text={text} gameVersion={gameVersion} />
             </span>
-            <span
-              className={
-                chatBytes(text) > MAX_CHAT
-                  ? 'raid-warning-size status-error'
-                  : 'raid-warning-size muted'
-              }
-            >
-              {chatBytes(text)}/{MAX_CHAT}
-            </span>
+            <WarningSize text={text} />
           </li>
         ))}
       </ol>
@@ -78,8 +70,8 @@ export function AssignmentBody({
         lines.length > 0 && (
           <ul className="assignment-lines">
             {lines.map((line, i) => (
-              <li key={i} className={line.marker ? 'assignment-line-marked' : undefined}>
-                <AssignmentLineView line={line} entries={entries} gameVersion={gameVersion} />
+              <li key={i}>
+                <AssignmentLineView line={line} entries={entries} />
               </li>
             ))}
           </ul>
@@ -96,6 +88,23 @@ export function AssignmentBody({
         </div>
       )}
     </>
+  );
+}
+
+/**
+ * How much of the chat's 255 a warning takes: in characters, and in bytes when they differ ("Mírel"
+ * is 5 characters, 6 bytes). Packed by bytes, the stricter: which one the game cuts at is to be seen.
+ */
+function WarningSize({ text }: { text: string }) {
+  const bytes = chatBytes(text);
+  const characters = [...text].length;
+  return (
+    <span
+      className={bytes > MAX_CHAT ? 'raid-warning-size status-error' : 'raid-warning-size muted'}
+    >
+      {characters}/{MAX_CHAT}
+      {bytes !== characters && ` (${bytes} bytes)`}
+    </span>
   );
 }
 

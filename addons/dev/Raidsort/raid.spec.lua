@@ -201,17 +201,17 @@ end)
 
 -- Messages (raid warnings) ----------------------------------------------------------------------
 
-local WITH_MESSAGES = '{ { "Me" }, messages = { { title = "Buffs", lines = { "Buffs: {moon} Me buffs Fortitude", "Buffs: Tank tanks {skull}" } } } }'
+local WITH_MESSAGES = '{ { "Me" }, messages = { { title = "Totems", lines = { "[Totems] {square} Windfury Totem: Me", "[Totems] {square} Grace of Air Totem: Tank" } } } }'
 
 it("posts a message's lines as raid warnings, one at a time, without its title", function()
     reset({ { "Me", 1, 1 }, { "Tank", 1 } })
     chat, lockdown = {}, false
     assert(Raid.post(assert(Core.read(WITH_MESSAGES)), 1))
-    assert(#chat == 1 and chat[1] == "RAID_WARNING:Buffs: {moon} Me buffs Fortitude",
+    assert(#chat == 1 and chat[1] == "RAID_WARNING:[Totems] {square} Windfury Totem: Me",
         "the first line at once, got " .. table.concat(chat, " | "))
     runGame()
     assert(#chat == 2, "then the next, got " .. table.concat(chat, " | "))
-    assert(chat[2] == "RAID_WARNING:Buffs: Tank tanks {skull}")
+    assert(chat[2] == "RAID_WARNING:[Totems] {square} Grace of Air Totem: Tank")
 end)
 
 it("without lead or assist, posts in raid chat and says why", function()
@@ -219,7 +219,7 @@ it("without lead or assist, posts in raid chat and says why", function()
     chat, lockdown = {}, false
     assert(Raid.post(assert(Core.read(WITH_MESSAGES)), 1))
     runGame()
-    assert(chat[1] == "RAID:Buffs: {moon} Me buffs Fortitude", "got " .. tostring(chat[1]))
+    assert(chat[1] == "RAID:[Totems] {square} Windfury Totem: Me", "got " .. tostring(chat[1]))
     has(printed, "a raid warning needs lead or assist")
 end)
 

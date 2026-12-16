@@ -32,12 +32,14 @@ export default defineGame({
   // resisted, their bosses and what the setup's Autosort assigns for each. A raid that opens: add
   // its file and list it here.
   raids: [barrowDeeps, hyjalSummit],
-  // Who removes what, best first, for the raids' `cures` scripts (at most 3 each, never a tank,
-  // healers first among equals). The forever-raid-bosses skill is the source: change it there.
+  // Who removes what, best first within a role, for the raids' `cures` scripts: 2 each by
+  // default, healers first, then ranged DPS, melee DPS and tanks (`pickCurers`). The
+  // forever-raid-bosses skill is the source: change it there.
   // Classic's spells (Remove Curse, Cure Poison, Purify, Cleanse, Cure Disease, Dispel Magic),
   // not checked in Forever.
   cures: {
-    // Boomkins and Resto druids first (Sérgio, 2026-12-14), then mages and other druids.
+    // Boomkins and Resto druids first (Sérgio, 2026-12-14), then mages and other druids. With
+    // healers first, a Resto druid comes before a Boomkin.
     curse: [
       { class: 'Druid', role: 'RANGED_DPS' },
       { class: 'Druid', role: 'HEALER' },

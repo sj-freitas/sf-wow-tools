@@ -556,19 +556,20 @@
 .assignment-head a.badge {
   text-decoration: none;
 }
+/* Lines as Discord shows them: one per line, no bullets, "**Dispel Curse:** @Dat @Kumen". */
 .assignment-lines {
   margin: 0;
-  padding-left: 1.2rem;
+  padding-left: 0;
+  list-style: none;
   overflow-wrap: anywhere;
 }
-/* A line behind its own marker: the marker stands where the bullet would. */
-.assignment-lines > li.assignment-line-marked {
-  list-style: none;
-}
-.assignment-line-marker {
-  display: inline-block;
-  width: 1.3rem;
-  margin-left: -1.3rem;
+/* A player tagged in Discord, as Discord draws a mention. */
+.discord-mention {
+  padding: 0 0.15rem;
+  border-radius: 3px;
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 15%, transparent);
+  font-weight: 500;
 }
 @media (max-width: 720px) {
   /* A phone: each line a small card, the task and its target on top, the players under them
@@ -589,29 +590,16 @@
     border-radius: 6px;
     background: var(--surface-2);
   }
-  /* The task, its target beside it when there is room (else under it), then the players. */
+  /* The job (and its target) on top, the players under it, one per line. */
   .assignment-line-task {
-    order: 1;
-    flex: 1 1 10rem;
+    flex-basis: 100%;
     min-width: 0;
   }
-  .assignment-line-target {
-    order: 2;
-    margin-left: auto;
-  }
   .assignment-line-players {
-    order: 3;
     flex-basis: 100%;
     display: grid;
+    justify-items: start;
     gap: 0.2rem;
-  }
-  .assignment-line-sep {
-    display: none;
-  }
-  .assignment-line-marker {
-    order: 0;
-    width: auto;
-    margin-left: 0;
   }
 }
 
@@ -726,7 +714,7 @@
 }
 .assignment-line {
   display: grid;
-  grid-template-columns: auto minmax(0, 1.2fr) minmax(0, 1.5fr) minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.5fr) minmax(0, 1fr) auto;
   align-items: end;
   gap: 0.5rem;
   width: 100%;

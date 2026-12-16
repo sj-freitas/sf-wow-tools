@@ -9,6 +9,11 @@ do" is them, shortened; read them whole with the Guild Assistant connector (`lis
 query "Hyjal", then `get_post`). Where a post only says "dispel", the debuff's type is Wowhead's
 Forever spell data, marked _(Wowhead)_. Sérgio's chat notes are dated where they're used.
 
+**Assigned for now** (Sérgio, 2026-12-16: "for now let's only include assignments for (in
+order)"): Old Gloomlurker, Kathris the Haunted, Ancient of Decay, Time-Lost Battalion, Sylvestris
+Dusksong, Anara Chillwind, Elder Minderel. Council of Thorns and The Wild King keep their
+assignments below for later.
+
 **In the posts, not assigned:** what Sérgio kept out on 2026-12-14 ("remove all boss specific
 assignments except dispels, and for Old Gloomlurker (2 hunters to spot) and Kathris the Haunted
 interrupts"). Each would need an Assignments line here to be assigned:
@@ -38,8 +43,11 @@ a line behind the boss. Mycosis (the mushroom icon) isn't dispelled right away: 
 A tank with it drops it somewhere safe while tanking, then moves the boss a bit. Putrefaction:
 mushrooms spawn, and the whole raid moves to the other side.
 
+Marker: Skull.
+
 Assignments:
-- Cure disease: Mycosis — once they've moved left to drop it, not right away.
+- Cure disease: Mycosis. (Sérgio, 2026-12-16: "keep it single just mention who are the disease
+  dispellers"; when to drop it is in What we do.)
 
 ## Time-Lost Battalion
 
@@ -53,6 +61,8 @@ tank grabs it; the DPS stay on the current boss and nuke the adds.
 - Astraea: taunt swap at 2 stacks of Phasic Rend. Arcane Bloom: drop the debuff away from the raid.
 - At Astraea's 35% Vaelorian is back, and they're killed one by one.
 
+Marker: Cross.
+
 Assignments:
 - Dispel magic: Fel Kindling.
 
@@ -64,6 +74,8 @@ What we do: 2 tanks, a shared health pool, a heal check, 3 phases. Phase 1: stay
 and healers around the boss, dodge Rain of Arrows. Phase 2 (75%): Stormwraith lands and
 Sylvestris can't be damaged; dispel Ruination as soon as possible. Phase 3: both at once (cleave
 them), Stormwraith hits harder in melee, more raid damage: stay spread.
+
+Marker: Circle.
 
 Assignments:
 - Decurse: Ruination. _(Wowhead: a curse)_
@@ -82,10 +94,11 @@ once the tank is in the safe spot. She alternates two phases:
   kill. Singularity pulls everyone to her: don't be in the middle when it finishes. If she
   finishes it, both phases overlap (an enrage): full defensives.
 
+Marker: Moon.
+
 Assignments:
-- Dispel magic (1 dispeller): Lunar and Umbral Fire — off the tank once they're at the dispel
-  point. _(Wowhead: magic)_
-- Dispel magic: Lunar and Umbral Mark — once they've moved out, anticlockwise. _(Wowhead: magic)_
+- Dispel magic (1 dispeller): Lunar and Umbral Fire. _(Wowhead: magic)_
+- Dispel magic: Lunar and Umbral Mark. _(Wowhead: magic)_
 
 ## Elder Minderel
 
@@ -96,6 +109,8 @@ the ranged priority (they damage Ala'ro). Phase 2 starts once Ala'ro is fully he
 keep coming (the off tank takes them) and the Elder is active: taunt swap at Faerie Fire; on
 Cyclone move out of where he faces, then move him away. Moonfire is healed through; Prismatic
 Affliction is decursed as soon as possible. RL notes: assign decursers and kiters.
+
+Marker: Star.
 
 Assignments:
 - Decurse: Prismatic Affliction.
@@ -118,8 +133,10 @@ hunted down and tanked by the off tank, and nobody attacks it. Every DPS burns a
 Horror as soon as it's found (it deals raid damage). The off tank stays second on threat; the tanks
 can trade after Mournful Blow (a threat wipe).
 
+Marker: Triangle.
+
 Assignments:
-- 2 hunters: spot the Horrors. (Sérgio, 2026-12-14, in chat)
+- 2 hunters: Spot (Horrors). (Sérgio, 2026-12-14, in chat)
 
 ## Gharalis the Abyssal
 
@@ -139,6 +156,8 @@ slow down for it, those with the debuff spread from each other, the first to wal
 back, and the third goes as far as possible. Shriek needs 2 interrupters. Tortured Mind needs
 several decursers. Adds: let them come close, stun and CC them, AoE them fast. During the channel,
 melee at max range (fear).
+
+Marker: Diamond.
 
 Assignments:
 - 2 interrupters on Shriek.
@@ -162,7 +181,7 @@ What we do: one shared health pool, a tank each.
   too. Barkskin: the ranged swap if few Treants are up; the melee finish them.
 
 Assignments:
-- Dispel magic: Moonfire — off the tank instantly. _(Wowhead: magic)_
+- Dispel magic: Moonfire. _(Wowhead: magic)_
 - Cure poison: Mass Insect Swarm.
 
 ## Nythus the Dreambound

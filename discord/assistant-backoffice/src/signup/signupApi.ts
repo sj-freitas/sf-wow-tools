@@ -123,12 +123,11 @@ export interface CharacterOption {
 export type AssignmentTarget =
   { kind: 'marker'; marker: Marker } | { kind: 'player'; entryId: string } | null;
 
+/** "Dispel Curse: Dat Otus, Kumen Lunaris": the task names the job, then who does it. */
 export interface AssignmentLine {
   entryIds: string[];
   task: string;
   target: AssignmentTarget;
-  /** The marker in front of the line, labelling the job ({square}: a magic dispel); null for none. */
-  marker?: Marker | null;
 }
 
 export interface Assignment {
@@ -139,7 +138,10 @@ export interface Assignment {
   lines: AssignmentLine[];
   /** Markdown said only in Discord, under the lines (how, where to stand); '' for none. */
   notes: string;
+  /** Whether its Discord post pings the players it tags. */
   mentions: boolean;
+  /** The raid marker after its name in the raid warning ("[Totems] {square}"); null for none. */
+  marker: Marker | null;
   imageIds: string[];
   /** Its message in Discord; null when not posted. */
   postUrl: string | null;
@@ -290,6 +292,7 @@ export interface AssignmentInput {
   lines: AssignmentLine[];
   notes: string;
   mentions: boolean;
+  marker: Marker | null;
   imageIds: string[];
 }
 

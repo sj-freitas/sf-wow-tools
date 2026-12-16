@@ -1,10 +1,11 @@
 /**
  * The lines of an assignment, stored as JSON on `SignupAssignment.lines`. A line gives some
  * signed-up players (by sign-up entry id) a task, optionally with a target: a raid marker or
- * another player. "Darkshivan <heals> Tearyn", "Darkshivan <tanks> Cross", or just
- * "Darkshivan <moves to the end of the room>". A line can also carry a raid marker of its own,
- * in front of it: the icon that labels the job ({square} for a magic dispel), in Discord and in
- * the raid warning.
+ * another player. It reads task first, then who: "Dispel Curse: Dat Otus, Kumen Lunaris",
+ * "Heal Tearyn: Darkshivan", "Tank Skull: Shivan". The raid markers tag a whole assignment (its
+ * boss, `SignupAssignment.marker`) or a line's target, never a line itself (Sérgio, 2026-12-16:
+ * "Use target markers only for boss tagging"). Lines stored before that may still carry a
+ * `marker` of their own: it is no longer read.
  */
 
 export const MARKERS = [
@@ -19,7 +20,7 @@ export const MARKERS = [
 ] as const;
 export type Marker = (typeof MARKERS)[number];
 
-/** Shown as text for now; the raid icons can replace these later. */
+/** A marker's name, as Discord shows a target marker (no emojis there). */
 export const MARKER_LABELS: Record<Marker, string> = {
   SKULL: 'Skull',
   CROSS: 'Cross',
@@ -38,8 +39,6 @@ export interface AssignmentLine {
   entryIds: string[];
   task: string;
   target: AssignmentTarget;
-  /** The marker in front of the line, labelling the job; null (or missing, before) for none. */
-  marker?: Marker | null;
 }
 
 export const MAX_LINES = 30;
@@ -93,12 +92,8 @@ export function parseLines(
     }
     const target = parseTarget(line.target, entryIds);
     if (typeof target === 'string') return target;
-    if (line.marker !== undefined && line.marker !== null && !isMarker(line.marker)) {
-      return 'A line’s marker is not a raid marker.';
-    }
-    const marker = isMarker(line.marker) ? line.marker : null;
     if (players.length === 0 && task === '' && target === null) continue;
-    lines.push({ entryIds: players, task, target, marker });
+    lines.push({ entryIds: players, task, target });
   }
   if (lines.length > MAX_LINES) return `An assignment can have at most ${MAX_LINES} lines.`;
   return lines;
@@ -115,14 +110,7 @@ export function readLines(value: unknown): AssignmentLine[] {
       : [];
     const task = typeof line.task === 'string' ? line.task : '';
     const target = parseTarget(line.target, null);
-    return [
-      {
-        entryIds,
-        task,
-        target: typeof target === 'string' ? null : target,
-        marker: isMarker(line.marker) ? line.marker : null,
-      },
-    ];
+    return [{ entryIds, task, target: typeof target === 'string' ? null : target }];
   });
 }
 
@@ -136,37 +124,40 @@ export const entriesIn = (lines: readonly AssignmentLine[]): string[] => [
   ),
 ];
 
+/** The task with a capital first letter: lines read "Dispel Curse: …", whoever typed "dispel curse". */
+const capitalized = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
+
 /**
- * One line as Discord shows it: "• **Darkshivan**, **Tearyn** heal **Arthas**", with the line's
- * own marker in place of the bullet when it has one. Players who are no longer signed up
- * (`nameOf` gives null) are left out; null when nothing is left to say.
+ * What a line says before its players, the same in Discord and in game: its task, then its target
+ * ("Heal Tearyn", "Tank Ragnaros Skull"). `targetText` writes a target: a marker's name or code,
+ * a player's name or tag ('' to leave a target player out, someone no longer signed up).
+ */
+export function lineLabel(
+  line: AssignmentLine,
+  targetText: (target: NonNullable<AssignmentTarget>) => string,
+): string {
+  const target = line.target ? targetText(line.target) : '';
+  return [capitalized(line.task.trim()), target].filter((part) => part !== '').join(' ');
+}
+
+/**
+ * One line as Discord shows it: "**Dispel Curse:** <@1> <@2>", each player as `personOf` writes
+ * them (their user tag). No emojis: a target marker is its name ("Tank Ragnaros Skull"). Players
+ * who are no longer signed up (`personOf` gives null) are left out; null when nothing is left.
  */
 export function renderLine(
   line: AssignmentLine,
-  nameOf: (entryId: string) => string | null,
-  /** A marker's emoji (`<:m_skull_…:id>`), or '' to write it as text: "[Skull]". */
-  markerEmoji: (marker: string) => string = () => '',
-  /** Pictures in front of a player's name (their role and class icons), or ''. */
-  iconsOf: (entryId: string) => string = () => '',
+  personOf: (entryId: string) => string | null,
 ): string | null {
-  const person = (entryId: string): string | null => {
-    const name = nameOf(entryId);
-    if (name === null) return null;
-    const icons = iconsOf(entryId);
-    return icons ? `${icons} **${name}**` : `**${name}**`;
-  };
-  const players = line.entryIds.map(person).filter((name): name is string => name !== null);
-  let target = '';
-  if (line.target?.kind === 'marker') {
-    const label = MARKER_LABELS[line.target.marker];
-    target = markerEmoji(label) || `[${label}]`;
-  }
-  if (line.target?.kind === 'player') target = person(line.target.entryId) ?? '';
-  const text = [players.join(', '), line.task, target].filter((part) => part !== '').join(' ');
-  if (text === '') return null;
-  const label = line.marker ? MARKER_LABELS[line.marker] : null;
-  const bullet = label ? markerEmoji(label) || `[${label}]` : '•';
-  return `${bullet} ${text}`;
+  const players = line.entryIds
+    .map(personOf)
+    .filter((person): person is string => person !== null)
+    .join(' ');
+  const label = lineLabel(line, (target) =>
+    target.kind === 'marker' ? MARKER_LABELS[target.marker] : (personOf(target.entryId) ?? ''),
+  );
+  if (label === '') return players === '' ? null : players;
+  return players === '' ? `**${label}**` : `**${label}:** ${players}`;
 }
 
 /**
@@ -195,7 +186,7 @@ export function remapLines(
       target = mapped === null ? null : { kind: 'player', entryId: mapped };
     }
     if (entryIds.length === 0 && line.task === '' && target === null) continue;
-    result.push({ entryIds, task: line.task, target, marker: line.marker ?? null });
+    result.push({ entryIds, task: line.task, target });
   }
   return { lines: result, dropped };
 }

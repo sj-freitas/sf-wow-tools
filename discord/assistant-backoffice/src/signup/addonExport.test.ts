@@ -46,6 +46,7 @@ const assignment = (
   lines,
   notes: '',
   mentions: false,
+  marker: null,
   imageIds: [],
   postUrl: null,
   pluginKey: null,
@@ -82,27 +83,21 @@ const INPUT: AddonExportInput = {
     },
   },
   assignments: [
-    assignment('Buffs', [
-      {
-        entryIds: [TEARYN.id],
-        task: 'buffs Fortitude, Spirit and Shadow Protection (groups 1–3)',
-        target: null,
-        marker: 'MOON',
-      },
-      {
-        entryIds: [SHIVAN.id],
-        task: 'runs Devotion Aura (group 1)',
-        target: null,
-        marker: 'DIAMOND',
-      },
-    ]),
+    assignment(
+      'Totems',
+      [
+        { entryIds: [TEARYN.id], task: 'Windfury Totem', target: null },
+        { entryIds: [SHIVAN.id], task: 'Grace of Air Totem – raid', target: null },
+      ],
+      { marker: 'SQUARE' },
+    ),
     // Someone on the bench is still named (it is only read out); someone gone is left out.
     assignment(
       'Tanks',
       [
         {
           entryIds: [WWOLF.id, BENCHED.id],
-          task: 'tanks',
+          task: 'Tank',
           target: { kind: 'marker', marker: 'SKULL' },
         },
         { entryIds: ['gone'], task: '', target: null },

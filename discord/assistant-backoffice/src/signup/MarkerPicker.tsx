@@ -5,8 +5,8 @@ import { MarkerMark } from './MarkerMark';
 import type { Marker } from './signupApi';
 
 /**
- * The raid marker in front of an assignment line, labelling its job ({square}: a magic dispel), or
- * none: each shown as its icon, which a native dropdown can't do. The menu opens over the page.
+ * The raid marker after an assignment's name in its raid warning ("[Totems] {square}"), or none:
+ * each shown as its icon, which a native dropdown can't do. The menu opens over the page.
  */
 export function MarkerPicker({
   gameVersion,

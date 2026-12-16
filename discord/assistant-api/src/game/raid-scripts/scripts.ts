@@ -1,5 +1,5 @@
 import type { Role } from '@prisma/client';
-import { MARKERS, isMarker, type AssignmentLine, type Marker } from '../../signup/assignment-lines';
+import { MARKERS, type AssignmentLine } from '../../signup/assignment-lines';
 
 /**
  * The base scripts: what a raid's config can have the setup's Autosort assign for a boss (or the
@@ -68,17 +68,23 @@ export interface ScriptContext extends RaidRules {
   taken?: ReadonlySet<string>;
 }
 
+/**
+ * A line a script gives. Its task is the job's name ("Dispel Magic"); `qualifier` tells two jobs
+ * of the same name on one boss apart ("Dispel Magic (Lunar and Umbral Fire)"), and is said only
+ * then (`planRaidAssignments`).
+ */
+export interface ScriptLine extends AssignmentLine {
+  qualifier?: string;
+}
+
 export interface ScriptOutput {
-  lines: AssignmentLine[];
+  lines: ScriptLine[];
   /** What it couldn't do, as a sentence each: "Nobody to interrupt Shriek." */
   notes: string[];
 }
 
-/**
- * A base script used in a raid's config: its name and its options. `title` replaces its own, and
- * `marker` the raid marker in front of its lines (`SCRIPT_MARKERS`).
- */
-export type ScriptUse = { title?: string; marker?: Marker } & (
+/** A base script used in a raid's config: its name and its options. `title` replaces its own. */
+export type ScriptUse = { title?: string } & (
   | {
       /** A tank for each target, each target with a raid marker (Skull, Cross, …), in order. */
       script: 'tanks';
@@ -92,17 +98,19 @@ export type ScriptUse = { title?: string; marker?: Marker } & (
   | {
       /**
        * Who removes `type`: a totem in each group that has someone to drop it (`cureTotems`),
-       * then, for the groups without, `count` (at most 3) of the version's `cures`, best first. No
-       * groups: they remove it from whoever has it.
+       * then, for the groups without, `count` (at most 3) of the version's `cures`: healers
+       * first, then ranged DPS, melee DPS and tanks (`pickCurers`). No groups: they remove it from
+       * whoever has it.
        */
       script: 'cures';
       type: CureType;
-      /** What it is called in the fight: "Tortured Mind". */
+      /**
+       * What it is called in the fight: "Tortured Mind". Said only to tell two of the boss's
+       * dispels of one type apart ("Dispel Magic (Lunar and Umbral Fire)").
+       */
       debuff?: string;
-      /** How many remove it, 1 to 3 (3 by default): 1 for a dedicated dispeller. */
+      /** How many remove it, 1 to 3 (2 by default): 1 for a dedicated dispeller. */
       count?: number;
-      /** Said after the debuff, when it isn't simply "at once": "off the tank instantly". */
-      detail?: string;
     }
   | {
       /** `count` players (1 by default) of the version's `interrupts`, best first. */
@@ -126,12 +134,10 @@ export type ScriptUse = { title?: string; marker?: Marker } & (
 export type ScriptName = ScriptUse['script'];
 
 interface BaseScript<U extends ScriptUse> {
-  /** The options it takes, besides `script`, `title` and `marker`. */
+  /** The options it takes, besides `script` and `title`. */
   options: readonly string[];
   /** Its part of the assignment's title: "Tanks". */
   title: (use: U) => string;
-  /** The raid marker in front of its lines, labelling the job; null for none. */
-  marker: (use: U) => Marker | null;
   /** What is wrong with its options. */
   problems: (use: Record<string, unknown>) => string[];
   run: (use: U, context: ScriptContext) => ScriptOutput;
@@ -148,9 +154,6 @@ const countProblems = (count: unknown): string[] =>
     ? []
     : [`count must be a whole number from 1 to ${MAX_COUNT}`];
 
-/** "removes" for one, "remove" for more: the line reads "Ann removes …", "Ann, Bo remove …". */
-const verb = (count: number, one: string, more: string) => (count === 1 ? one : more);
-
 const whoMatches = (who: Who, player: RaidPlayer): boolean =>
   typeof who === 'string'
     ? player.characterClass === who
@@ -159,7 +162,7 @@ const whoMatches = (who: Who, player: RaidPlayer): boolean =>
 /**
  * The players `who` wants, best first: by the first entry each matches, then healers (they watch
  * everyone's health anyway), then group order. Never a tank: they are holding the boss. Anyone
- * `taken` (named for another job on the boss) only when nobody else would do.
+ * `taken` (named for another job on the boss) only when nobody else would do. Who interrupts.
  */
 export function pickBy(
   players: readonly RaidPlayer[],
@@ -176,6 +179,32 @@ export function pickBy(
         Number(b.player.role === 'HEALER') - Number(a.player.role === 'HEALER') ||
         a.i - b.i,
     )
+    .map(({ player }) => player);
+  return freeFirst(ranked, taken);
+}
+
+/**
+ * Who dispels, by role first (Sérgio, 2026-12-16: "Avoid assigning it to melee, always assign it
+ * to a healer > ranged DPS > melee DPS > tanks"): healers, then ranged DPS, then melee DPS, then
+ * tanks, and within a role, as `who` lists them (Boomkins and Resto druids before mages), then
+ * group order. Anyone `taken` only when nobody else would do.
+ */
+export const CURER_ROLE_ORDER: readonly Role[] = ['HEALER', 'RANGED_DPS', 'MELEE_DPS', 'TANK'];
+
+export function pickCurers(
+  players: readonly RaidPlayer[],
+  who: readonly Who[],
+  taken: ReadonlySet<string> = new Set(),
+): RaidPlayer[] {
+  const rank = (player: RaidPlayer) => who.findIndex((entry) => whoMatches(entry, player));
+  const roleRank = (player: RaidPlayer) => {
+    const i = player.role ? CURER_ROLE_ORDER.indexOf(player.role) : -1;
+    return i < 0 ? CURER_ROLE_ORDER.length : i;
+  };
+  const ranked = players
+    .map((player, i) => ({ player, i, rank: rank(player), role: roleRank(player) }))
+    .filter(({ rank }) => rank >= 0)
+    .sort((a, b) => a.role - b.role || a.rank - b.rank || a.i - b.i)
     .map(({ player }) => player);
   return freeFirst(ranked, taken);
 }
@@ -216,26 +245,9 @@ const tanksOf = (players: readonly RaidPlayer[]) => [
 
 const flexNote = (name: string, what: string) => `${name} ${what} as a flex (signed up as DPS).`;
 
-/**
- * The marker in front of each script's lines, so a raid warning reads at a glance: a dispel in its
- * debuff's colour as the game shows it (magic blue, curse purple, poison green, disease brown),
- * an interrupt the red cross, any other job the star. A tank's line has none: it ends with the
- * marker of what they tank. A raid's config can give a use another (`marker`).
- */
-export const SCRIPT_MARKERS: {
-  cures: Record<CureType, Marker>;
-  interrupts: Marker;
-  task: Marker;
-} = {
-  cures: { magic: 'SQUARE', curse: 'DIAMOND', poison: 'TRIANGLE', disease: 'CIRCLE' },
-  interrupts: 'CROSS',
-  task: 'STAR',
-};
-
 const tanks: BaseScript<Extract<ScriptUse, { script: 'tanks' }>> = {
   options: ['targets'],
   title: () => 'Tanks',
-  marker: () => null,
   problems: ({ targets }) =>
     !Array.isArray(targets) || targets.length === 0 || !targets.every(text)
       ? ['targets must be a list of what to tank']
@@ -255,7 +267,7 @@ const tanks: BaseScript<Extract<ScriptUse, { script: 'tanks' }>> = {
       }
       lines.push({
         entryIds: [tank.player.entryId],
-        task: `tanks ${target}`,
+        task: `Tank ${target}`,
         target: { kind: 'marker', marker: MARKERS[i] },
       });
       if (tank.flex) notes.push(flexNote(tank.player.name, `tanks ${target}`));
@@ -268,13 +280,12 @@ const tanks: BaseScript<Extract<ScriptUse, { script: 'tanks' }>> = {
 const tankSwap: BaseScript<Extract<ScriptUse, { script: 'tank-swap' }>> = {
   options: ['on'],
   title: () => 'Tank swap',
-  marker: () => null,
   problems: ({ on }) => (text(on) ? [] : ['on must say what the tanks swap on']),
   run: ({ on }, { players }) => {
     const [first, second] = tanksOf(players);
     if (!first) return { lines: [], notes: [`Nobody to tank (they swap on ${on}).`] };
     const lines: AssignmentLine[] = [
-      { entryIds: [first.player.entryId], task: 'tanks first', target: null },
+      { entryIds: [first.player.entryId], task: 'Tank first', target: null },
     ];
     const notes = first.flex ? [flexNote(first.player.name, 'tanks')] : [];
     if (!second) {
@@ -283,7 +294,7 @@ const tankSwap: BaseScript<Extract<ScriptUse, { script: 'tank-swap' }>> = {
     }
     lines.push({
       entryIds: [second.player.entryId],
-      task: `taunts after each ${on}`,
+      task: `Taunt after each ${on}`,
       target: null,
     });
     if (second.flex) notes.push(flexNote(second.player.name, 'taunts'));
@@ -291,21 +302,22 @@ const tankSwap: BaseScript<Extract<ScriptUse, { script: 'tank-swap' }>> = {
   },
 };
 
-const CURE_WORDS: Record<CureType, { title: string; plural: string }> = {
-  curse: { title: 'Curses', plural: 'curses' },
-  poison: { title: 'Poisons', plural: 'poisons' },
-  disease: { title: 'Diseases', plural: 'diseases' },
-  magic: { title: 'Magic', plural: 'magic' },
+const CURE_WORDS: Record<CureType, { title: string; plural: string; job: string }> = {
+  curse: { title: 'Curses', plural: 'curses', job: 'Dispel Curse' },
+  poison: { title: 'Poisons', plural: 'poisons', job: 'Dispel Poison' },
+  disease: { title: 'Diseases', plural: 'diseases', job: 'Dispel Disease' },
+  magic: { title: 'Magic', plural: 'magic', job: 'Dispel Magic' },
 };
 
 /** At most this many remove one kind of debuff: dispels are instant, easy to share out. */
 export const MAX_CURERS = 3;
+/** Two per dispel job, unless the raid's file says (Sérgio, 2026-12-16). */
+export const DEFAULT_CURERS = 2;
 
 const cures: BaseScript<Extract<ScriptUse, { script: 'cures' }>> = {
-  options: ['type', 'debuff', 'count', 'detail'],
+  options: ['type', 'debuff', 'count'],
   title: ({ type }) => CURE_WORDS[type].title,
-  marker: ({ type }) => SCRIPT_MARKERS.cures[type] ?? null,
-  problems: ({ type, debuff, count, detail }) => [
+  problems: ({ type, debuff, count }) => [
     ...((CURE_TYPES as readonly unknown[]).includes(type)
       ? []
       : [`type must be one of ${CURE_TYPES.join(', ')}`]),
@@ -314,18 +326,15 @@ const cures: BaseScript<Extract<ScriptUse, { script: 'cures' }>> = {
     (typeof count === 'number' && Number.isInteger(count) && count >= 1 && count <= MAX_CURERS)
       ? []
       : [`count must be a whole number from 1 to ${MAX_CURERS}`]),
-    ...(detail === undefined || (text(detail) && detail.length <= MAX_TASK)
-      ? []
-      : [`detail must say how, in at most ${MAX_TASK} characters`]),
   ],
   run: (
-    { type, debuff, count = MAX_CURERS, detail },
+    { type, debuff, count = DEFAULT_CURERS },
     { players, cures: byType = {}, cureTotems = {}, taken },
   ) => {
+    // For the notes: "Mycosis (disease)", or "diseases".
     const what = debuff ? `${debuff} (${type})` : CURE_WORDS[type].plural;
-    // What the lines say: the debuff, then how ("Moonfire (magic) off the tank instantly").
-    const said = detail ? `${what} ${detail.trim()}` : what;
-    const lines: AssignmentLine[] = [];
+    const qualifier = debuff?.trim() || undefined;
+    const lines: ScriptLine[] = [];
     const notes: string[] = [];
     // A totem first, where the group has someone to drop it: the group's first of that class.
     const totem = cureTotems[type];
@@ -343,14 +352,15 @@ const cures: BaseScript<Extract<ScriptUse, { script: 'cures' }>> = {
       if (droppers.length > 0) {
         lines.push({
           entryIds: droppers.map((player) => player.entryId),
-          task: `${verb(droppers.length, 'drops', 'drop')} ${totem.totem} for ${said}`,
+          task: totem.totem,
           target: null,
+          qualifier,
         });
       }
       if (without.length === 0) return { lines, notes };
       notes.push(`No ${totem.class} in ${groupsText(without)} for ${totem.totem}.`);
     }
-    const curers = pickBy(
+    const curers = pickCurers(
       players.filter((player) => !droppers.includes(player)),
       byType[type] ?? [],
       taken,
@@ -361,8 +371,9 @@ const cures: BaseScript<Extract<ScriptUse, { script: 'cures' }>> = {
     }
     lines.push({
       entryIds: curers.map((player) => player.entryId),
-      task: `${verb(curers.length, 'removes', 'remove')} ${said}`,
+      task: CURE_WORDS[type].job,
       target: null,
+      qualifier,
     });
     return { lines, notes };
   },
@@ -371,7 +382,6 @@ const cures: BaseScript<Extract<ScriptUse, { script: 'cures' }>> = {
 const interrupts: BaseScript<Extract<ScriptUse, { script: 'interrupts' }>> = {
   options: ['target', 'count'],
   title: () => 'Interrupts',
-  marker: () => SCRIPT_MARKERS.interrupts,
   problems: ({ target, count }) => [
     ...(text(target) && target.length <= MAX_TASK
       ? []
@@ -385,7 +395,7 @@ const interrupts: BaseScript<Extract<ScriptUse, { script: 'interrupts' }>> = {
       lines: [
         {
           entryIds: picked.map((player) => player.entryId),
-          task: `${verb(picked.length, 'interrupts', 'interrupt')} ${target}`,
+          task: `Interrupt (${target})`,
           target: null,
         },
       ],
@@ -400,7 +410,6 @@ const DPS_FIRST: readonly Role[] = ['RANGED_DPS', 'MELEE_DPS'];
 const task: BaseScript<Extract<ScriptUse, { script: 'task' }>> = {
   options: ['task', 'count', 'roles', 'classes'],
   title: () => 'Jobs',
-  marker: () => SCRIPT_MARKERS.task,
   problems: ({ task: what, count, roles, classes }) => [
     ...(text(what) && what.length <= MAX_TASK
       ? []
@@ -453,24 +462,19 @@ export function scriptUseProblems(value: unknown): string[] {
   const script = BASE_SCRIPTS[use.script as ScriptName] as BaseScript<ScriptUse> | undefined;
   if (!script) return [`script must be one of ${SCRIPT_NAMES.join(', ')}`];
   const unknown = Object.keys(use).filter(
-    (key) => !['script', 'title', 'marker'].includes(key) && !script.options.includes(key),
+    (key) => !['script', 'title'].includes(key) && !script.options.includes(key),
   );
   return [
     ...unknown.map((key) => `${String(use.script)} has no option "${key}"`),
     ...(use.title === undefined || text(use.title) ? [] : ['title must be a name']),
-    ...(use.marker === undefined || isMarker(use.marker)
-      ? []
-      : [`marker must be one of ${MARKERS.join(', ')}`]),
     ...script.problems(use),
   ];
 }
 
-/** Runs one script of a raid's config: its lines behind its marker (`marker`, else its own). */
+/** Runs one script of a raid's config. */
 export function runScript(use: ScriptUse, context: ScriptContext): ScriptOutput {
   const script = BASE_SCRIPTS[use.script] as BaseScript<ScriptUse>;
-  const output = script.run(use, context);
-  const marker = use.marker ?? script.marker(use);
-  return { ...output, lines: output.lines.map((line) => ({ ...line, marker })) };
+  return script.run(use, context);
 }
 
 /** Its part of the assignment's title: its `title`, else the script's own ("Tanks"). */

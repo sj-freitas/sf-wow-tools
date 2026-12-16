@@ -233,67 +233,55 @@ describe('renderAssignmentMessage', () => {
   ];
   const assignment = {
     scope: 'BOSS' as const,
-    scopeLabel: 'Patchwerk',
-    title: 'Healers',
-    lines: [{ entryIds: ['a'], task: 'heals', target: { kind: 'player' as const, entryId: 'b' } }],
+    scopeLabel: 'Kathris the Haunted',
+    title: 'Interrupts, curses',
+    lines: [
+      { entryIds: ['a', 'b'], task: 'Interrupt (Shriek)', target: null },
+      { entryIds: ['b'], task: 'Dispel Curse', target: null },
+    ],
     mentions: false,
   };
 
-  it('writes the boss as the heading, the title under it, then the lines', () => {
+  it('heads it with the boss alone, then each job and its players’ tags, no emojis', () => {
     const message = renderAssignmentMessage(assignment, entries);
     assert.equal(
       message.content,
-      '### Patchwerk\n-# Healers\n• 💚 **Darkshivan** heals 💚 **Tearyn**',
+      '### Kathris the Haunted\n**Interrupt (Shriek):** <@u-a> <@u-b>\n**Dispel Curse:** <@u-b>',
     );
     assert.equal(message.mention, false);
   });
 
   it('heads everyone’s with its title alone', () => {
     const message = renderAssignmentMessage(
-      { ...assignment, scope: 'GLOBAL', scopeLabel: '', title: 'Buffs' },
+      { ...assignment, scope: 'GLOBAL', scopeLabel: '', title: 'Totems' },
       entries,
     );
-    assert.match(message.content ?? '', /^### Buffs\n• /);
+    assert.match(message.content ?? '', /^### Totems\n\*\*Interrupt/);
   });
 
-  it('puts a line’s own marker in place of the bullet', () => {
-    const marked = {
-      ...assignment,
-      lines: [{ entryIds: ['a'], task: 'removes magic', target: null, marker: 'SQUARE' as const }],
-    };
-    assert.match(
-      renderAssignmentMessage(marked, entries, (name) => `<:m_${name}:9>`).content ?? '',
-      /\n<:m_Square:9> 💚 \*\*Darkshivan\*\* removes magic$/,
-    );
-    assert.match(renderAssignmentMessage(marked, entries).content ?? '', /\n\[Square\] 💚/);
-  });
-
-  it('says the notes under the lines, before the mentions', () => {
+  it('says the notes under the lines', () => {
     const message = renderAssignmentMessage(
-      { ...assignment, notes: '  **Stack** at the door.\n- then spread  ', mentions: true },
+      { ...assignment, notes: '  **Stack** at the door.\n- then spread  ' },
       entries,
     );
     assert.match(
       message.content ?? '',
-      /heals 💚 \*\*Tearyn\*\*\n\n\*\*Stack\*\* at the door\.\n- then spread\n\n<@u-a>$/,
+      /\*\*Dispel Curse:\*\* <@u-b>\n\n\*\*Stack\*\* at the door\.\n- then spread$/,
     );
   });
 
-  it('puts role and class icons in front of the players and the target player', () => {
-    const message = renderAssignmentMessage(assignment, entries, () => '', {
-      role: () => '<:r_healer:1>',
-      dot: () => '<:i_priest:2>',
-    });
-    assert.match(
-      message.content ?? '',
-      /• <:r_healer:1> <:i_priest:2> \*\*Darkshivan\*\* heals <:r_healer:1> <:i_priest:2> \*\*Tearyn\*\*/,
-    );
-  });
-
-  it('mentions the assigned players (not the targets) when its toggle is on', () => {
+  it('pings the tagged players only when its toggle is on', () => {
     const message = renderAssignmentMessage({ ...assignment, mentions: true }, entries);
-    assert.match(message.content ?? '', /\n\n<@u-a>$/);
     assert.equal(message.mention, true);
+    assert.doesNotMatch(message.content ?? '', /\n\n<@/);
+  });
+
+  it('leaves out players who are no longer signed up', () => {
+    const message = renderAssignmentMessage(
+      { ...assignment, lines: [{ entryIds: ['gone', 'a'], task: 'Dispel Magic', target: null }] },
+      entries,
+    );
+    assert.equal(message.content, '### Kathris the Haunted\n**Dispel Magic:** <@u-a>');
   });
 });
 

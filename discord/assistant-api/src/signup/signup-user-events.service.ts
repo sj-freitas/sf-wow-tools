@@ -11,7 +11,7 @@ import { timezoneOfRegion } from '../config/regions';
 import { PrismaService } from '../database/prisma.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import { parseSnowflake } from '../tasks/post-task';
-import { readLines } from './assignment-lines';
+import { isMarker, readLines } from './assignment-lines';
 import { storedBlessings } from './signup-blessings';
 import { EVENT_KINDS, isEventKind } from './event-kinds';
 import { SignupAccessService } from './signup-access.service';
@@ -316,6 +316,7 @@ export class SignupUserEventsService {
         lines: readLines(assignment.lines),
         notes: assignment.notes,
         mentions: assignment.mentions,
+        marker: isMarker(assignment.marker) ? assignment.marker : null,
         imageIds: assignment.images.map((image) => image.id),
         postUrl: assignment.messageId
           ? messageUrl(event.serverId, event.channelId, assignment.messageId)

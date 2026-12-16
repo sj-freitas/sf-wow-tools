@@ -115,11 +115,11 @@ it("reads Guild Assistant's export (export.fixture.lua, written by the backoffic
     eq(setup.blessings[1].players[1].blessing, 4, "Tearyn gets salvation")
     -- The event's assignments, to post as raid warnings.
     eq(#setup.messages, 2, "messages")
-    eq(setup.messages[1].title, "Buffs")
+    eq(setup.messages[1].title, "Totems")
     eq(setup.messages[1].lines[1],
-        "Buffs: {moon} Tearyn buffs Fortitude, Spirit and Shadow Protection (groups 1-3) {diamond} Dark Shivan runs Devotion Aura (group 1)")
+        "[Totems] {square} Windfury Totem: Tearyn / Grace of Air Totem - raid: Dark Shivan")
     eq(setup.messages[2].title, "Ragnaros: Tanks")
-    eq(setup.messages[2].lines[1], "Ragnaros: Wwolf Test, On The Bench tanks {skull}")
+    eq(setup.messages[2].lines[1], "[Ragnaros] Tank {skull}: Wwolf Test, On The Bench")
 end)
 
 -- Messages (raid warnings) ----------------------------------------------------------------------
