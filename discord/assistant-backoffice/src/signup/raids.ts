@@ -49,7 +49,7 @@ export function raidOf(
 
 /**
  * Autosort's message about the Totems assignment (the API's `raid-scripts/totems.ts`): "Totems:
- * 3 of 3." or "Totems: 2 of 3, nobody for Grace of Air Totem."; empty when the version has none.
+ * 3 of 3." or "Totems: 2 of 3, nobody for Nature Resistance Totem."; empty when the version has none.
  */
 export function describeTotems(result: Pick<RaidAssignmentsResult, 'totems'>): string {
   const totems = result.totems;

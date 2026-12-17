@@ -366,7 +366,7 @@ describe('a raid’s assignments (Autosort runs the raid’s scripts)', () => {
       assert.equal(totems.marker, 'SQUARE');
       assert.deepEqual(
         totems.lines?.map((line) => line.task),
-        ['Windfury Totem', 'Strength of Earth Totem', 'Grace of Air Totem'],
+        ['Windfury Totem', 'Strength of Earth Totem', 'Nature Resistance Totem'],
       );
     });
 

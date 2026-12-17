@@ -35,7 +35,7 @@ describe('the Totems assignment (Forever)', () => {
     assert.deepEqual(linesOf(plan), [
       'Windfury Totem: Ulbrick',
       'Strength of Earth Totem: Fearless',
-      'Grace of Air Totem: Enzef',
+      'Nature Resistance Totem: Enzef',
     ]);
     assert.deepEqual(plan.missing, []);
   });
@@ -48,14 +48,14 @@ describe('the Totems assignment (Forever)', () => {
     assert.deepEqual(linesOf(plan), [
       'Windfury Totem: Enh',
       'Strength of Earth Totem: Resto',
-      'Grace of Air Totem: Resto',
+      'Nature Resistance Totem: Resto',
     ]);
   });
 
   it('says which totem nobody can drop, and assigns nothing without a shaman', () => {
     const one = planTotems([member('Enh', 'Shaman', 'MELEE_DPS', 1)], TOTEMS);
     assert.deepEqual(linesOf(one), ['Windfury Totem: Enh', 'Strength of Earth Totem: Enh']);
-    assert.deepEqual(one.missing, ['Grace of Air Totem']);
+    assert.deepEqual(one.missing, ['Nature Resistance Totem']);
     const none = planTotems(
       [member('Priest', 'Priest', 'HEALER', 1), member('Paladin', 'Paladin', 'HEALER', 1)],
       TOTEMS,

@@ -84,8 +84,8 @@ describe('describeTotems', () => {
   it('says how many raid totems have a shaman, and which nobody can drop', () => {
     assert.equal(describeTotems({ totems: { assigned: 3, missing: [] } }), 'Totems: 3 of 3.');
     assert.equal(
-      describeTotems({ totems: { assigned: 2, missing: ['Grace of Air Totem'] } }),
-      'Totems: 2 of 3, nobody for Grace of Air Totem.',
+      describeTotems({ totems: { assigned: 2, missing: ['Nature Resistance Totem'] } }),
+      'Totems: 2 of 3, nobody for Nature Resistance Totem.',
     );
     assert.equal(
       describeTotems({ totems: { assigned: 0, missing: ['A', 'B', 'C'] } }),

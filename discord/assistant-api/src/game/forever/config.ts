@@ -55,12 +55,13 @@ export default defineGame({
   cureTotems: { poison: { class: 'Shaman', totem: 'Poison Cleansing Totem' } },
   // The totems the setup's Autosort hands out, one shaman each, in this order (Sérgio,
   // 2026-12-16: "Shaman Totems one -> Perfect"; Mana Spring "don't need to be announced"; "Not
-  // any resistance totems now"). Windfury and Grace of Air are both Air: two shamans. The
-  // forever-buffs skill has why.
+  // any resistance totems now"); the third is Nature Resistance, not Grace of Air (2026-12-17:
+  // "Nature Resistance on 3rd shaman - it's air totem"). Windfury and Nature Resistance are both
+  // Air: two shamans. The forever-buffs skill has why.
   raidTotems: [
     { totem: 'Windfury Totem', element: 'Air' },
     { totem: 'Strength of Earth Totem', element: 'Earth' },
-    { totem: 'Grace of Air Totem', element: 'Air' },
+    { totem: 'Nature Resistance Totem', element: 'Air' },
   ],
   // Who interrupts, best first (Sérgio, 2026-12-14): Elemental shamans, rogues, warriors,
   // Enhancement shamans. Never a tank.

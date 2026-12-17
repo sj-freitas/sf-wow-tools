@@ -12,17 +12,18 @@ with a job signs off (`signup/signup-sign-off.service.ts`).
 
 In game the assignment is one raid warning:
 
-    [Totems] {square} Windfury Totem: Ulbrick Medulr / Strength of Earth Totem: Fearless Usagi / Grace of Air Totem: Enzef Stormcaller
+    [Totems] {square} Windfury Totem: Ulbrick Medulr / Strength of Earth Totem: Fearless Usagi / Nature Resistance Totem: Enzef Stormcaller
 
 and in Discord a `### Totems` post with each shaman tagged.
 
 ## What it assigns
 
-**The raid totems** (Windfury, Strength of Earth, Grace of Air): one shaman each, never two of the
-same element on one shaman (Windfury and Grace of Air are both Air), spread out: each goes to the
+**The raid totems** (Windfury, Strength of Earth, Nature Resistance): one shaman each, never two of
+the same element on one shaman (Windfury and Nature Resistance are both Air), spread out: each goes to the
 shaman with that element free who owns the fewest. Melee shamans first (the totems reach 30 yd),
 then healers, then the rest (`TOTEM_OWNER_ROLE_ORDER`). Autosort's note says which totem nobody in the groups can drop ("Totems: 2 of
-3, nobody for Grace of Air Totem.").
+3, nobody for Nature Resistance Totem."). Nature Resistance took Grace of Air's place on
+2026-12-17 (Sérgio: "Nature Resistance on 3rd shaman - it's air totem").
 
 ## What it leaves out (Sérgio, 2026-12-16)
 
@@ -30,8 +31,9 @@ then healers, then the rest (`TOTEM_OWNER_ROLE_ORDER`). Autosort's note says whi
   paladins' auras and blessings ("the paladin ones are hidden and handled by pally power": step 3
   and Raid Sort's Send Blessings).
 - **Mana Spring** and the other Water totems for a group: they "don't need to be announced".
-- **Resistance totems**: "Not any resistance totems now". When they come, they are per fight
-  (Nature Resistance is Air, Frost Resistance Fire, Fire Resistance Water: each costs that slot).
+- **Other resistance totems**: "Not any resistance totems now" (2026-12-16), Nature Resistance
+  aside since 2026-12-17. When they come, they are per fight (Frost Resistance is Fire, Fire
+  Resistance Water: each costs that slot).
 
 Until 2026-12-16 this step wrote a **Buffs** assignment with all of those, a line per player. An
 event whose Buffs assignment was written then keeps it until Autosort runs again; the new one is

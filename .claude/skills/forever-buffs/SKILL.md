@@ -170,7 +170,8 @@ lfcarry.com (Barrow Deeps, pre-release). Disagreements: Sonya Darkhallow (two si
 statistic) or Darkhollow (Timesaver); Barrow's open bosses' order depends on the entrance.
 
 Nature is Hyjal's main need, and no paladin aura covers it: the shaman's Nature Resistance Totem
-(Air, raid) does, which the planner doesn't assign yet.
+(Air, raid) does. The totem planner gives it to a third shaman in every raid since 2026-12-17
+(Sérgio: "Nature Resistance on 3rd shaman - it's air totem"), in Grace of Air's place.
 
 **Who removes what and who interrupts**, best first (`cures`, `cureTotems` and `interrupts` in
 Forever's config): the forever-raid-bosses skill.
@@ -206,7 +207,8 @@ Seen nowhere first-hand; check in game before an algorithm depends on them:
   `discord/assistant-api/src/game/raid-scripts/totems.ts` (who owns them), explained in
   `totems.md` next to it. The setup's Autosort has the API run it after sorting the groups
   (with the raid's boss scripts), and it writes the result as the event's **Totems** assignment
-  (one Autosort owns and rewrites): Windfury, Strength of Earth and Grace of Air, a shaman each,
+  (one Autosort owns and rewrites): Windfury, Strength of Earth and Nature Resistance (Grace of
+  Air until 2026-12-17), a shaman each,
   the Square marker in game. The API runs it again by itself when someone with a job signs off.
   Only those since 2026-12-16 (Sérgio: "Shaman Totems one -> Perfect. Everything else, remove
   it, the paladin ones are hidden and handled by pally power"; Mana Spring "don't need to be
