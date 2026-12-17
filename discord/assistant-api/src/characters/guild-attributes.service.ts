@@ -32,6 +32,8 @@ export interface AttributeDto {
   id: string;
   name: string;
   color: AttributeColor;
+  /** Hidden ("PuG"): the roster leaves its characters out until it is picked in the filter. */
+  hidden: boolean;
   /** The characters (of the roster) that have it. */
   characterIds: string[];
 }
@@ -39,13 +41,15 @@ export interface AttributeDto {
 export interface AttributeInput {
   name?: unknown;
   color?: unknown;
+  hidden?: unknown;
 }
 
 /**
  * A guild's attributes: labels with a colour that Officers give characters on the roster
  * ("Switcher", "Recruit"…). As many as the guild wants; names are unique in the guild, colours can
  * repeat. Everyone in the guild sees them; roster post tags read them as `roster[i].attributes`.
- * Permission checks are the caller's.
+ * A hidden one ("PuG") keeps its characters off the backoffice's roster until it is picked in the
+ * roster's filter. Permission checks are the caller's.
  */
 @Injectable()
 export class GuildAttributesService {
@@ -70,6 +74,7 @@ export class GuildAttributesService {
       id: attribute.id,
       name: attribute.name,
       color: attribute.color as AttributeColor,
+      hidden: attribute.hidden,
       characterIds: attribute.characters.map((link) => link.characterId),
     }));
   }
@@ -77,7 +82,10 @@ export class GuildAttributesService {
   async create(guildId: string, input: AttributeInput): Promise<void> {
     const name = this.name(input.name);
     const color = this.color(input.color);
-    await this.unique(() => this.prisma.guildAttribute.create({ data: { guildId, name, color } }));
+    const hidden = input.hidden === undefined ? false : this.hidden(input.hidden);
+    await this.unique(() =>
+      this.prisma.guildAttribute.create({ data: { guildId, name, color, hidden } }),
+    );
     this.changed(guildId);
   }
 
@@ -86,6 +94,7 @@ export class GuildAttributesService {
     const data = {
       ...(input.name !== undefined ? { name: this.name(input.name) } : {}),
       ...(input.color !== undefined ? { color: this.color(input.color) } : {}),
+      ...(input.hidden !== undefined ? { hidden: this.hidden(input.hidden) } : {}),
     };
     await this.unique(() =>
       this.prisma.guildAttribute.update({ where: { id: attributeId }, data }),
@@ -146,6 +155,11 @@ export class GuildAttributesService {
       throw new BadRequestException('Pick one of the colours.');
     }
     return value as AttributeColor;
+  }
+
+  private hidden(value: unknown): boolean {
+    if (typeof value !== 'boolean') throw new BadRequestException('Hidden is either on or off.');
+    return value;
   }
 
   private async find(guildId: string, attributeId: string): Promise<void> {

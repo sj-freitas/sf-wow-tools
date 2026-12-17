@@ -39,7 +39,26 @@ function ColorPicker({
 }
 
 /**
- * Officers: the guild's attributes — add one (name and colour), rename or recolour one, delete one
+ * A hidden attribute's switch ("PuG"): the roster leaves its characters out until it is picked in
+ * the filter.
+ */
+function HiddenToggle({
+  value,
+  onChange,
+}: {
+  value: boolean;
+  onChange: (hidden: boolean) => void;
+}) {
+  return (
+    <label className="field-toggle">
+      <input type="checkbox" checked={value} onChange={(e) => onChange(e.target.checked)} />
+      <span>Hidden: the roster shows its characters only when it is picked in the filter</span>
+    </label>
+  );
+}
+
+/**
+ * Officers: the guild's attributes — add one (name, colour, hidden or not), change one, delete one
  * (it comes off every character).
  */
 export function ManageAttributesDrawer({
@@ -55,9 +74,11 @@ export function ManageAttributesDrawer({
 }) {
   const [name, setName] = useState('');
   const [color, setColor] = useState<AttributeColor>('blue');
+  const [hidden, setHidden] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
   const [editName, setEditName] = useState('');
   const [editColor, setEditColor] = useState<AttributeColor>('blue');
+  const [editHidden, setEditHidden] = useState(false);
   const [busy, setBusy] = useState(false);
   const { confirm, dialog } = useConfirm();
 
@@ -76,8 +97,11 @@ export function ManageAttributesDrawer({
   const add = (event: FormEvent) => {
     event.preventDefault();
     run(
-      () => createAttribute(guild.id, { name, color }),
-      () => setName(''),
+      () => createAttribute(guild.id, { name, color, hidden }),
+      () => {
+        setName('');
+        setHidden(false);
+      },
     );
   };
 
@@ -101,8 +125,9 @@ export function ManageAttributesDrawer({
             />
           </label>
           <ColorPicker value={color} onChange={setColor} />
+          <HiddenToggle value={hidden} onChange={setHidden} />
           <div className="attribute-form-row">
-            {name.trim() && <AttributeChip name={name.trim()} color={color} />}
+            {name.trim() && <AttributeChip name={name.trim()} color={color} hidden={hidden} />}
             <button type="submit" className="btn btn-primary btn-sm" disabled={busy}>
               Add
             </button>
@@ -124,6 +149,7 @@ export function ManageAttributesDrawer({
                     aria-label="Name"
                   />
                   <ColorPicker value={editColor} onChange={setEditColor} />
+                  <HiddenToggle value={editHidden} onChange={setEditHidden} />
                   <div className="attribute-form-row">
                     <button
                       type="button"
@@ -135,6 +161,7 @@ export function ManageAttributesDrawer({
                             updateAttribute(guild.id, attribute.id, {
                               name: editName,
                               color: editColor,
+                              hidden: editHidden,
                             }),
                           () => setEditing(null),
                         )
@@ -149,10 +176,15 @@ export function ManageAttributesDrawer({
                 </li>
               ) : (
                 <li key={attribute.id} className="attribute-row">
-                  <AttributeChip name={attribute.name} color={attribute.color} />
+                  <AttributeChip
+                    name={attribute.name}
+                    color={attribute.color}
+                    hidden={attribute.hidden}
+                  />
                   <span className="muted">
                     {attribute.characterIds.length} character
                     {attribute.characterIds.length === 1 ? '' : 's'}
+                    {attribute.hidden && ', hidden on the roster'}
                   </span>
                   <span className="attribute-row-actions">
                     <button
@@ -162,6 +194,7 @@ export function ManageAttributesDrawer({
                         setEditing(attribute.id);
                         setEditName(attribute.name);
                         setEditColor(attribute.color);
+                        setEditHidden(attribute.hidden);
                       }}
                     >
                       Edit

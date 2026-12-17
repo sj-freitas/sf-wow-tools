@@ -2980,6 +2980,14 @@ label.btn.disabled {
 .roster-filter-summary > * {
   flex-shrink: 0;
 }
+/* "1 hidden" (characters of a hidden attribute, left out until it is picked): cut short (…) on
+   a narrow phone rather than widen the page. */
+.roster-filter-summary > .roster-filter-hidden {
+  flex-shrink: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 /* The recipes link takes what is left, cut short (…); its length never widens the page. */
 .roster-filter-summary > a {
   flex: 1 1 0;

@@ -706,6 +706,8 @@ export interface GuildAttribute {
   id: string;
   name: string;
   color: AttributeColor;
+  /** Hidden ("PuG"): the roster leaves its characters out until it is picked in the filter. */
+  hidden: boolean;
   /** The roster characters that have it. */
   characterIds: string[];
 }

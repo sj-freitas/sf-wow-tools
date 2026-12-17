@@ -322,6 +322,9 @@ model GuildAttribute {
   guild      Guild                @relation(fields: [guildId], references: [id], onDelete: Cascade)
   name       String
   color      String
+  // Hidden ("PuG"): the backoffice's roster leaves its characters out until it is picked in the
+  // roster's filter.
+  hidden     Boolean              @default(false)
   characters CharacterAttribute[]
   createdAt  DateTime             @default(now()) @map("created_at")
 

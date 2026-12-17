@@ -42,7 +42,7 @@ export class GuildAttributesController {
     return this.attributes.list(guildId);
   }
 
-  /** `name`, `color` (one of ATTRIBUTE_COLORS). */
+  /** `name`, `color` (one of ATTRIBUTE_COLORS), and `hidden` (optional, off by default). */
   @Post('attributes')
   @HttpCode(HttpStatus.NO_CONTENT)
   async create(

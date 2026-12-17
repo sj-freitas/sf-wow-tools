@@ -28,7 +28,16 @@ import {
 } from './types';
 import { useCurrentUrl, useReturnTo } from './useReturnTo';
 import { ClassMark } from './ClassMark';
-import { BinIcon, ChevronIcon, HammerIcon, NoteIcon, PencilIcon, TagIcon, UserIcon } from './Icons';
+import {
+  BinIcon,
+  ChevronIcon,
+  EyeOffIcon,
+  HammerIcon,
+  NoteIcon,
+  PencilIcon,
+  TagIcon,
+  UserIcon,
+} from './Icons';
 import { ImportProfessionsDrawer } from './professions/ImportProfessionsDrawer';
 import { fetchGuildProfessions } from './professions/professionsApi';
 import { ProfessionsDrawer } from './professions/ProfessionsDrawer';
@@ -39,6 +48,7 @@ import { CharacterAttributesDrawer, ManageAttributesDrawer } from './AttributeDr
 import { RowMenu } from './RowMenu';
 import { AttributeChip } from './AttributeChip';
 import { fuzzyWordsScore } from './fuzzy';
+import { withoutHidden } from './rosterHidden';
 import { searchRoster, type RosterRow } from './rosterSearch';
 import { useConfirm } from './useConfirm';
 import { characterPagePath, guildPath } from './guildPath';
@@ -333,7 +343,10 @@ export function RosterPage({ guild, currentUser }: Props) {
   // Search, attribute and role filters, kept in the address (`?q=warr&attr=Switcher&role=TANK`)
   // like the order, so a filtered roster can be linked to and is still filtered when you return.
   const picked = params.getAll('attr').filter((name) => attributes.some((a) => a.name === name));
-  const withPicked = rows.filter(({ character }) =>
+  // A hidden attribute's characters ("PuG") are left out until it is picked.
+  const listed = withoutHidden(rows, attributes, picked);
+  const hiddenCount = rows.length - listed.length;
+  const withPicked = listed.filter(({ character }) =>
     picked.every((name) => attributesOf(character.id).some((a) => a.name === name)),
   );
   const pickedRoles = params
@@ -646,7 +659,11 @@ export function RosterPage({ guild, currentUser }: Props) {
                       }
                       onClick={() => toggleAttribute(attribute.name)}
                     >
-                      <AttributeChip name={attribute.name} color={attribute.color} />
+                      <AttributeChip
+                        name={attribute.name}
+                        color={attribute.color}
+                        hidden={attribute.hidden}
+                      />
                     </button>
                   ))}
                 </span>
@@ -656,9 +673,14 @@ export function RosterPage({ guild, currentUser }: Props) {
             <div className="roster-filter-summary">
               <span className="muted">
                 {filtering
-                  ? `${shown.length} of ${rows.length} characters`
-                  : `${rows.length} character${rows.length === 1 ? '' : 's'}`}
+                  ? `${shown.length} of ${listed.length} characters`
+                  : `${listed.length} character${listed.length === 1 ? '' : 's'}`}
               </span>
+              {hiddenCount > 0 && (
+                <span className="muted roster-filter-hidden">
+                  <EyeOffIcon /> {hiddenCount} hidden
+                </span>
+              )}
               {matchingRecipes > 0 && (
                 <Link
                   to={`${guildPath(guild, 'professions')}?q=${encodeURIComponent(query)}`}
