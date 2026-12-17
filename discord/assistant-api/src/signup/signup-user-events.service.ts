@@ -13,7 +13,7 @@ import { RealtimeService } from '../realtime/realtime.service';
 import { parseSnowflake } from '../tasks/post-task';
 import { isMarker, readLines } from './assignment-lines';
 import { storedBlessings } from './signup-blessings';
-import { EVENT_KINDS, isEventKind } from './event-kinds';
+import { isEventKind, layoutOf } from './event-kinds';
 import { SignupAccessService } from './signup-access.service';
 import { SignupAssignmentsService } from './signup-assignments.service';
 import { describeCriteria, parseCriteria, reasonFor, type Criteria } from './signup-criteria';
@@ -39,6 +39,7 @@ import {
   type SignupViewer,
 } from './signup-rules';
 import { localParts, parseEventStart, parseInviteTime, resolveTimezone } from './signup-time';
+import { teamsOf } from './teams';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -244,8 +245,9 @@ export class SignupUserEventsService {
     return {
       id: event.id,
       kind: event.kind,
-      // What this kind of event has: groups, assignments, characters (event-kinds.ts).
-      layout: EVENT_KINDS[event.kind],
+      // What this kind of event has: groups (as many as its raid size takes), assignments,
+      // characters (event-kinds.ts).
+      layout: layoutOf(event),
       title: event.title,
       description: event.description,
       location: event.location,
@@ -292,6 +294,18 @@ export class SignupUserEventsService {
       // Raid roles: the leader (its creator unless changed) and the master looter (or null).
       leaderDiscordUserId: event.leaderDiscordUserId ?? event.createdByDiscordId,
       masterLooterDiscordUserId: event.masterLooterDiscordUserId,
+      // Every team, in order (one unless the event is split, teams.ts): its setup post and raid
+      // roles. The ones above are team 1's. A later team's leader is null until someone is picked.
+      teams: teamsOf(event).map((team) => ({
+        team: team.number,
+        setupPostUrl: team.setupMessageId
+          ? messageUrl(event.serverId, event.channelId, team.setupMessageId)
+          : null,
+        setupMentions: team.setupMentions,
+        setupShowsBench: team.setupShowsBench,
+        leaderDiscordUserId: team.leaderDiscordUserId,
+        masterLooterDiscordUserId: team.masterLooterDiscordUserId,
+      })),
       // The setup's Pally Power config, by sign-up (signup-blessings.ts); {} when it has none.
       blessings: storedBlessings(event.blessings, new Set(event.entries.map((entry) => entry.id))),
       permissions: {
@@ -310,6 +324,8 @@ export class SignupUserEventsService {
       myCharacters,
       assignments: assignments.map((assignment) => ({
         id: assignment.id,
+        // The team it is for, in a split event; 1 otherwise.
+        team: assignment.team,
         scope: assignment.scope,
         scopeLabel: assignment.scopeLabel,
         title: assignment.title,
@@ -328,10 +344,11 @@ export class SignupUserEventsService {
   }
 
   /**
-   * Saves the event's setup without posting anything: `groups[i]` is group i + 1, its sign-up ids
-   * in place order, and every other sign-up goes to the bench. The raid roles stay as they are.
-   * Officers and the event's owner, as on the website. Saving edits a setup already posted in
-   * Discord, so that is refused unless `updatePosted` is set.
+   * Saves one team's setup (team 1 unless the event is split) without posting anything:
+   * `groups[i]` is group i + 1, its sign-up ids in place order, and everyone else who was in that
+   * team goes to the bench; the other teams stay as they are (someone moved from one is taken out
+   * of it). The raid roles stay as they are. Officers and the event's owner, as on the website.
+   * Saving edits a setup already posted in Discord, so that is refused unless `updatePosted` is set.
    */
   async saveSetup(
     user: SignupUser,
@@ -339,6 +356,7 @@ export class SignupUserEventsService {
     eventId: string,
     groups: readonly (readonly string[])[],
     updatePosted = false,
+    team = 1,
   ) {
     const { viewer } = await this.context(user, guildId);
     if (!UUID.test(eventId)) throw new BadRequestException('Unknown event.');
@@ -348,29 +366,52 @@ export class SignupUserEventsService {
     if (!canOrganizeEvent(viewer, event)) {
       throw new ForbiddenException('Only Officers and the event’s owner can do that.');
     }
-    if (event.setupMessageId && !updatePosted) {
+    const setup = teamsOf(event).find((t) => t.number === team);
+    if (!setup) {
       throw new BadRequestException(
-        'This event’s setup is posted in Discord, and saving would edit that message. Pass updatePostedSetup: true to do it anyway.',
+        `This event has ${teamsOf(event).length} team(s): pick one of them.`,
+      );
+    }
+    if (setup.setupMessageId && !updatePosted) {
+      throw new BadRequestException(
+        'This setup is posted in Discord, and saving would edit that message. Pass updatePostedSetup: true to do it anyway.',
       );
     }
     const placements: Placement[] = groups.flatMap((ids, index) =>
-      ids.map((entryId, slot) => ({ entryId, group: index + 1, slot })),
+      ids.map((entryId, slot) => ({ entryId, team, group: index + 1, slot })),
     );
-    await this.entries.savePlacements(event, placements);
+    // The other teams' places stay, without anyone now placed in this team.
+    const moved = new Set(placements.map((placement) => placement.entryId));
+    const others: Placement[] = event.entries
+      .filter(
+        (entry) =>
+          entry.groupNumber !== null &&
+          entry.team !== team &&
+          entry.status !== 'ABSENT' &&
+          !moved.has(entry.id),
+      )
+      .map((entry) => ({
+        entryId: entry.id,
+        team: entry.team,
+        group: entry.groupNumber,
+        slot: entry.groupSlot,
+      }));
+    await this.entries.savePlacements(event, [...others, ...placements]);
     // What was saved, by name: each group in place order, then the bench (absent left out).
     const byId = new Map(event.entries.map((entry) => [entry.id, entry]));
     const nameOf = (entryId: string) => {
       const entry = byId.get(entryId);
       return entry?.character ? formatCharacterName(entry.character) : (entry?.discordName ?? '');
     };
-    const placed = new Set(placements.map((placement) => placement.entryId));
+    const placed = new Set([...others, ...placements].map((placement) => placement.entryId));
     return {
+      team,
       groups: groups.map((ids, index) => ({ group: index + 1, names: ids.map(nameOf) })),
       bench: event.entries
         .filter((entry) => entry.status !== 'ABSENT' && !placed.has(entry.id))
         .map((entry) => nameOf(entry.id)),
-      setupPostUrl: event.setupMessageId
-        ? messageUrl(event.serverId, event.channelId, event.setupMessageId)
+      setupPostUrl: setup.setupMessageId
+        ? messageUrl(event.serverId, event.channelId, setup.setupMessageId)
         : null,
     };
   }

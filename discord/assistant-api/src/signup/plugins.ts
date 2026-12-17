@@ -45,7 +45,7 @@ export interface PluginResult {
     lines: AssignmentLine[];
     mentions: boolean;
   }[];
-  /** entry id -> group 1-8 and place 0-4; left out = leave the setup alone. */
+  /** entry id -> group 1..(raid size / 5) and place 0-4; left out = leave the setup alone. */
   placements?: { entryId: string; group: number | null; slot: number | null }[];
 }
 

@@ -35,6 +35,8 @@ export const toEntryDto = (
   note: withNote ? entry.note : null,
   groupNumber: entry.groupNumber,
   groupSlot: entry.groupSlot,
+  // Whose groups those are in a split event (teams.ts); 1 otherwise, and on the bench.
+  team: entry.team,
   assist: entry.assist,
   criteriaReason,
   /** When they first answered: the order of the sign-up numbers. */

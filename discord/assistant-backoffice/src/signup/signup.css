@@ -1124,3 +1124,12 @@
   height: 14px;
   margin: 0;
 }
+
+/* A split event's teams (TeamTabs), above the raid setup and the assignments, with the setup's
+   team buttons after them; they wrap rather than scroll. */
+.team-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}

@@ -19,7 +19,10 @@ export interface EventKindConfig {
   hasAssignments: boolean;
   /** The setup has raid roles: a leader, assists and a master looter (listed under the groups). */
   hasRaidRoles: boolean;
-  /** How many groups the setup has, and how many places each; null = no limit. */
+  /**
+   * How many groups the setup has, and how many places each; null = no limit. A raid's count here
+   * is the most it has (40 people): an event's own is `layoutOf`, from its raid size.
+   */
   groupCount: number;
   groupSize: number | null;
   /** "Group" (Group 1, Group 2, …); with a single group, its name alone ("Invited"). */
@@ -56,6 +59,21 @@ export const EVENT_KIND_IDS = Object.keys(EVENT_KINDS) as SignupEventKind[];
 export const isEventKind = (value: unknown): value is SignupEventKind =>
   typeof value === 'string' && Object.hasOwn(EVENT_KINDS, value);
 
-/** "Group 3", or the single group's name ("Invited"). */
+/**
+ * An event's setup as it is laid out: its kind's, with as many groups of 5 as its raid size takes
+ * (Sérgio, 2026-12-17: "change the number of groups to be based on the raid size"): 1 for 5, 2
+ * for 10, 4 for 20, 8 for 40. A members event keeps its one unlimited list. A split event has
+ * this many groups in each team (`teams.ts`).
+ */
+export function layoutOf(event: { kind: SignupEventKind; raidSize: number }): EventKindConfig {
+  const kind = EVENT_KINDS[event.kind];
+  if (kind.groupSize === null) return kind;
+  return { ...kind, groupCount: Math.max(1, Math.ceil(event.raidSize / kind.groupSize)) };
+}
+
+/**
+ * "Group 3", or the one unlimited list's name ("Invited"). A 5-man raid's single group is still
+ * "Group 1".
+ */
 export const groupLabel = (kind: EventKindConfig, group: number): string =>
-  kind.groupCount === 1 ? kind.groupName : `${kind.groupName} ${group}`;
+  kind.groupSize === null ? kind.groupName : `${kind.groupName} ${group}`;

@@ -23,7 +23,14 @@ import { ClassMark } from '../ClassMark';
 import { useClassColor } from '../classColor';
 import { MultiSelect } from '../MultiSelect';
 import { RoleMark } from '../RoleMark';
-import { ROLE_CATEGORIES, ROLE_NAME, entryName, errorText, formatEventTime } from './labels';
+import {
+  ROLE_CATEGORIES,
+  ROLE_NAME,
+  entryName,
+  errorText,
+  formatEventTime,
+  teamLabel,
+} from './labels';
 import { StatusIcon } from './StatusIcon';
 import { toAddonSetup, type AddonExport } from './addonExport';
 import { AddonExportDialog } from './AddonExportDialog';
@@ -32,14 +39,18 @@ import { blessingsOf, isPaladin, type Blessings } from './blessings';
 import { planBlessings } from './blessingPlan';
 import { describeRaidAssignments, describeTotems } from './raids.ts';
 import { useGames } from '../game';
-import { describePick, pickRaid, raidGroupCount, type Candidate } from './raidComposition.ts';
+import { describePick, pickRaid, type Candidate } from './raidComposition.ts';
 import { arrangeGroups, describeArrangement } from './raidGroups.ts';
 import { RAID_GROUP_RULES } from './raidGroupRules.ts';
 import { RoleSwitchDialog } from './RoleSwitchDialog';
+import { TeamTabs } from './TeamTabs';
 import {
+  MAX_TEAMS,
+  addTeam,
   fetchOfficerEntries,
   postSetup,
   removeSetupPost,
+  removeTeam,
   runRaidAssignments,
   saveSetup,
   setEntryRole,
@@ -52,15 +63,25 @@ import { Select } from '../Select';
 /** How long after the last change the setup is saved (a few quick drags make one save). */
 const SAVE_DELAY_MS = 700;
 
-/** entry id -> its place; people not in it are on the bench. */
-type Places = Record<string, { group: number; slot: number }>;
+/** entry id -> its place (whose team's groups); people not in it are on the bench. */
+type Places = Record<string, { team: number; group: number; slot: number }>;
 
 const placesOf = (entries: Entry[]): Places =>
   Object.fromEntries(
     entries
       .filter((entry) => entry.groupNumber !== null && entry.groupSlot !== null)
-      .map((entry) => [entry.id, { group: entry.groupNumber!, slot: entry.groupSlot! }]),
+      .map((entry) => [
+        entry.id,
+        { team: entry.team ?? 1, group: entry.groupNumber!, slot: entry.groupSlot! },
+      ]),
   );
+
+/** Each team's leader or master looter (team 1's leader is never null), by team. */
+type TeamRoles = Record<number, string | null>;
+const leadersOf = (event: SignupEvent): TeamRoles =>
+  Object.fromEntries(event.teams.map((t) => [t.team, t.leaderDiscordUserId]));
+const lootersOf = (event: SignupEvent): TeamRoles =>
+  Object.fromEntries(event.teams.map((t) => [t.team, t.masterLooterDiscordUserId]));
 
 const ROLE_ORDER = ROLE_CATEGORIES.map((category) => category.role);
 /** The counts above the groups, in the sign-up post's order. */
@@ -84,19 +105,28 @@ const benchOrder = (a: Entry, b: Entry) =>
   entryName(a).localeCompare(entryName(b));
 
 /**
- * The raid setup: drag signed-up characters into groups 1-8 (five places each); whoever isn't in
- * a group is on the bench. On a phone, tap someone and then tap a place. Every change saves by
- * itself a moment later (no Save button), which also updates the posted setup in Discord, and
- * shows on everyone's open event page: the page reloads on any change to the event (EventPage's
- * realtime subscription), and the editor takes the saved setup whenever it has nothing unsaved.
+ * The raid setup: drag signed-up characters into the groups (five places each, as many groups as
+ * the raid size takes: 4 for a 20-man); whoever isn't in a group is on the bench. On a phone, tap
+ * someone and then tap a place. Every change saves by itself a moment later (no Save button),
+ * which also updates the posted setup in Discord, and shows on everyone's open event page: the
+ * page reloads on any change to the event (EventPage's realtime subscription), and the editor
+ * takes the saved setup whenever it has nothing unsaved.
+ *
+ * A raid can be split into teams ("Split this event"): `team` is the one shown, each with its own
+ * groups, raid roles, Pally Power, setup post and assignments. The sign-ups and the bench are
+ * shared, and someone in one team's groups is in no other's.
  */
 export function SetupEditor({
   guild,
   event,
+  team,
+  onTeam,
   onChanged,
 }: {
   guild: Guild;
   event: SignupEvent;
+  team: number;
+  onTeam: (team: number) => void;
   onChanged: () => Promise<unknown>;
 }) {
   // Absent people can't be placed; everyone else who answered can.
@@ -140,12 +170,34 @@ export function SetupEditor({
       document.removeEventListener('keydown', escape);
     };
   }, [menuFor]);
-  const [mention, setMention] = useState(event.setupMentions);
-  const [showBench, setShowBench] = useState(event.setupShowsBench);
-  // Raid roles, saved with the setup: who leads (its creator unless changed), who is master
-  // looter, and who has assist (Officers get it when they sign up).
-  const [leader, setLeader] = useState(event.leaderDiscordUserId);
-  const [masterLooter, setMasterLooter] = useState(event.masterLooterDiscordUserId);
+  // The team shown, and how its setup is posted (ticked here until posted, per team).
+  const teamCount = event.teams.length;
+  const shown = event.teams.find((t) => t.team === team) ?? event.teams[0];
+  const split = teamCount > 1;
+  const [mentions, setMentions] = useState<Record<number, boolean>>({});
+  const [benches, setBenches] = useState<Record<number, boolean>>({});
+  const mention = mentions[team] ?? shown.setupMentions;
+  const showBench = benches[team] ?? shown.setupShowsBench;
+  // Raid roles, saved with the setup: who leads each team (team 1: its creator unless changed;
+  // a later team: nobody until picked), who is its master looter, and who has assist (Officers
+  // get it when they sign up).
+  const [leaders, setLeaders] = useState<TeamRoles>(() => leadersOf(event));
+  const [looters, setLooters] = useState<TeamRoles>(() => lootersOf(event));
+  // A team added since (its roles aren't in the state yet) has the saved ones.
+  const leaderOf = (n: number) =>
+    n in leaders
+      ? leaders[n]
+      : (event.teams.find((t) => t.team === n)?.leaderDiscordUserId ?? null);
+  const looterOf = (n: number) =>
+    n in looters
+      ? looters[n]
+      : (event.teams.find((t) => t.team === n)?.masterLooterDiscordUserId ?? null);
+  const leader = leaderOf(team);
+  const masterLooter = looterOf(team);
+  const setLeader = (discordUserId: string | null) =>
+    setLeaders((current) => ({ ...current, [team]: discordUserId }));
+  const setMasterLooter = (discordUserId: string | null) =>
+    setLooters((current) => ({ ...current, [team]: discordUserId }));
   const [assists, setAssists] = useState<string[]>(() =>
     event.entries.filter((entry) => entry.assist).map((entry) => entry.id),
   );
@@ -175,22 +227,19 @@ export function SetupEditor({
   // the page there, and closes once its name scrolls out of the bench.
   const closeMenu = useCallback(() => setMenuFor(null), []);
   useMenuOverScroller(menu, menuFor, closeMenu);
-  // How many groups and places, from the event's kind: 8 groups of 5 for a raid, one unlimited
-  // "Invited" list for a members event.
+  // How many groups and places: for a raid, groups of 5, as many as its size takes (4 for a
+  // 20-man), in each team; one unlimited "Invited" list for a members event.
   const { groupCount, groupSize, groupName } = event.layout;
-  const groupTitle = (group: number) => (groupCount === 1 ? groupName : `${groupName} ${group}`);
+  const groupTitle = (group: number) => (groupSize === null ? groupName : `${groupName} ${group}`);
   const groups = Array.from({ length: groupCount }, (_, i) => i + 1);
-  // The groups that make the raid at its size (1–4 in a 20-man); anyone in a later one stands by.
-  const raidGroups =
-    groupSize === null ? groupCount : raidGroupCount(event.raidSize, groupSize, groupCount);
 
   // Someone signed up or changed meanwhile: take the saved setup, or (with unsaved changes) keep
   // ours, dropping anyone who left or became absent.
   useEffect(() => {
     if (!dirty) {
       setPlaces(placesOf(signedUp));
-      setLeader(event.leaderDiscordUserId);
-      setMasterLooter(event.masterLooterDiscordUserId);
+      setLeaders(leadersOf(event));
+      setLooters(lootersOf(event));
       setAssists(event.entries.filter((entry) => entry.assist).map((entry) => entry.id));
       return;
     }
@@ -202,18 +251,34 @@ export function SetupEditor({
   }, [signedUp]);
 
   const byId = new Map(people.map((entry) => [entry.id, entry]));
-  // The leader already leads: never also an assist (an Officer who creates the event gets both).
-  const assistIds = assists.filter((id) => byId.has(id) && byId.get(id)!.discordUserId !== leader);
-  const chooseLeader = (discordUserId: string) => {
+  // A leader already leads: never also an assist (an Officer who creates the event gets both).
+  const teamLeaders = new Set(event.teams.map((t) => leaderOf(t.team)));
+  const assistIds = assists.filter(
+    (id) => byId.has(id) && !teamLeaders.has(byId.get(id)!.discordUserId),
+  );
+  const chooseLeader = (discordUserId: string | null) => {
     setLeader(discordUserId);
     setAssists((current) => current.filter((id) => byId.get(id)?.discordUserId !== discordUserId));
   };
+  /** In another team's groups: not on this team's bench, nor in its pick. */
+  const elsewhere = (entryId: string) => (places[entryId]?.team ?? team) !== team;
   const at = (group: number, slot: number) =>
-    Object.entries(places).find(([, p]) => p.group === group && p.slot === slot)?.[0] ?? null;
+    Object.entries(places).find(
+      ([, p]) => p.team === team && p.group === group && p.slot === slot,
+    )?.[0] ?? null;
+  // The bench is everyone in no team's groups: the teams share it.
   const bench = people.filter((entry) => !places[entry.id]).sort(benchOrder);
-  // How many of each role are in the groups so far.
-  const placed = people.filter((entry) => places[entry.id]);
+  // How many of each role are in this team's groups so far.
+  const placed = people.filter((entry) => places[entry.id]?.team === team);
   const roleCount = (role: Role) => placed.filter((entry) => entry.role === role).length;
+  // This team's Pally Power config (its paladins'), and the other teams' that it keeps.
+  const otherBlessings = (current: Blessings, where: Places): Blessings =>
+    Object.fromEntries(
+      Object.entries(current).filter(([id]) => where[id] && where[id].team !== team),
+    );
+  const teamBlessings: Blessings = Object.fromEntries(
+    Object.entries(blessings).filter(([id]) => !elsewhere(id)),
+  );
 
   const edited = () => {
     setDirty(true);
@@ -235,9 +300,9 @@ export function SetupEditor({
       const next = { ...current };
       const from = next[entryId];
       const occupant = Object.entries(next).find(
-        ([id, p]) => id !== entryId && p.group === group && p.slot === slot,
+        ([id, p]) => id !== entryId && p.team === team && p.group === group && p.slot === slot,
       )?.[0];
-      next[entryId] = { group, slot };
+      next[entryId] = { team, group, slot };
       if (occupant) {
         if (from) next[occupant] = from;
         else delete next[occupant];
@@ -252,7 +317,7 @@ export function SetupEditor({
       return next;
     });
 
-  /** Fills the empty places, in group order, from the bench (tanks and healers first). */
+  /** Fills this team's empty places, in group order, from the bench (tanks and healers first). */
   const fill = () =>
     change((current) => {
       const next = { ...current };
@@ -260,39 +325,46 @@ export function SetupEditor({
       for (let group = 1; group <= groupCount; group++) {
         // An unlimited group takes everyone left (the loop ends when the bench is empty).
         for (let slot = 0; slot < (groupSize ?? Infinity); slot++) {
-          const taken = Object.values(next).some((p) => p.group === group && p.slot === slot);
+          const taken = Object.values(next).some(
+            (p) => p.team === team && p.group === group && p.slot === slot,
+          );
           const person = waiting.shift();
           if (!person) return next;
           if (taken) waiting.unshift(person);
-          else next[person.id] = { group, slot };
+          else next[person.id] = { team, group, slot };
         }
       }
       return next;
     });
 
+  /** Empties this team's groups onto the bench. */
+  const clear = () =>
+    change((current) =>
+      Object.fromEntries(Object.entries(current).filter(([, p]) => p.team !== team)),
+    );
+
   /**
-   * Autosort (autosort.md): fills the groups up to the event's raid size from the bench by the
-   * composition it wants (raidComposition.ts: Officers first, then the event's own pseudo-random
+   * Autosort (autosort.md): fills this team's groups up to the event's raid size from the bench
+   * (never taking anyone from another team) by the composition it wants (raidComposition.ts: Officers first, then the event's own pseudo-random
    * order), asking before it switches anyone's role to fill a tank or healer place; rearranges the
    * groups by `RAID_GROUP_RULES`; works the Pally Power config out from them; and writes which
-   * shaman drops which raid totem as the event's Totems assignment, over the one it wrote before,
+   * shaman drops which raid totem as the team's Totems assignment, over the one it wrote before,
    * and the assignments of the raid the event's location names, one per boss: the API works both
-   * out (`assistant-api/src/game/raid-scripts`), and redoes them when someone with a job signs off. Then says over the page how
-   * it all came out. The groups save like a drag.
+   * out (`assistant-api/src/game/raid-scripts`), and redoes them when someone with a job signs
+   * off. Then says over the page how it all came out. The groups save like a drag.
    */
   const autosort = async () => {
     if (groupSize === null) return;
     setSorting(true);
     try {
-      // Anyone in a group past the raid's (5 on in a 20-man) stands by: left where they are, and
-      // out of the pick, the sort, Pally Power, the totems and the raid's scripts.
-      const inRaid = (entry: Entry) => (places[entry.id]?.group ?? Infinity) <= raidGroups;
-      const standingBy = people.filter((entry) => places[entry.id] && !inRaid(entry));
-      const standbyPlaces: Places = Object.fromEntries(
-        standingBy.map((entry) => [entry.id, places[entry.id]]),
+      // This team's groups, and the bench: anyone in another team's groups stays there, out of
+      // the pick, the sort, Pally Power, the totems and the raid's scripts.
+      const inRaid = (entry: Entry) => places[entry.id]?.team === team;
+      const otherPlaces: Places = Object.fromEntries(
+        Object.entries(places).filter(([, p]) => p.team !== team),
       );
       // Officers come first, so ask who they are, only when the bench has anyone to pick.
-      const room = event.raidSize > people.filter(inRaid).length && bench.length > 0;
+      const room = event.raidSize > placed.length && bench.length > 0;
       const officers = new Set(
         room
           ? (await fetchOfficerEntries(guild.id, event.id).catch(() => ({ entryIds: [] }))).entryIds
@@ -300,7 +372,7 @@ export function SetupEditor({
       );
       const candidates = (list: readonly Entry[]): Candidate[] =>
         list
-          .filter((entry) => !standbyPlaces[entry.id])
+          .filter((entry) => !otherPlaces[entry.id])
           .map((entry) => ({
             id: entry.id,
             role: entry.role,
@@ -308,7 +380,7 @@ export function SetupEditor({
             status: entry.status,
             placed: inRaid(entry),
           }));
-      let roster: Entry[] = people;
+      let roster: Entry[] = people.filter((entry) => !otherPlaces[entry.id]);
       const pickFrom = (list: readonly Entry[]) =>
         pickRaid({ people: candidates(list), officers, seed: event.id, size: event.raidSize });
       let pick = pickFrom(roster);
@@ -347,7 +419,7 @@ export function SetupEditor({
           group: places[entry.id]?.group ?? null,
         })),
         groupSize,
-        raidGroups,
+        groupCount,
       );
       const inGroups = arranged.flat().map((id) => rosterById.get(id)!);
 
@@ -357,28 +429,38 @@ export function SetupEditor({
           ? planBlessings(inGroups, blessingsOf(games, guild.gameVersion))
           : null;
       const arrangedPlaces: Places = {
-        ...standbyPlaces,
+        ...otherPlaces,
         ...Object.fromEntries(
-          arranged.flatMap((ids, group) => ids.map((id, slot) => [id, { group: group + 1, slot }])),
+          arranged.flatMap((ids, group) =>
+            ids.map((id, slot) => [id, { team, group: group + 1, slot }]),
+          ),
         ),
       };
       change(() => arrangedPlaces);
-      if (blessingPlan) setBlessings(blessingPlan.blessings);
+      // The other teams' paladins keep theirs.
+      if (blessingPlan) {
+        setBlessings((current) => ({
+          ...otherBlessings(current, arrangedPlaces),
+          ...blessingPlan.blessings,
+        }));
+      }
 
-      // The Totems assignment and the raid's own: the API hands the raid totems out to the
-      // shamans, and runs the scripts of the raid the event's location names on these groups, one
-      // assignment per boss. Asks first before replacing any edited by hand.
+      // The team's Totems assignment and the raid's own: the API hands the raid totems out to
+      // its shamans, and runs the scripts of the raid the event's location names on its groups,
+      // one assignment per boss. Asks first before replacing any edited by hand.
       let raidNote = '';
       if (event.layout.hasAssignments) {
         const raidInput = (replaceEdited: boolean) => ({
           placements: roster.map((entry) => ({
             entryId: entry.id,
+            team: arrangedPlaces[entry.id]?.team ?? team,
             group: arrangedPlaces[entry.id]?.group ?? null,
             slot: arrangedPlaces[entry.id]?.slot ?? null,
             // A switch just made may not be saved yet.
             role: entry.role,
           })),
           replaceEdited,
+          team,
         });
         let raidResult = await runRaidAssignments(guild.id, event.id, raidInput(false));
         if (
@@ -398,9 +480,6 @@ export function SetupEditor({
       showToast(
         [
           describePick(pick, event.raidSize),
-          standingBy.length > 0
-            ? `${standingBy.length === 1 ? '1 person' : `${standingBy.length} people`} after group ${raidGroups} left out (standing by).`
-            : '',
           describeArrangement(results),
           blessingPlan ? 'Pally Power set from the groups.' : '',
           raidNote,
@@ -427,9 +506,13 @@ export function SetupEditor({
   const placements = (): Placement[] =>
     people.map((entry) => ({
       entryId: entry.id,
+      team: places[entry.id]?.team ?? 1,
       group: places[entry.id]?.group ?? null,
       slot: places[entry.id]?.slot ?? null,
     }));
+  // Someone who left or became absent can't stay master looter, nor lead a later team.
+  const signedUpOrNull = (discordUserId: string | null) =>
+    discordUserId && people.some((p) => p.discordUserId === discordUserId) ? discordUserId : null;
   // Members events have no raid roles: only the placements go.
   const save = () => {
     const saved = latest.current;
@@ -440,12 +523,16 @@ export function SetupEditor({
       !event.layout.hasRaidRoles
         ? undefined
         : {
-            leaderDiscordUserId: leader,
-            // Someone who left or became absent can't stay master looter.
-            masterLooterDiscordUserId:
-              masterLooter && people.some((p) => p.discordUserId === masterLooter)
-                ? masterLooter
-                : null,
+            // Team 1 always has one (its creator unless changed).
+            leaderDiscordUserId: leaderOf(1) ?? event.leaderDiscordUserId,
+            masterLooterDiscordUserId: signedUpOrNull(looterOf(1)),
+            teams: event.teams
+              .filter((t) => t.team > 1)
+              .map((t) => ({
+                team: t.team,
+                leaderDiscordUserId: signedUpOrNull(leaderOf(t.team)),
+                masterLooterDiscordUserId: signedUpOrNull(looterOf(t.team)),
+              })),
             assistEntryIds: assistIds,
             blessings,
           },
@@ -465,22 +552,28 @@ export function SetupEditor({
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `save` reads this render's state
   }, [version]);
-  // What is on screen, saved or not.
+  // What is on screen, saved or not: the team shown, its groups, roles and assignments.
   const exportForAddon = () =>
     setExported(
       toAddonSetup({
-        title: event.title,
+        title: split ? `${event.title} · ${teamLabel(team)}` : event.title,
         when: formatEventTime(event.startsAt, event.timezone),
         startsAt: event.startsAt,
         invitesAt: event.invitesAt,
         entries: people,
-        places,
+        places: Object.fromEntries(
+          Object.entries(places)
+            .filter(([, p]) => p.team === team)
+            .map(([id, p]) => [id, { group: p.group, slot: p.slot }]),
+        ),
         groupCount,
         leaderDiscordUserId: leader,
         masterLooterDiscordUserId: masterLooter,
         assistEntryIds: assistIds,
-        blessings,
-        assignments: event.layout.hasAssignments ? event.assignments : [],
+        blessings: teamBlessings,
+        assignments: event.layout.hasAssignments
+          ? event.assignments.filter((assignment) => assignment.team === team)
+          : [],
       }),
     );
   const changeRoles = (update: () => void) => {
@@ -633,6 +726,37 @@ export function SetupEditor({
     );
   };
 
+  // Splitting: raids only (groups of 5 and raid roles), never an archived event.
+  const canSplit = event.layout.hasRaidRoles && groupSize !== null && event.archivedAt === null;
+  const splitTitle =
+    'Adds a team with its own groups, leader, Pally Power, setup post and assignments. The sign-ups and the bench are shared.';
+  const addTeamNow = () =>
+    run(async () => {
+      if (dirty) await save();
+      const { team: added } = await addTeam(guild.id, event.id);
+      onTeam(added);
+    });
+  // Only the last team goes, once what is on screen is saved (its places would be saved after).
+  const removeTeamNow = () =>
+    void confirm({
+      title: `Remove ${teamLabel(team)}?`,
+      message: `Its players go back to the bench, and its assignments are deleted, with its messages in Discord. ${team === 2 ? 'Team 1 stays' : 'The other teams stay'} as ${team === 2 ? 'it is' : 'they are'}.`,
+      confirmLabel: 'Remove team',
+      danger: true,
+    }).then(
+      (ok) =>
+        ok &&
+        run(async () => {
+          const removed = team;
+          await removeTeam(guild.id, event.id, removed);
+          // Its players are on the bench now, before the reload says so.
+          setPlaces((current) =>
+            Object.fromEntries(Object.entries(current).filter(([, p]) => p.team !== removed)),
+          );
+          onTeam(removed - 1);
+        }),
+    );
+
   const chip = (entry: Entry) => (
     <div key={entry.id} className="setup-chip-wrap">
       {chipButton(entry)}
@@ -713,10 +837,41 @@ export function SetupEditor({
           guild={guild}
           placed={placed}
           everyone={people}
-          blessings={blessings}
-          onChange={(next) => changeRoles(() => setBlessings(next))}
+          blessings={teamBlessings}
+          onChange={(next) =>
+            changeRoles(() =>
+              setBlessings((current) => ({ ...otherBlessings(current, places), ...next })),
+            )
+          }
           onClose={() => setPallyPower(false)}
         />
+      )}
+      {/* A split event's teams, and adding or removing one. */}
+      {split && (
+        <TeamTabs count={teamCount} team={team} onTeam={onTeam}>
+          {canSplit && teamCount < MAX_TEAMS && (
+            <button
+              type="button"
+              className="btn btn-sm"
+              disabled={busy}
+              onClick={addTeamNow}
+              title={splitTitle}
+            >
+              + Team
+            </button>
+          )}
+          {team === teamCount && (
+            <button
+              type="button"
+              className="btn btn-sm btn-danger"
+              disabled={busy || dirty || saving}
+              title={dirty || saving ? 'Saving the setup first…' : undefined}
+              onClick={removeTeamNow}
+            >
+              Remove {teamLabel(team)}
+            </button>
+          )}
+        </TeamTabs>
       )}
       <div className="tasks-head">
         <div className="settings-actions">
@@ -741,10 +896,10 @@ export function SetupEditor({
           <button
             type="button"
             className="btn btn-sm"
-            onClick={() => change(() => ({}))}
-            disabled={Object.keys(places).length === 0}
+            onClick={clear}
+            disabled={placed.length === 0}
           >
-            {groupCount === 1 ? 'Clear' : 'Clear groups'}
+            {groupSize === null ? 'Clear' : 'Clear groups'}
           </button>
           {/* Pally Power: only worth opening once a paladin is in the groups. */}
           {event.layout.hasRaidRoles && placed.some(isPaladin) && (
@@ -771,6 +926,18 @@ export function SetupEditor({
               Export for addon
             </button>
           )}
+          {/* More than one raid from these sign-ups: a second team (then more from its tabs). */}
+          {canSplit && !split && (
+            <button
+              type="button"
+              className="btn btn-sm"
+              disabled={busy}
+              onClick={addTeamNow}
+              title={splitTitle}
+            >
+              Split this event
+            </button>
+          )}
           {/* No Save button: what's on screen saves by itself (see `version`). */}
           <span className="muted setup-save-status" role="status">
             {saving ? <InlineSpinner label="Saving…" /> : dirty ? 'Unsaved…' : 'Saved'}
@@ -783,11 +950,13 @@ export function SetupEditor({
             {event.layout.hasRaidRoles && ', and set their raid roles'}. Changes save by themselves
             and show for everyone with this event open.
             {event.layout.usesCharacters &&
-              ` Autosort fills the groups up to the event's raid size (${event.raidSize}) from the bench, Officers first, with the tanks, healers and DPS that size wants; short of tanks or healers, it asks before switching someone whose character also plays one. It keeps who is already in the raid's groups (${raidGroups === 1 ? 'group 1' : `groups 1–${raidGroups}`} for ${event.raidSize}); anyone in a later group stands by, left where they are and given nothing. Then it rearranges the groups, most important first: ${RAID_GROUP_RULES.map(
+              ` There are as many groups as the raid size takes (${groupCount === 1 ? '1 group' : `${groupCount} groups`} of ${groupSize ?? 5} for ${event.raidSize}). Autosort fills them up to that size from the bench, Officers first, with the tanks, healers and DPS that size wants; short of tanks or healers, it asks before switching someone whose character also plays one. It keeps who is already in the groups. Then it rearranges the groups, most important first: ${RAID_GROUP_RULES.map(
                 (rule, i) => `(${i + 1}) ${rule.why}`,
               ).join(
                 ' ',
               )} Last, it sets Pally Power from the groups and writes which shaman drops which raid totem as the Totems assignment, replacing the one it wrote before. When the event's location names a raid (Hyjal, Barrow Deeps), it also writes that raid's assignments, one per boss: who removes which debuff, who interrupts, who does a job. Autosort asks before replacing any of them edited by hand. If someone with one of those jobs signs off, someone of the same role comes in from the bench and they are written again by themselves.`}
+            {canSplit &&
+              ' Split this event to run more than one raid from these sign-ups: each team has its own groups, leader, Pally Power, setup post and assignments, and Autosort sorts the team shown. The teams share the bench, and someone in one team’s groups can’t be in another’s.'}
           </Help>
         </div>
       </div>
@@ -807,8 +976,13 @@ export function SetupEditor({
               <span>
                 <RoleMark gameVersion={guild.gameVersion} role="LEADER" /> Leader
               </span>
-              <Select value={leader} onChange={(v) => changeRoles(() => chooseLeader(v))}>
-                {!people.some((p) => p.discordUserId === leader) && (
+              <Select
+                value={leader ?? ''}
+                onChange={(v) => changeRoles(() => chooseLeader(v || null))}
+              >
+                {/* Team 1 always has one (its creator unless changed); a later team may not. */}
+                {team !== 1 && <option value="">Nobody</option>}
+                {team === 1 && leader && !people.some((p) => p.discordUserId === leader) && (
                   <option value={leader}>{event.createdByName} (not signed up)</option>
                 )}
                 {people.map((entry) => (
@@ -838,12 +1012,15 @@ export function SetupEditor({
               <span>
                 <RoleMark gameVersion={guild.gameVersion} role="ASSIST" /> Assist
               </span>
+              {/* This team's and the bench's: another team's assists are set on its own tab. */}
               <MultiSelect
                 options={people
-                  .filter((entry) => entry.discordUserId !== leader)
+                  .filter((entry) => entry.discordUserId !== leader && !elsewhere(entry.id))
                   .map((entry) => ({ value: entry.id, label: entryName(entry) }))}
-                value={assistIds}
-                onChange={(value) => changeRoles(() => setAssists(value))}
+                value={assistIds.filter((id) => !elsewhere(id))}
+                onChange={(value) =>
+                  changeRoles(() => setAssists([...assistIds.filter(elsewhere), ...value]))
+                }
                 placeholder="Nobody"
               />
             </div>
@@ -854,7 +1031,11 @@ export function SetupEditor({
       {/* How many tanks, healers, ranged and melee are in the groups so far: always there, and each
           count as wide as two digits, so placing someone changes only a number. */}
       {event.layout.usesCharacters && (
-        <div className="setup-counts" role="group" aria-label="In the groups so far">
+        <div
+          className="setup-counts"
+          role="group"
+          aria-label={split ? `In ${teamLabel(team)}'s groups so far` : 'In the groups so far'}
+        >
           {ROLE_ORDER.map((role) => (
             <span key={role} className="setup-count">
               <RoleMark gameVersion={guild.gameVersion} role={role} />
@@ -877,7 +1058,7 @@ export function SetupEditor({
         <div className="setup-groups">
           {groups.map((group) => {
             // An unlimited group shows who is in it plus one empty place to drop the next person.
-            const used = Object.values(places).filter((p) => p.group === group);
+            const used = Object.values(places).filter((p) => p.team === team && p.group === group);
             const slots =
               groupSize ?? (used.length === 0 ? 0 : Math.max(...used.map((p) => p.slot)) + 1) + 1;
             return (
@@ -921,13 +1102,14 @@ export function SetupEditor({
           onDragOver={(e) => e.preventDefault()}
           onDrop={(e) => onDrop(e, 'bench')}
           onClick={() => selected && places[selected] && toBench(selected)}
+          title={split ? 'The teams share the bench.' : undefined}
         >
           <h4>
             Bench <span className="muted">({bench.length})</span>
           </h4>
           {bench.length === 0 ? (
             <p className="muted">
-              {groupCount === 1
+              {groupSize === null
                 ? `Everyone who signed up is in ${groupName}.`
                 : 'Everyone who signed up is in a group.'}
             </p>
@@ -940,20 +1122,25 @@ export function SetupEditor({
       <div className="task-card">
         <strong>In Discord</strong>
         <p className="muted">
-          The {event.layout.setupTitle.toLowerCase()} list is posted as its own message, replying to
-          the event’s post.
-          {event.setupPostUrl && (
+          {split
+            ? `Each team’s ${event.layout.setupTitle.toLowerCase()} list is posted as its own message (“${teamLabel(team)}” in its title), replying to the event’s post.`
+            : `The ${event.layout.setupTitle.toLowerCase()} list is posted as its own message, replying to the event’s post.`}
+          {shown.setupPostUrl && (
             <>
               {' '}
-              <a href={event.setupPostUrl} target="_blank" rel="noreferrer">
+              <a href={shown.setupPostUrl} target="_blank" rel="noreferrer">
                 Open the posted setup
               </a>
             </>
           )}
         </p>
         <label className="field-toggle">
-          <input type="checkbox" checked={mention} onChange={(e) => setMention(e.target.checked)} />
-          {groupCount === 1
+          <input
+            type="checkbox"
+            checked={mention}
+            onChange={(e) => setMentions((current) => ({ ...current, [team]: e.target.checked }))}
+          />
+          {groupSize === null
             ? `Mention (ping) everyone in ${groupName}`
             : 'Mention (ping) the players in groups'}
         </label>
@@ -962,7 +1149,7 @@ export function SetupEditor({
             <input
               type="checkbox"
               checked={showBench}
-              onChange={(e) => setShowBench(e.target.checked)}
+              onChange={(e) => setBenches((current) => ({ ...current, [team]: e.target.checked }))}
             />
             List the bench too (never pinged)
           </label>
@@ -980,26 +1167,31 @@ export function SetupEditor({
                   mention,
                   // A members event's bench is who wasn't invited: never listed.
                   bench: event.layout.usesCharacters && showBench,
+                  team,
                 });
               })
             }
           >
-            {event.setupPostUrl
+            {shown.setupPostUrl
               ? 'Update the post'
-              : `Post the ${event.layout.setupTitle.toLowerCase()} list`}
+              : split
+                ? `Post ${teamLabel(team)}’s list`
+                : `Post the ${event.layout.setupTitle.toLowerCase()} list`}
           </button>
-          {event.setupPostUrl && (
+          {shown.setupPostUrl && (
             <button
               type="button"
               className="btn btn-danger"
               disabled={busy}
               onClick={() =>
                 void confirm({
-                  title: `Remove the ${event.layout.setupTitle.toLowerCase()} list from Discord?`,
+                  title: split
+                    ? `Remove ${teamLabel(team)}’s list from Discord?`
+                    : `Remove the ${event.layout.setupTitle.toLowerCase()} list from Discord?`,
                   message: 'The message is deleted. It stays here and can be posted again.',
                   confirmLabel: 'Remove',
                   danger: true,
-                }).then((ok) => ok && run(() => removeSetupPost(guild.id, event.id)))
+                }).then((ok) => ok && run(() => removeSetupPost(guild.id, event.id, team)))
               }
             >
               Remove from Discord
@@ -1007,7 +1199,7 @@ export function SetupEditor({
           )}
         </div>
         {/* Always there once posted: ticking the box doesn't add a line. */}
-        {event.setupPostUrl && (
+        {shown.setupPostUrl && (
           <p className="muted">
             Mentions only ping when a message is first posted: to ping after changing this, remove
             the setup and post it again.

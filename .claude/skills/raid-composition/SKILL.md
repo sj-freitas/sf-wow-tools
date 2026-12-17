@@ -26,12 +26,16 @@ picks people from the bench to match. The code is `discord/assistant-backoffice/
 ## Picking people
 
 - An event has a **raid size** (5, 10, 20 or 40; 40 by default, which is every event made
-  before). The setup still shows 8 groups; only Autosort uses the size.
-- Who is already in one of the raid's groups **stays**: Autosort only tops up to the size. The
-  raid's groups are those that hold the size, from group 1 (groups 1–4 for a 20-man): anyone in
-  a **later group stands by**, and Autosort leaves them out of everything (the pick, the sort,
-  Pally Power, the buffs, the boss scripts). Sérgio, 2026-12-14: someone in group 5 of a 20-man
-  had been given a dispel.
+  before), and the setup has **as many groups of 5 as that takes** (4 for a 20-man): Sérgio,
+  2026-12-17, "change the number of groups to be based on the raid size". Before that it always
+  showed 8, and someone in group 5 of a 20-man had been given a dispel (2026-12-14). The
+  migration benched anyone in a group past their event's.
+- Who is already in the groups **stays**: Autosort only tops up to the size.
+- An event can be **split into teams** (up to 4, "Split this event" on the Raid setup): one
+  raid each, of the event's size, with its own groups, leader, master looter, Pally Power, setup
+  post and assignments. The sign-ups and the **bench are shared**, and someone in one team's
+  groups is in no other's. Autosort fills the team shown, from the bench. Sérgio, 2026-12-17:
+  "The bench is shared between them and so is the player poll".
 - **Officers first** (the guild's Officer role in its main Discord server), then the event's own
   **pseudo-random order**, seeded by the event's id, so the same event always gives the same
   pick. In between: Available or Late before Tentative (my tie-break, not Sérgio's), and among DPS,

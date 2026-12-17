@@ -124,10 +124,14 @@ model SignupEvent {
   // Plain ids, not a relation, so sign-ups stay removable on their own (no new reference from
   // schema.prisma); an id whose attribute is gone is ignored when the criteria are checked.
   allowedAttributeIds       String[]           @default([]) @map("allowed_attribute_ids") @db.Uuid
-  // How many people it is for: 5, 10, 20 or 40 (src/signup/raid-size.ts). The setup always has its
-  // 8 groups; Autosort fills them up to this, with the tanks, healers and DPS the size wants.
-  // Unused on a members event. 40 for every event made before sizes, the most the groups hold.
+  // How many people it is for: 5, 10, 20 or 40 (src/signup/raid-size.ts). The setup has as many
+  // groups of 5 as that takes (2 for 10, 4 for 20, 8 for 40; `layoutOf` in event-kinds.ts), per
+  // team; Autosort fills them with the tanks, healers and DPS the size wants. Unused on a members
+  // event. 40 for every event made before sizes, the most the groups held then.
   raidSize                  Int                @default(40) @map("raid_size")
+  // The setup's fields above (setupMessageId to masterLooterDiscordUserId) are team 1's. An event
+  // split into teams ("Split this event") has a row here for each team after the first.
+  teams                     SignupTeam[]
   entries                   SignupEntry[]
   contacts                  SignupContact[]
   assignments               SignupAssignment[]
@@ -142,6 +146,30 @@ model SignupEvent {
   @@index([publishAt])
   @@index([lockMode, closedShown, startsAt])
   @@map("signup_events")
+}
+
+// A team after the first, when an event is split into teams ("Split this event"): two raids from
+// the same sign-ups. Each team has its own groups (SignupEntry.team), setup post, leader and
+// master looter, and assignments (SignupAssignment.team); the sign-ups and the bench are the
+// event's, so whoever is in one team's groups can't be in another's. Team 1 is the event's own
+// fields (setupMessageId, setupMentions, setupShowsBench, leaderDiscordUserId,
+// masterLooterDiscordUserId), which these mirror.
+model SignupTeam {
+  id                        String      @id @default(uuid()) @db.Uuid
+  eventId                   String      @map("event_id") @db.Uuid
+  event                     SignupEvent @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  // 2, 3, …: the teams are numbered without gaps (only the last one can be removed).
+  number                    Int
+  setupMessageId            String?     @map("setup_message_id")
+  setupMentions             Boolean     @default(false) @map("setup_mentions")
+  setupShowsBench           Boolean     @default(false) @map("setup_shows_bench")
+  // Null: nobody leads it yet (team 1's leader defaults to the event's creator instead).
+  leaderDiscordUserId       String?     @map("leader_discord_user_id")
+  masterLooterDiscordUserId String?     @map("master_looter_discord_user_id")
+  createdAt                 DateTime    @default(now()) @map("created_at")
+
+  @@unique([eventId, number])
+  @@map("signup_teams")
 }
 
 // One Discord user's answer to an event: at most one per user (and so one character).
@@ -159,9 +187,12 @@ model SignupEntry {
   status        SignupStatus
   // Late and Tentative: what they told the organisers.
   note          String       @default("")
-  // The raid setup: group 1-8 and place 0-4 in it; null = the bench.
+  // The raid setup: group 1..(raid size / 5) and place 0-4 in it; null = the bench, which every
+  // team of a split event shares.
   groupNumber   Int?         @map("group_number")
   groupSlot     Int?         @map("group_slot")
+  // Whose groups those are when the event is split into teams: 1, 2, … (1 on the bench).
+  team          Int          @default(1)
   // Has raid assist (shown in the setup). Set for Officers when they sign up; organisers change it.
   assist        Boolean      @default(false)
   createdAt     DateTime     @default(now()) @map("created_at")
@@ -197,6 +228,9 @@ model SignupAssignment {
   scope          SignupAssignmentScope
   // The raid or boss it is for (free text until plugins define them); empty for GLOBAL.
   scopeLabel     String                @default("") @map("scope_label")
+  // The team it is for, when the event is split into teams (1 otherwise): each team runs its own
+  // raid, so Autosort writes each team's Totems and boss assignments.
+  team           Int                   @default(1)
   // Order within the event: messages go out in this order.
   position       Int
   title          String

@@ -159,8 +159,8 @@ describe('SignupMcpTools', () => {
       updatePostedSetup: true,
     });
     assert.deepEqual(calls, [
-      [user, 'g1', 'e1', groups, false],
-      [user, 'g1', 'e1', groups, true],
+      [user, 'g1', 'e1', groups, false, 1],
+      [user, 'g1', 'e1', groups, true, 1],
     ]);
   });
 

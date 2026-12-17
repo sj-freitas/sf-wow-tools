@@ -4,11 +4,12 @@ import { formatCharacterName } from '../characters/character-name';
 import { PrismaService } from '../database/prisma.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import { SignupEventsService, type EventRow, type SignupGuild } from './signup-events.service';
-import { EVENT_KINDS } from './event-kinds';
+import { EVENT_KINDS, layoutOf } from './event-kinds';
 import { isEmpty, readBlessings } from './signup-blessings';
 import { reasonFor, type Criteria } from './signup-criteria';
 import { MAX_NOTE_LENGTH, isClosed, validatePlacements, type Placement } from './signup-rules';
 import { SignupSignOffService } from './signup-sign-off.service';
+import { teamCount } from './teams';
 
 /** One of a person's characters that could go to an event of the guild. */
 export interface CharacterOption {
@@ -42,10 +43,19 @@ export interface Person {
 
 /** The raid roles of the setup, and its Pally Power config. Left out = unchanged. */
 export interface RaidRoles {
-  /** Discord account; null = back to the event's creator. */
+  /** Team 1's leader (the event's), by Discord account; null = back to the event's creator. */
   leaderDiscordUserId?: string | null;
-  /** Discord account; null = no master looter. */
+  /** Team 1's master looter, by Discord account; null = no master looter. */
   masterLooterDiscordUserId?: string | null;
+  /**
+   * The later teams' leader and master looter, in a split event (`teams.ts`); null = nobody.
+   * Teams left out are unchanged.
+   */
+  teams?: readonly {
+    team: number;
+    leaderDiscordUserId: string | null;
+    masterLooterDiscordUserId: string | null;
+  }[];
   /** Exactly the sign-ups that have assist. */
   assistEntryIds?: readonly string[];
   /** The whole Pally Power config (signup-blessings.ts); null or {} = none. */
@@ -155,7 +165,7 @@ export class SignupEntriesService {
       role: choice.role,
       status: choice.status,
       note,
-      ...(choice.status === 'ABSENT' ? { groupNumber: null, groupSlot: null } : {}),
+      ...(choice.status === 'ABSENT' ? { groupNumber: null, groupSlot: null, team: 1 } : {}),
     };
     await this.prisma.signupEntry.upsert({
       where: { eventId_discordUserId: { eventId: event.id, discordUserId: person.discordUserId } },
@@ -203,7 +213,7 @@ export class SignupEntriesService {
       discordName: person.name,
       status,
       note: this.note(status, note),
-      ...(status === 'ABSENT' ? { groupNumber: null, groupSlot: null } : {}),
+      ...(status === 'ABSENT' ? { groupNumber: null, groupSlot: null, team: 1 } : {}),
     };
     await this.prisma.signupEntry.upsert({
       where: { eventId_discordUserId: { eventId: event.id, discordUserId: person.discordUserId } },
@@ -226,6 +236,7 @@ export class SignupEntriesService {
       id: before.id,
       groupNumber: before.groupNumber,
       groupSlot: before.groupSlot,
+      team: before.team,
       role: before.role,
       status: before.status,
       characterClass: before.character?.class ?? null,
@@ -262,24 +273,36 @@ export class SignupEntriesService {
     this.changed(event);
   }
 
-  /** Saves the raid setup: who is in which group and place; everyone else is on the bench. */
   /**
-   * Saves the setup: who is in which group and place (everyone else on the bench), and, when
-   * given, the raid roles. The leader and master looter must be signed up (and not absent).
+   * Saves the setup: who is in which team's group and place (everyone else on the bench, which
+   * the teams share), and, when given, the raid roles. Every leader and master looter must be
+   * signed up (and not absent).
    */
   async savePlacements(
     event: EventRow,
     placements: readonly Placement[],
     roles: RaidRoles = {},
   ): Promise<void> {
-    const problem = validatePlacements(placements, event.entries, EVENT_KINDS[event.kind]);
+    const teams = teamCount(event);
+    const problem = validatePlacements(placements, event.entries, layoutOf(event), teams);
     if (problem) throw new BadRequestException(problem);
     const coming = new Set(
       event.entries.filter((entry) => entry.status !== 'ABSENT').map((e) => e.discordUserId),
     );
+    const laterTeams = (roles.teams ?? []).filter((team) => team.team !== 1);
+    if (laterTeams.some((team) => team.team < 1 || team.team > teams)) {
+      throw new BadRequestException('That team no longer exists. Reload the page.');
+    }
     for (const [id, what] of [
       [roles.leaderDiscordUserId, 'The leader'],
       [roles.masterLooterDiscordUserId, 'The master looter'],
+      ...laterTeams.flatMap(
+        (team) =>
+          [
+            [team.leaderDiscordUserId, `Team ${team.team}’s leader`],
+            [team.masterLooterDiscordUserId, `Team ${team.team}’s master looter`],
+          ] as const,
+      ),
     ] as const) {
       if (id && !coming.has(id)) throw new BadRequestException(`${what} isn’t signed up.`);
     }
@@ -339,16 +362,29 @@ export class SignupEntriesService {
             }),
           ]
         : []),
+      ...laterTeams.map((team) =>
+        this.prisma.signupTeam.update({
+          where: { eventId_number: { eventId: event.id, number: team.team } },
+          data: {
+            leaderDiscordUserId: team.leaderDiscordUserId,
+            masterLooterDiscordUserId: team.masterLooterDiscordUserId,
+          },
+        }),
+      ),
       this.prisma.signupEntry.updateMany({
         where: { eventId: event.id },
-        data: { groupNumber: null, groupSlot: null },
+        data: { groupNumber: null, groupSlot: null, team: 1 },
       }),
       ...placements
         .filter((placement) => placement.group !== null)
         .map((placement) =>
           this.prisma.signupEntry.update({
             where: { id: placement.entryId },
-            data: { groupNumber: placement.group, groupSlot: placement.slot },
+            data: {
+              groupNumber: placement.group,
+              groupSlot: placement.slot,
+              team: placement.team ?? 1,
+            },
           }),
         ),
     ]);

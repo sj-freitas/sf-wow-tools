@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { isRaidSize, parseRaidSize, raidGroupCount } from './raid-size';
+import { layoutOf } from './event-kinds';
+import { isRaidSize, parseRaidSize } from './raid-size';
 
 describe('raid size', () => {
   it('takes 5, 10, 20 or 40, as a number or its text', () => {
@@ -24,14 +25,11 @@ describe('raid size', () => {
     }
   });
 
-  it('makes the raid of the groups that hold its size; later groups are standbys', () => {
-    const groups = { groupCount: 8, groupSize: 5 };
-    assert.equal(raidGroupCount(5, groups), 1);
-    assert.equal(raidGroupCount(10, groups), 2);
-    assert.equal(raidGroupCount(20, groups), 4);
-    assert.equal(raidGroupCount(40, groups), 8);
-    // Never more groups than the setup has, and one open group is the raid.
-    assert.equal(raidGroupCount(40, { groupCount: 4, groupSize: 5 }), 4);
-    assert.equal(raidGroupCount(20, { groupCount: 1, groupSize: null }), 1);
+  it('gives the setup as many groups of 5 as its size takes; a members event keeps one list', () => {
+    const groups = (raidSize: number) => layoutOf({ kind: 'CHARACTERS', raidSize }).groupCount;
+    assert.deepEqual([5, 10, 20, 40].map(groups), [1, 2, 4, 8]);
+    const members = layoutOf({ kind: 'MEMBERS', raidSize: 40 });
+    assert.equal(members.groupCount, 1);
+    assert.equal(members.groupSize, null);
   });
 });

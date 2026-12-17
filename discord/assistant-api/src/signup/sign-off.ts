@@ -39,13 +39,13 @@ export interface BenchEntry {
   status: SignupStatus;
   role: Role | null;
   characterClass: string | null;
-  /** Null on the bench; past the raid's groups, standing by. */
+  /** Null on the bench, which every team of a split event shares. */
   groupNumber: number | null;
 }
 
 /**
- * Who takes the place of someone who signed off with a job: someone on the bench (no group, or a
- * group past the raid's, standing by) who signed up as the same role, so the raid keeps its
+ * Who takes the place of someone who signed off with a job: someone on the bench (in no team's
+ * groups) who signed up as the same role, so the raid keeps its
  * tanks, healers and DPS. Of those, the same class first, as they can take over the jobs (mine:
  * the jobs are per class); then as Autosort picks (the raid-composition skill): Officers, then
  * Available or Late before Tentative, then the event's own pseudo-random order (`seed`, its id).
@@ -54,7 +54,6 @@ export interface BenchEntry {
 export function pickStandIn(
   leaver: { id: string; role: Role | null; characterClass: string | null },
   entries: readonly BenchEntry[],
-  raidGroups: number,
   officers: ReadonlySet<string>,
   seed: string,
 ): BenchEntry | null {
@@ -76,7 +75,7 @@ export function pickStandIn(
         entry.id !== leaver.id &&
         entry.status !== 'ABSENT' &&
         entry.role === leaver.role &&
-        (entry.groupNumber === null || entry.groupNumber > raidGroups),
+        entry.groupNumber === null,
     )
     .sort(byRank);
   return bench[0] ?? null;

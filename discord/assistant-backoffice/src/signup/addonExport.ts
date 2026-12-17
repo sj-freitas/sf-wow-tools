@@ -67,7 +67,8 @@ export interface AddonExportInput {
   /** entry id -> its place (group from 1, slot from 0). */
   places: Readonly<Record<string, { group: number; slot: number }>>;
   groupCount: number;
-  leaderDiscordUserId: string;
+  /** Null for a later team of a split event that has none picked. */
+  leaderDiscordUserId: string | null;
   masterLooterDiscordUserId: string | null;
   assistEntryIds: readonly string[];
   /** The Pally Power config, by sign-up id; empty for an event that has none. */
@@ -120,8 +121,9 @@ export function toAddonSetup(input: AddonExportInput): AddonExport {
   const someone = (discordUserId: string) =>
     input.entries.find((entry) => entry.discordUserId === discordUserId);
 
-  const leader = inGroup(input.leaderDiscordUserId);
+  const leader = input.leaderDiscordUserId ? inGroup(input.leaderDiscordUserId) : undefined;
   if (leader) lines.push(`  leader = ${luaString(entryName(leader))},`);
+  else if (!input.leaderDiscordUserId) notes.push('Nobody is picked to lead, so no leader is set.');
   else {
     const who = someone(input.leaderDiscordUserId);
     notes.push(

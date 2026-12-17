@@ -107,27 +107,31 @@ export const STATUS_CATEGORIES: readonly { status: SignupStatus; label: string }
 
 /**
  * Where an entry sits in the setup: group 1..groupCount and a place in it (0..groupSize-1, or any
- * when the group has no limit), or the bench (both null).
+ * when the group has no limit), or the bench (both null). `team`: whose groups, when the event is
+ * split into teams (`teams.ts`); left out, team 1.
  */
 export interface Placement {
   entryId: string;
   group: number | null;
   slot: number | null;
+  team?: number;
 }
 
 /**
  * What is wrong with a new setup, or null. Every placed entry must be one of the event's, at most
- * once, not Absent, in a free place of one of the event kind's groups (`event-kinds.ts`).
+ * once (so in one team only), not Absent, in a free place of one of the event's groups (`layoutOf`
+ * in event-kinds.ts) of one of its `teams`.
  */
 export function validatePlacements(
   placements: readonly Placement[],
   entries: readonly { id: string; status: SignupStatus }[],
   layout: Pick<EventKindConfig, 'groupCount' | 'groupSize'>,
+  teams = 1,
 ): string | null {
   const byId = new Map(entries.map((entry) => [entry.id, entry]));
   const seen = new Set<string>();
   const taken = new Set<string>();
-  for (const { entryId, group, slot } of placements) {
+  for (const { entryId, group, slot, team = 1 } of placements) {
     const entry = byId.get(entryId);
     if (!entry) return 'Someone in the setup is no longer signed up. Reload the page.';
     if (seen.has(entryId)) return 'Someone is in the setup twice.';
@@ -136,17 +140,24 @@ export function validatePlacements(
       if (slot !== null) return 'The bench has no places.';
       continue;
     }
+    if (!Number.isInteger(team) || team < 1 || team > teams) {
+      return teams === 1
+        ? 'This event isn’t split into teams. Reload the page.'
+        : `Teams go from 1 to ${teams}. Reload the page.`;
+    }
     if (!Number.isInteger(group) || group < 1 || group > layout.groupCount) {
-      return layout.groupCount === 1
+      return layout.groupSize === null
         ? 'There is only one group.'
-        : `Groups go from 1 to ${layout.groupCount}.`;
+        : layout.groupCount === 1
+          ? 'At this raid size there is only group 1.'
+          : `Groups go from 1 to ${layout.groupCount}.`;
     }
     const tooFar = layout.groupSize !== null && slot !== null && slot >= layout.groupSize;
     if (slot === null || !Number.isInteger(slot) || slot < 0 || tooFar) {
       return `A group has ${layout.groupSize} places.`;
     }
     if (entry.status === 'ABSENT') return 'Someone who is absent cannot be in a group.';
-    const place = `${group}:${slot}`;
+    const place = `${team}:${group}:${slot}`;
     if (taken.has(place)) return `Two people are in the same place of group ${group}.`;
     taken.add(place);
   }

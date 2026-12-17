@@ -40,11 +40,14 @@ export function AssignmentEditor({
   guild,
   event,
   assignment,
+  team,
   onDone,
 }: {
   guild: Guild;
   event: SignupEvent;
   assignment: Assignment | null;
+  /** The team a new one is for (a split event's tab); an edited one keeps its own. */
+  team: number;
   onDone: (saved: boolean) => void;
 }) {
   const [scope, setScope] = useState<AssignmentScope>(assignment?.scope ?? 'GLOBAL');
@@ -116,7 +119,7 @@ export function AssignmentEditor({
     const input = { scope, scopeLabel, title, lines, notes, mentions, marker, imageIds };
     (assignment
       ? updateAssignment(guild.id, event.id, assignment.id, input)
-      : createAssignment(guild.id, event.id, input)
+      : createAssignment(guild.id, event.id, { ...input, team })
     )
       .then(() => onDone(true))
       .catch((err: unknown) => {

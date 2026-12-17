@@ -69,3 +69,6 @@ export const zoneLabel = (timezone: string, serverTimezone: string): string =>
 
 export const errorText = (err: unknown): string =>
   err instanceof Error ? err.message : String(err);
+
+/** "Team 2": a team of a split event, as the API names it in Discord (teams.ts). */
+export const teamLabel = (team: number): string => `Team ${team}`;

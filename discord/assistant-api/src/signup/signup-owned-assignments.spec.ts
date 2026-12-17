@@ -26,6 +26,7 @@ interface Row {
 const EVENT = { id: 'event-1', guildId: 'guild-1', channelId: 'channel-1' } as EventRow;
 
 const input = (title: string): AssignmentInput => ({
+  team: 1,
   scope: 'GLOBAL',
   scopeLabel: '',
   title,
@@ -192,13 +193,19 @@ describe('a raid’s assignments (Autosort runs the raid’s scripts)', () => {
     rows = [];
     deletedMessages = [];
     let next = 0;
-    const findMany = ({ where }: { where: { pluginKey: string | { startsWith: string } } }) =>
+    const findMany = ({
+      where,
+    }: {
+      where: { pluginKey: string | { startsWith: string }; team?: number };
+    }) =>
       Promise.resolve(
         rows
-          .filter((row) =>
-            typeof where.pluginKey === 'string'
-              ? row.pluginKey === where.pluginKey
-              : (row.pluginKey ?? '').startsWith(where.pluginKey.startsWith),
+          .filter(
+            (row) =>
+              (where.team === undefined || ((row as { team?: number }).team ?? 1) === where.team) &&
+              (typeof where.pluginKey === 'string'
+                ? row.pluginKey === where.pluginKey
+                : (row.pluginKey ?? '').startsWith(where.pluginKey.startsWith)),
           )
           .map((row) => Object.assign(row, { images: [] as { id: string }[], notes: '' })),
       );
@@ -292,7 +299,7 @@ describe('a raid’s assignments (Autosort runs the raid’s scripts)', () => {
     assert.equal(rows[0].editedManually, false);
   });
 
-  it('leaves out anyone in a group past the raid size (group 5 of a 20-man raid)', async () => {
+  it('leaves out anyone in a group the raid size doesn’t have (group 5 of a 20-man raid)', async () => {
     const entry = (id: string, characterClass: string, role: string) => ({
       id,
       discordName: id,
@@ -320,7 +327,7 @@ describe('a raid’s assignments (Autosort runs the raid’s scripts)', () => {
     const placements = [
       { entryId: 'hunter', group: 1, slot: 0 },
       { entryId: 'priest', group: 1, slot: 1 },
-      // The only one who removes curses, standing by in group 5.
+      // The only one who removes curses, in group 5 (from before groups followed the size).
       { entryId: 'mage', group: 5, slot: 0 },
     ];
     const named = () => planned.flatMap((a) => a.lines.flatMap((line) => line.entryIds));
@@ -384,6 +391,31 @@ describe('a raid’s assignments (Autosort runs the raid’s scripts)', () => {
         false,
       );
       assert.deepEqual(deletedMessages, ['posted']);
+    });
+
+    it('writes each team’s own in a split event, from its own shamans only', async () => {
+      const split = { ...shamanRaid(3), teams: [{ number: 2 }] } as unknown as EventRow;
+      // shaman1 and shaman2 in team 1; shaman3 alone in team 2.
+      const placements = [
+        { entryId: 'shaman1', team: 1, group: 1, slot: 0 },
+        { entryId: 'shaman2', team: 1, group: 1, slot: 1 },
+        { entryId: 'shaman3', team: 2, group: 1, slot: 0 },
+      ];
+      await service.runRaidAssignments(split, 'Forever', placements, false, 1);
+      const two = await service.runRaidAssignments(split, 'Forever', placements, false, 2);
+      const totems = rows.filter((row) => row.pluginKey === 'autosort-buffs') as (Row & {
+        team: number;
+        lines: { entryIds: string[] }[];
+      })[];
+      assert.deepEqual(
+        totems.map((row) => [row.team, [...new Set(row.lines.flatMap((l) => l.entryIds))]]),
+        [
+          [1, ['shaman1', 'shaman2']],
+          [2, ['shaman3']],
+        ],
+      );
+      // One shaman can drop two of the three (two are Air).
+      assert.deepEqual(two.totems, { assigned: 2, missing: ['Nature Resistance Totem'] });
     });
   });
 });

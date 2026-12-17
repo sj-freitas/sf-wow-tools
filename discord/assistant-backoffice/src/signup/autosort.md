@@ -4,18 +4,18 @@ The **Autosort** button (the wand) on an event's Raid setup tab does five things
 called the Magic wand at first, and only did step 2.
 
 1. **Fills the raid up to its size** (`raidComposition.md`): the event's **Raid size** (5, 10, 20
-   or 40, in the event's form) says how many people, and so which groups make the raid: those
-   that hold it, from group 1 (groups 1–4 for a 20-man). Whoever is already in one of those stays.
-   Anyone in a **later group stands by**: left where they are, and out of every step here (not
-   counted, moved, buffed or given a boss task). The
-   bench fills the places left with the tanks, healers and DPS that size wants, Officers first,
+   or 40, in the event's form) says how many people, and so how many groups of 5 the setup has
+   (4 for a 20-man). Whoever is already in them stays. In an event **split into teams**, it fills
+   the team shown, and everything below is that team's: anyone in another team's groups is left
+   where they are and out of every step here. The
+   bench (shared by the teams) fills the places left with the tanks, healers and DPS that size wants, Officers first,
    then in the event's own pseudo-random order. Short of tanks or healers, it **asks** before
    switching anyone whose character also plays one (a dialog with a box ticked per switch:
    untick to go with fewer, Cancel to stop).
 2. **Sorts the groups** by a list of rules (below): who goes with whom.
 3. **Sets Pally Power** from the groups, as the Pally Power drawer's Suggest does
    (`blessings.md`).
-4. **Writes which shaman drops which raid totem** as the event's **Totems** assignment: the API
+4. **Writes which shaman drops which raid totem** as the team's **Totems** assignment: the API
    works it out (`assistant-api/src/game/raid-scripts/totems.md`), with step 5. It owns that one assignment (`pluginKey` "autosort-buffs"): running Autosort again
    rewrites it, never adds a second. If it was edited by hand since, Autosort asks before writing
    over it.
@@ -50,12 +50,13 @@ When someone in the raid's groups signs off (Absent: in Discord, on their page, 
 organiser) and one of Autosort's assignments (steps 4 and 5) gave them a job, the API
 (`assistant-api/src/signup/signup-sign-off.service.ts`, rules in `sign-off.ts`), on its own:
 
-1. **Pulls someone from the bench into their place**: someone signed up as the same role, on the
-   bench or standing by after the raid's groups. Of those, the same class first (they can take
+1. **Pulls someone from the bench into their place**, in their team: someone signed up as the
+   same role, on the bench (which the teams share). Of those, the same class first (they can take
    over the job), then as step 1 picks: Officers, Available or Late before Tentative, then the
    event's own order. Nobody of that role on the bench: nobody is pulled, and the jobs go to those
    already in the raid.
-2. **Writes Autosort's assignments again** from the groups as they are now, as steps 4 and 5 do.
+2. **Writes Autosort's assignments again** from the groups as they are now, as steps 4 and 5 do
+   (that team's only, in a split event).
    Those already posted in Discord are edited there; one with nothing left to say goes, with its
    message. Any edited by hand is left as it is, even if it names whoever signed off.
 

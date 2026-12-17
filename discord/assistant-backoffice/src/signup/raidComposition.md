@@ -3,7 +3,8 @@
 Before sorting the groups, the setup's Autosort (`autosort.md`) fills them up to the event's
 **Raid size**, picking from the bench. The size is the event's (its form, a Recurring Event's
 form, or the MCP `create_event` tool's `raidSize`): 5, 10, 20 or 40, default 40, which is every
-event made before sizes. The setup always shows its 8 groups; only the wand uses the size.
+event made before sizes. The setup has as many groups of 5 as the size takes (4 for a 20-man),
+in each team of a split event.
 
 ## What each size wants
 
@@ -27,12 +28,10 @@ As Sérgio gave them on 2026-12-14 (`raidCompositionRules.ts`):
 
 ## Who is picked
 
-- Everyone **already in one of the raid's groups stays**, whatever their role: the groups that
-  hold the size, from group 1 (`raidGroupCount`: groups 1–4 for a 20-man). Autosort only tops up
-  to the size, and adds nobody when those groups already hold it.
-- Anyone in a **later group stands by** (group 5 on, in a 20-man): not counted, not picked, not
-  moved, and left out of the buffs and the raid's scripts. That's where to put someone who should
-  come along without being in the raid.
+- Everyone **already in the groups stays**, whatever their role. Autosort only tops up to the
+  size, and adds nobody when the groups already hold it.
+- In an event **split into teams**, only the team shown: anyone in another team's groups is not
+  counted, picked nor moved. The bench is the teams', shared.
 - Tank seats first, then healer seats, from people **signed up** as one. Then the DPS seats.
 - Among candidates for a seat, in this order:
   1. **Officers** (the guild's Officer role in its main Discord server: `GET

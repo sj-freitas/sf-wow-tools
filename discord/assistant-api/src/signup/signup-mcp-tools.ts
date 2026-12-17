@@ -118,7 +118,7 @@ export class SignupMcpTools implements OnModuleInit {
       {
         title: 'Get sign-up event',
         description:
-          "One event: its details, who signed up (each sign-up's id, player's Discord id and name, character with class and level, role, status, and group and place in the raid setup, null on the bench), the raid roles and assignments. Members of the guild.",
+          "One event: its details, who signed up (each sign-up's id, player's Discord id and name, character with class and level, role, status, and team, group and place in the raid setup, group null on the bench), the raid roles, its teams when it is split (teams[]: each one's setup post and raid roles) and assignments (each with its team). Members of the guild.",
         inputSchema: { guildId, eventId: z.string() },
         annotations: { readOnlyHint: true },
       },
@@ -130,7 +130,7 @@ export class SignupMcpTools implements OnModuleInit {
       {
         title: 'Save raid setup',
         description:
-          "Saves an event's raid setup (who is in which group) without posting it in Discord. groups[0] is group 1: each group lists sign-up ids (entries[].id from get_event) in place order, and every other sign-up goes to the bench. It replaces the whole setup; the leader, assists and master looter stay as they are. A Characters event has 8 groups of 5; a Members event one list (Invited) of any length. Absent sign-ups can't be placed. When the setup is already posted (get_event's setupPostUrl), saving edits that message, so it is refused unless updatePostedSetup is true. Officers and the event's owner. Returns the setup by name.",
+          "Saves an event's raid setup (who is in which group) without posting it in Discord. groups[0] is group 1: each group lists sign-up ids (entries[].id from get_event) in place order, and everyone else in that team goes to the bench. It replaces that team's whole setup (team 1 unless given; an event is split into teams on the website, and get_event lists them); the other teams stay, and someone placed here is taken out of theirs. The leader, assists and master looter stay as they are. A Characters event has as many groups of 5 as its raid size takes (raidSize / 5: 4 for a 20-man raid), in each team; a Members event one list (Invited) of any length. Absent sign-ups can't be placed. When that team's setup is already posted (get_event's teams[].setupPostUrl), saving edits that message, so it is refused unless updatePostedSetup is true. Officers and the event's owner. Returns the setup by name.",
         inputSchema: {
           guildId,
           eventId: z.string(),
@@ -143,6 +143,13 @@ export class SignupMcpTools implements OnModuleInit {
             .boolean()
             .optional()
             .describe('Only when the setup is posted in Discord: true to edit that message too'),
+          team: z
+            .number()
+            .int()
+            .optional()
+            .describe(
+              'Which team, when the event is split into teams (get_event teams[]); default 1',
+            ),
         },
         annotations: { idempotentHint: true },
       },
@@ -154,6 +161,7 @@ export class SignupMcpTools implements OnModuleInit {
             args.eventId,
             args.groups,
             args.updatePostedSetup === true,
+            args.team ?? 1,
           ),
         ),
     );
@@ -203,7 +211,7 @@ export class SignupMcpTools implements OnModuleInit {
             .union([z.literal(5), z.literal(10), z.literal(20), z.literal(40)])
             .optional()
             .describe(
-              'How many people it is for (CHARACTERS events): 5, 10, 20 or 40 (default). The setup always has 8 groups; its Autosort fills them up to this size',
+              'How many people it is for (CHARACTERS events): 5, 10, 20 or 40 (default). The setup has as many groups of 5 as that takes (raidSize / 5), and its Autosort fills them',
             ),
         },
       },

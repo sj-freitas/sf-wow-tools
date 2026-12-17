@@ -7,7 +7,8 @@ import { useConfirm } from '../useConfirm';
 import { AssignmentEditor } from './AssignmentEditor';
 import { AssignmentBody, AssignmentHeading, type PreviewView } from './AssignmentPreview';
 import { CopyAssignmentsDrawer } from './CopyAssignmentsDrawer';
-import { errorText } from './labels';
+import { errorText, teamLabel } from './labels';
+import { TeamTabs } from './TeamTabs';
 import {
   assignmentImageUrl,
   deleteAssignment,
@@ -28,15 +29,20 @@ const VIEW_HINTS: Record<PreviewView, string> = {
 /**
  * The event's assignments, in the order they are posted (everyone's, then per raid, then per
  * boss), as their Discord messages or as the raid warnings Raid Sort posts in game. Everyone sees
- * them; organisers write, order, post and remove them.
+ * them; organisers write, order, post and remove them. A split event has a tab per team, each
+ * with its own (`team` is the one shown).
  */
 export function AssignmentsTab({
   guild,
   event,
+  team,
+  onTeam,
   onChanged,
 }: {
   guild: Guild;
   event: SignupEvent;
+  team: number;
+  onTeam: (team: number) => void;
   onChanged: () => Promise<unknown>;
 }) {
   const organize = event.permissions.canOrganize;
@@ -45,7 +51,8 @@ export function AssignmentsTab({
   const [copying, setCopying] = useState(false);
   const [view, setView] = useState<PreviewView>('discord');
   const { confirm, dialog } = useConfirm();
-  const assignments = event.assignments;
+  const split = event.teams.length > 1;
+  const assignments = event.assignments.filter((a) => a.team === team);
   const posted = assignments.filter((a) => a.postUrl).length;
 
   const run = (action: () => Promise<unknown>) => {
@@ -57,22 +64,35 @@ export function AssignmentsTab({
       .finally(() => setBusy(false));
   };
 
-  /** Swaps with the neighbour of the same kind (the order across kinds is fixed). */
+  /**
+   * Swaps with the neighbour of the same kind in the same team (the order across kinds is fixed).
+   * The order is the whole event's, every team's in it.
+   */
   const move = (index: number, direction: -1 | 1) => {
-    const ids = assignments.map((a) => a.id);
-    let other = index + direction;
-    while (other >= 0 && other < assignments.length) {
-      if (assignments[other].scope === assignments[index].scope) break;
+    const all = event.assignments;
+    const ids = all.map((a) => a.id);
+    const at = ids.indexOf(assignments[index].id);
+    let other = at + direction;
+    while (other >= 0 && other < all.length) {
+      if (all[other].scope === all[at].scope && all[other].team === team) break;
       other += direction;
     }
-    if (other < 0 || other >= assignments.length) return;
-    [ids[index], ids[other]] = [ids[other], ids[index]];
+    if (other < 0 || other >= all.length) return;
+    [ids[at], ids[other]] = [ids[other], ids[at]];
     run(() => reorderAssignments(guild.id, event.id, ids));
   };
 
   return (
     <div className="tasks">
       {dialog}
+      <TeamTabs
+        count={event.teams.length}
+        team={team}
+        onTeam={(next) => {
+          setEditing(null);
+          onTeam(next);
+        }}
+      />
       <div className="tasks-head">
         <div className="assignment-view">
           <div className="signup-segments" role="tablist" aria-label="Show the assignments">
@@ -119,7 +139,7 @@ export function AssignmentsTab({
                 className="btn btn-sm"
                 disabled={busy || event.publishAt !== null}
                 title={event.publishAt ? 'The event isn’t posted yet: post it first.' : undefined}
-                onClick={() => run(() => postAssignments(guild.id, event.id))}
+                onClick={() => run(() => postAssignments(guild.id, event.id, team))}
               >
                 {busy ? (
                   <InlineSpinner label="Posting…" />
@@ -137,12 +157,15 @@ export function AssignmentsTab({
                 disabled={busy}
                 onClick={() =>
                   void confirm({
-                    title: 'Remove the assignments from Discord?',
-                    message:
-                      'Every assignment message is deleted. The assignments stay here and can be posted again.',
+                    title: split
+                      ? `Remove ${teamLabel(team)}’s assignments from Discord?`
+                      : 'Remove the assignments from Discord?',
+                    message: split
+                      ? `Every assignment message of ${teamLabel(team)} is deleted. The assignments stay here and can be posted again.`
+                      : 'Every assignment message is deleted. The assignments stay here and can be posted again.',
                     confirmLabel: 'Remove messages',
                     danger: true,
-                  }).then((ok) => ok && run(() => removeAssignmentPosts(guild.id, event.id)))
+                  }).then((ok) => ok && run(() => removeAssignmentPosts(guild.id, event.id, team)))
                 }
               >
                 Remove from Discord
@@ -155,6 +178,7 @@ export function AssignmentsTab({
         <CopyAssignmentsDrawer
           guild={guild}
           event={event}
+          team={team}
           onClose={() => setCopying(false)}
           onCopied={(message) => {
             showToast(message, 6000);
@@ -168,6 +192,7 @@ export function AssignmentsTab({
           guild={guild}
           event={event}
           assignment={null}
+          team={team}
           onDone={(saved) => {
             setEditing(null);
             if (saved) void onChanged();
@@ -178,7 +203,7 @@ export function AssignmentsTab({
       {assignments.length === 0
         ? editing === null && (
             <p className="empty">
-              No assignments yet.
+              {split ? `${teamLabel(team)} has no assignments yet.` : 'No assignments yet.'}
               {organize && ' Give some of the signed-up players a task: heal someone, tank a mark…'}
             </p>
           )
@@ -189,6 +214,7 @@ export function AssignmentsTab({
                 guild={guild}
                 event={event}
                 assignment={assignment}
+                team={team}
                 onDone={(saved) => {
                   setEditing(null);
                   if (saved) void onChanged();

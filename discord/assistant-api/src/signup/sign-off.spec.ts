@@ -41,7 +41,6 @@ describe('signing off with a job', () => {
         entry('resto', 'HEALER', 'Shaman', null),
         entry('enh', 'MELEE_DPS', 'Shaman', null),
       ],
-      4,
       new Set(),
       'event-1',
     );
@@ -54,18 +53,18 @@ describe('signing off with a job', () => {
       entry('sure', 'HEALER', 'Priest', null, 'LATE'),
       entry('officer', 'HEALER', 'Priest', null, 'TENTATIVE'),
     ];
-    assert.equal(pickStandIn(LEAVER, bench, 4, new Set(['u-officer']), 'e')?.id, 'officer');
-    assert.equal(pickStandIn(LEAVER, bench, 4, new Set(), 'e')?.id, 'sure');
+    assert.equal(pickStandIn(LEAVER, bench, new Set(['u-officer']), 'e')?.id, 'officer');
+    assert.equal(pickStandIn(LEAVER, bench, new Set(), 'e')?.id, 'sure');
   });
 
-  it('takes someone standing by past the raid’s groups, never someone in them, absent or another role', () => {
+  it('takes someone from the bench, never someone in a group (any team’s), absent or another role', () => {
     const entries = [
       entry('inRaid', 'HEALER', 'Shaman', 2),
       entry('absent', 'HEALER', 'Shaman', null, 'ABSENT'),
       entry('dps', 'RANGED_DPS', 'Shaman', null),
-      entry('standby', 'HEALER', 'Priest', 5),
+      entry('benched', 'HEALER', 'Priest', null),
     ];
-    assert.equal(pickStandIn(LEAVER, entries, 4, new Set(), 'e')?.id, 'standby');
-    assert.equal(pickStandIn(LEAVER, entries.slice(0, 3), 4, new Set(), 'e'), null);
+    assert.equal(pickStandIn(LEAVER, entries, new Set(), 'e')?.id, 'benched');
+    assert.equal(pickStandIn(LEAVER, entries.slice(0, 3), new Set(), 'e'), null);
   });
 });

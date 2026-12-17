@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { EVENT_KINDS } from './event-kinds';
+import { EVENT_KINDS, layoutOf } from './event-kinds';
 import {
   canCreateEvents,
   canActForOthers,
@@ -141,6 +141,52 @@ describe('validatePlacements', () => {
 
   it('keeps absent people out of groups', () => {
     assert.match(validatePlacementsFor([{ entryId: 'x', group: 1, slot: 0 }], entries)!, /absent/);
+  });
+
+  it('has only the groups the raid size takes: 4 for a 20-man raid', () => {
+    const twenty = layoutOf({ kind: 'CHARACTERS', raidSize: 20 });
+    assert.equal(validatePlacements([{ entryId: 'a', group: 4, slot: 4 }], entries, twenty), null);
+    assert.match(
+      validatePlacements([{ entryId: 'a', group: 5, slot: 0 }], entries, twenty)!,
+      /1 to 4/,
+    );
+  });
+
+  it('places someone in one team only; each team has its own groups', () => {
+    const ten = layoutOf({ kind: 'CHARACTERS', raidSize: 10 });
+    // The same place in two teams is two places.
+    assert.equal(
+      validatePlacements(
+        [
+          { entryId: 'a', team: 1, group: 1, slot: 0 },
+          { entryId: 'b', team: 2, group: 1, slot: 0 },
+        ],
+        entries,
+        ten,
+        2,
+      ),
+      null,
+    );
+    assert.match(
+      validatePlacements(
+        [
+          { entryId: 'a', team: 1, group: 1, slot: 0 },
+          { entryId: 'a', team: 2, group: 1, slot: 1 },
+        ],
+        entries,
+        ten,
+        2,
+      )!,
+      /twice/,
+    );
+    assert.match(
+      validatePlacements([{ entryId: 'a', team: 3, group: 1, slot: 0 }], entries, ten, 2)!,
+      /1 to 2/,
+    );
+    assert.match(
+      validatePlacements([{ entryId: 'a', team: 2, group: 1, slot: 0 }], entries, ten)!,
+      /isn’t split/,
+    );
   });
 });
 

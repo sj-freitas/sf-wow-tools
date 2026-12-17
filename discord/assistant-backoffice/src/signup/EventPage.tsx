@@ -53,6 +53,8 @@ export function EventPage({ guild }: { guild: Guild }) {
   const [busy, setBusy] = useState(false);
   const { confirm, dialog } = useConfirm();
   const [drawer, setDrawer] = useState<DrawerTarget | null>(null);
+  // The team shown in the raid setup and the assignments, when the event is split into teams.
+  const [team, setTeam] = useState(1);
 
   const load = useCallback(
     () =>
@@ -115,6 +117,8 @@ export function EventPage({ guild }: { guild: Guild }) {
   const shown: SignupEvent = archived
     ? { ...event, permissions: { canManage: false, canOrganize: false, isOfficer: false } }
     : event;
+  // A team removed meanwhile (here or by someone else): the last one left.
+  const shownTeam = Math.min(team, Math.max(1, event.teams.length));
 
   const localZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const lockLabel =
@@ -418,9 +422,23 @@ export function EventPage({ guild }: { guild: Guild }) {
           onSaved={() => void load()}
         />
       )}
-      {tab === 'setup' && organize && <SetupEditor guild={guild} event={shown} onChanged={load} />}
+      {tab === 'setup' && organize && (
+        <SetupEditor
+          guild={guild}
+          event={shown}
+          team={shownTeam}
+          onTeam={setTeam}
+          onChanged={load}
+        />
+      )}
       {tab === 'assignments' && event.layout.hasAssignments && (
-        <AssignmentsTab guild={guild} event={shown} onChanged={load} />
+        <AssignmentsTab
+          guild={guild}
+          event={shown}
+          team={shownTeam}
+          onTeam={setTeam}
+          onChanged={load}
+        />
       )}
       {tab === 'missing' && organize && <MissingTab guild={guild} event={shown} />}
     </div>

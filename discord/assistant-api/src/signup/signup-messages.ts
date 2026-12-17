@@ -6,6 +6,7 @@ import { PREFIX, compactId, customId } from './signup-ids';
 import { groupLabel, type EventKindConfig } from './event-kinds';
 import { ROLE_CATEGORIES, ROLE_EMOJI, STATUS_CATEGORIES } from './signup-rules';
 import { discordTimestamp } from './signup-time';
+import { teamLabel } from './teams';
 
 /**
  * What the bot posts for events, built from plain data (no I/O): the sign-up post with its
@@ -52,6 +53,8 @@ export interface EntryView {
   status: SignupStatus;
   groupNumber: number | null;
   groupSlot: number | null;
+  /** Whose groups those are, when the event is split into teams (`teams.ts`); missing: team 1. */
+  team?: number;
   /** Has raid assist. */
   assist: boolean;
 }
@@ -258,18 +261,26 @@ export function renderEventMessage(
  * after a name never wraps onto a line of its own. '' on members events (no raid roles).
  */
 function raidRoles(
-  event: Pick<EventView, 'leaderDiscordUserId' | 'masterLooterDiscordUserId' | 'kind'>,
+  event: Pick<EventView, 'kind'> & {
+    leaderDiscordUserId: string | null;
+    masterLooterDiscordUserId: string | null;
+  },
   placed: readonly EntryView[],
   look: Look,
 ): string {
   if (!event.kind.hasRaidRoles) return '';
-  const isLeader = (entry: EntryView) => entry.discordUserId === event.leaderDiscordUserId;
+  const isLeader = (entry: EntryView) =>
+    event.leaderDiscordUserId !== null && entry.discordUserId === event.leaderDiscordUserId;
   const roles = [
     { icon: look.leader || '👑', label: 'Raid leader', people: placed.filter(isLeader) },
     {
       icon: look.masterLooter || '💰',
       label: 'Master Looter',
-      people: placed.filter((entry) => entry.discordUserId === event.masterLooterDiscordUserId),
+      people: placed.filter(
+        (entry) =>
+          event.masterLooterDiscordUserId !== null &&
+          entry.discordUserId === event.masterLooterDiscordUserId,
+      ),
     },
     {
       icon: look.assist || '🥈',
@@ -326,25 +337,34 @@ function benchField(entries: readonly EntryView[], look: Look): APIEmbedField | 
   };
 }
 
+/** Which team a setup post is for, of how many: { number: 1, count: 1 } when not split. */
+export interface SetupTeam {
+  number: number;
+  count: number;
+}
+
 /**
- * The raid setup: groups 1-8 with whoever is in them, who has a raid role, and the bench when
- * asked. Mentions ping the players in groups only, never the bench.
+ * The raid setup: its groups (as many as the raid size takes) with whoever is in them, who has a
+ * raid role, and the bench when asked. Mentions ping the players in groups only, never the bench.
+ * A split event has one per team: "Raid setup · Team 2 · <title>", with that team's groups and
+ * raid roles; the bench is every team's.
  */
 export function renderSetupMessage(
-  event: Pick<
-    EventView,
-    'title' | 'startsAt' | 'eventUrl' | 'kind' | 'leaderDiscordUserId' | 'masterLooterDiscordUserId'
-  >,
+  event: Pick<EventView, 'title' | 'startsAt' | 'eventUrl' | 'kind'> & {
+    leaderDiscordUserId: string | null;
+    masterLooterDiscordUserId: string | null;
+  },
   entries: readonly EntryView[],
   { mention, bench = false }: SetupPost,
   look: Look = {},
+  team: SetupTeam = { number: 1, count: 1 },
 ): RichMessage {
   const dot = dotOf(look);
   const fields: NonNullable<APIEmbed['fields']> = [];
   const placed: EntryView[] = [];
   for (let group = 1; group <= event.kind.groupCount; group++) {
     const members = entries
-      .filter((entry) => entry.groupNumber === group)
+      .filter((entry) => entry.groupNumber === group && (entry.team ?? 1) === team.number)
       .sort((a, b) => (a.groupSlot ?? 0) - (b.groupSlot ?? 0));
     if (members.length === 0) continue;
     placed.push(...members);
@@ -377,11 +397,13 @@ export function renderSetupMessage(
   const benched = bench && event.kind.usesCharacters ? benchField(entries, look) : null;
   if (benched) fields.push(benched);
   const embed: APIEmbed = {
-    title: `${event.kind.setupTitle} · ${event.title}`,
+    title: [event.kind.setupTitle, team.count > 1 ? teamLabel(team.number) : '', event.title]
+      .filter(Boolean)
+      .join(' · '),
     url: event.eventUrl,
     description:
       placed.length === 0
-        ? event.kind.groupCount === 1
+        ? event.kind.groupSize === null
           ? 'Nobody has been invited yet.'
           : 'Nobody has been placed in a group yet.'
         : `🗓️ ${discordTimestamp(event.startsAt, 'F')}`,
@@ -421,11 +443,13 @@ export function assignmentHeading(
  * An assignment as a plain message (so its images, such as a map, can sit under it): a heading,
  * one line per task ("**Dispel Curse:** <@1> <@2>"), then the notes (Markdown, Discord only).
  * Each player is their Discord user tag, and no emojis (Sérgio, 2026-12-16). The tags ping only
- * when the assignment says so (`mentions`); otherwise they are just names.
+ * when the assignment says so (`mentions`); otherwise they are just names. In a split event the
+ * heading says whose team it is for ("### Totems · Team 2").
  */
 export function renderAssignmentMessage(
   assignment: AssignmentView,
   entries: readonly EntryView[],
+  team: SetupTeam = { number: 1, count: 1 },
 ): RichMessage {
   const byId = new Map(entries.map((entry) => [entry.id, entry]));
   const tagged = new Set<string>();
@@ -438,7 +462,8 @@ export function renderAssignmentMessage(
   const lines = assignment.lines
     .map((line) => renderLine(line, personOf))
     .filter((line): line is string => line !== null);
-  const heading = assignmentHeading(assignment);
+  const heading =
+    assignmentHeading(assignment) + (team.count > 1 ? ` · ${teamLabel(team.number)}` : '');
   const notes = assignment.notes?.trim() ?? '';
   let body = [heading, ...lines].join('\n') + (notes === '' ? '' : `\n\n${notes}`);
   if (body.length > MAX_CONTENT) body = `${body.slice(0, MAX_CONTENT - 1)}…`;

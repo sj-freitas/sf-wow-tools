@@ -15,6 +15,7 @@ export interface EventLayout {
   hasAssignments: boolean;
   /** Leader, assists and master looter in the setup (not on members events). */
   hasRaidRoles: boolean;
+  /** This event's: as many groups of 5 as its raid size takes (4 for 20), in each team. */
   groupCount: number;
   /** Places per group; null = no limit. */
   groupSize: number | null;
@@ -96,6 +97,8 @@ export interface Entry {
   note: string | null;
   groupNumber: number | null;
   groupSlot: number | null;
+  /** Whose groups those are, when the event is split into teams; 1 otherwise and on the bench. */
+  team: number;
   /** Has raid assist (shown in the setup). */
   assist: boolean;
   /**
@@ -132,6 +135,8 @@ export interface AssignmentLine {
 
 export interface Assignment {
   id: string;
+  /** The team it is for, when the event is split into teams; 1 otherwise. */
+  team: number;
   scope: AssignmentScope;
   scopeLabel: string;
   title: string;
@@ -171,8 +176,9 @@ export interface SignupEvent {
   /** Who may sign up: nothing asked for = anyone. */
   criteria: EventCriteria;
   /**
-   * How many people it is for: 5, 10, 20 or 40 (raidComposition.ts). The setup always shows its 8
-   * groups; Autosort fills them up to this, with the tanks, healers and DPS the size wants.
+   * How many people it is for: 5, 10, 20 or 40 (raidComposition.ts). The setup has as many groups
+   * as that takes (`layout.groupCount`), in each team; Autosort fills them with the tanks, healers
+   * and DPS the size wants.
    */
   raidSize: RaidSize;
   closed: boolean;
@@ -198,6 +204,12 @@ export interface SignupEvent {
   /** Raid roles shown in the setup: the leader (its creator unless changed) and master looter. */
   leaderDiscordUserId: string;
   masterLooterDiscordUserId: string | null;
+  /**
+   * Every team, in order: one unless the event was split ("Split this event"), each with its own
+   * groups, setup post, raid roles and assignments; the sign-ups and the bench are shared. Team
+   * 1's are also the fields above.
+   */
+  teams: Team[];
   /** The setup's Pally Power config, by sign-up id; empty when it has none. */
   blessings: Blessings;
   /** Manage: edit, lock, delete, anyone's sign-up. Organise: setup, assignments, reminders. */
@@ -281,11 +293,29 @@ export interface Missing {
 
 export interface Placement {
   entryId: string;
+  /** Whose groups, in a split event; 1 otherwise. */
+  team: number;
   group: number | null;
   slot: number | null;
 }
 
+/** How many teams an event can be split into (the API's teams.ts). */
+export const MAX_TEAMS = 4;
+
+/** One team of an event (the API's teams.ts): team 1 unless it was split. */
+export interface Team {
+  team: number;
+  setupPostUrl: string | null;
+  setupMentions: boolean;
+  setupShowsBench: boolean;
+  /** Team 1: its creator unless changed. A later team: null until someone is picked. */
+  leaderDiscordUserId: string | null;
+  masterLooterDiscordUserId: string | null;
+}
+
 export interface AssignmentInput {
+  /** The team it is for (kept as it is when editing). */
+  team?: number;
   scope: AssignmentScope;
   scopeLabel: string;
   title: string;
@@ -384,12 +414,17 @@ export const setEntryRole = (
 ): Promise<void> => request('PUT', `${ev(guildId, eventId)}/entries/${entryId}/role`, { role });
 
 /**
- * The raid roles saved with the setup: leader and master looter (Discord accounts), assists, and
- * the Pally Power config (left out = unchanged).
+ * The raid roles saved with the setup: team 1's leader and master looter (Discord accounts), the
+ * later teams' (`teams`), assists, and the Pally Power config (left out = unchanged).
  */
 export interface RaidRoles {
   leaderDiscordUserId: string;
   masterLooterDiscordUserId: string | null;
+  teams?: {
+    team: number;
+    leaderDiscordUserId: string | null;
+    masterLooterDiscordUserId: string | null;
+  }[];
   assistEntryIds: string[];
   blessings?: Blessings;
 }
@@ -402,15 +437,26 @@ export const saveSetup = (
   roles?: RaidRoles,
 ): Promise<void> => request('PUT', `${ev(guildId, eventId)}/setup`, { placements, ...roles });
 
-/** `mention` pings the players in groups; `bench` lists the bench too, never pinged. */
+/**
+ * Posts a team's setup (or updates it): `mention` pings the players in its groups; `bench` lists
+ * the bench too, never pinged.
+ */
 export const postSetup = (
   guildId: string,
   eventId: string,
-  options: { mention: boolean; bench: boolean },
+  options: { mention: boolean; bench: boolean; team: number },
 ): Promise<void> => request('POST', `${ev(guildId, eventId)}/setup/post`, options);
 
-export const removeSetupPost = (guildId: string, eventId: string): Promise<void> =>
-  request('DELETE', `${ev(guildId, eventId)}/setup/post`);
+export const removeSetupPost = (guildId: string, eventId: string, team: number): Promise<void> =>
+  request('DELETE', `${ev(guildId, eventId)}/setup/post?team=${team}`);
+
+/** "Split this event": adds a team, with its own groups, setup post and assignments. */
+export const addTeam = (guildId: string, eventId: string): Promise<{ team: number }> =>
+  request('POST', `${ev(guildId, eventId)}/teams`);
+
+/** Removes the last team: its players back to the bench, its post and assignments deleted. */
+export const removeTeam = (guildId: string, eventId: string, team: number): Promise<void> =>
+  request('DELETE', `${ev(guildId, eventId)}/teams/${team}`);
 
 export const fetchMissing = (guildId: string, eventId: string): Promise<Missing> =>
   request('GET', `${ev(guildId, eventId)}/missing`);
@@ -437,13 +483,17 @@ export interface RaidAssignmentsResult {
 
 /**
  * The setup's Autosort's raid assignments: the API runs the scripts of the raid the event's
- * location names on these groups (with the roles just switched) and writes one assignment per
- * boss. `replaceEdited`: those edited by hand too.
+ * location names on `team`'s groups (with the roles just switched) and writes its Totems and one
+ * assignment per boss, for that team. `replaceEdited`: those edited by hand too.
  */
 export const runRaidAssignments = (
   guildId: string,
   eventId: string,
-  input: { placements: (Placement & { role?: Role | null })[]; replaceEdited: boolean },
+  input: {
+    placements: (Placement & { role?: Role | null })[];
+    replaceEdited: boolean;
+    team: number;
+  },
 ): Promise<RaidAssignmentsResult> =>
   request('POST', `${ev(guildId, eventId)}/raid-assignments`, input);
 
@@ -493,20 +543,33 @@ export const fetchAssignmentSources = (
   eventId: string,
 ): Promise<AssignmentSource[]> => request('GET', `${ev(guildId, eventId)}/assignment-sources`);
 
-/** `dropped`: people in the copied lines who aren't signed up here, so were left out. */
+/**
+ * Copies them into `team`. `dropped`: people in the copied lines who aren't signed up here, so
+ * were left out.
+ */
 export const copyAssignments = (
   guildId: string,
   eventId: string,
   fromEventId: string,
   assignmentIds: string[],
+  team: number,
 ): Promise<{ copied: number; dropped: number }> =>
-  request('POST', `${ev(guildId, eventId)}/assignment-copies`, { fromEventId, assignmentIds });
+  request('POST', `${ev(guildId, eventId)}/assignment-copies`, {
+    fromEventId,
+    assignmentIds,
+    team,
+  });
 
-export const postAssignments = (guildId: string, eventId: string): Promise<void> =>
-  request('POST', `${ev(guildId, eventId)}/assignment-posts`);
+/** Posts a team's assignments that aren't in Discord. */
+export const postAssignments = (guildId: string, eventId: string, team: number): Promise<void> =>
+  request('POST', `${ev(guildId, eventId)}/assignment-posts`, { team });
 
-export const removeAssignmentPosts = (guildId: string, eventId: string): Promise<void> =>
-  request('DELETE', `${ev(guildId, eventId)}/assignment-posts`);
+/** Deletes a team's assignment messages from Discord; the assignments stay. */
+export const removeAssignmentPosts = (
+  guildId: string,
+  eventId: string,
+  team: number,
+): Promise<void> => request('DELETE', `${ev(guildId, eventId)}/assignment-posts?team=${team}`);
 
 export function uploadAssignmentImage(
   guildId: string,

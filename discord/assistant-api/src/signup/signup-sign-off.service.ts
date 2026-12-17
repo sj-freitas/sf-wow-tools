@@ -5,14 +5,16 @@ import { RAID_ASSIGNMENT_PREFIX } from '../game/raid-scripts/raid-assignments';
 import { RealtimeService } from '../realtime/realtime.service';
 import { readLines } from './assignment-lines';
 import { EVENT_KINDS } from './event-kinds';
-import { raidGroupCount } from './raid-size';
 import { hasJob, pickStandIn } from './sign-off';
 import { SignupAccessService } from './signup-access.service';
 import { SignupAssignmentsService, TOTEMS_KEY } from './signup-assignments.service';
 import { GUILD_SELECT, SignupEventsService, type EventRow } from './signup-events.service';
 
-/** Where someone was before signing off, and what they played. */
-export type Leaver = Pick<SignupEntry, 'id' | 'groupNumber' | 'groupSlot' | 'role' | 'status'> & {
+/** Where someone was before signing off (their team's group and place), and what they played. */
+export type Leaver = Pick<
+  SignupEntry,
+  'id' | 'groupNumber' | 'groupSlot' | 'team' | 'role' | 'status'
+> & {
   characterClass: string | null;
 };
 
@@ -21,8 +23,9 @@ export type Leaver = Pick<SignupEntry, 'id' | 'groupNumber' | 'groupSlot' | 'rol
  * in them (a totem, a dispel, an interrupt, any job), someone from the bench who plays the same
  * role takes their place in the group (`pickStandIn`), and Autosort's assignments are worked out
  * again on the groups as they are now (`runRaidAssignments`): those posted are edited in Discord,
- * and the setup post follows the groups. Assignments edited by hand are left as they are. Runs
- * after the sign-off is answered, one event at a time.
+ * and the setup post follows the groups. Assignments edited by hand are left as they are. In a
+ * split event, all of it is the leaver's team's: its assignments, its groups; the bench is
+ * shared. Runs after the sign-off is answered, one event at a time.
  */
 @Injectable()
 export class SignupSignOffService {
@@ -41,7 +44,6 @@ export class SignupSignOffService {
   signedOff(event: EventRow, before: Leaver): void {
     const kind = EVENT_KINDS[event.kind];
     if (!kind.hasAssignments || before.status === 'ABSENT' || before.groupNumber === null) return;
-    if (before.groupNumber > raidGroupCount(event.raidSize, kind)) return;
     const run = (this.running.get(event.id) ?? Promise.resolve())
       .then(async () => {
         await this.redo(event.id, before);
@@ -70,6 +72,7 @@ export class SignupSignOffService {
     const owned = await this.prisma.signupAssignment.findMany({
       where: {
         eventId,
+        team: leaver.team,
         OR: [{ pluginKey: TOTEMS_KEY }, { pluginKey: { startsWith: RAID_ASSIGNMENT_PREFIX } }],
       },
       select: { lines: true },
@@ -83,7 +86,6 @@ export class SignupSignOffService {
     if (!guild) return undefined;
 
     const kind = EVENT_KINDS[event.kind];
-    const raidGroups = raidGroupCount(event.raidSize, kind);
     const officers = await this.access.officersAmong(
       guild,
       event.entries.map((entry) => entry.discordUserId),
@@ -98,7 +100,6 @@ export class SignupSignOffService {
         characterClass: entry.character?.class ?? null,
         groupNumber: entry.groupNumber,
       })),
-      raidGroups,
       officers,
       event.id,
     );
@@ -106,7 +107,7 @@ export class SignupSignOffService {
     if (standIn && slot !== null) {
       await this.prisma.signupEntry.update({
         where: { id: standIn.id },
-        data: { groupNumber: leaver.groupNumber, groupSlot: slot },
+        data: { groupNumber: leaver.groupNumber, groupSlot: slot, team: leaver.team },
       });
     }
     const stoodIn = standIn && slot !== null ? standIn.id : null;
@@ -114,8 +115,19 @@ export class SignupSignOffService {
     const now = (await this.events.loadById(eventId)) ?? event;
     const placements = now.entries
       .filter((entry) => entry.status !== 'ABSENT')
-      .map((entry) => ({ entryId: entry.id, group: entry.groupNumber, slot: entry.groupSlot }));
-    await this.assignments.runRaidAssignments(now, guild.gameVersion, placements, false);
+      .map((entry) => ({
+        entryId: entry.id,
+        group: entry.groupNumber,
+        slot: entry.groupSlot,
+        team: entry.team,
+      }));
+    await this.assignments.runRaidAssignments(
+      now,
+      guild.gameVersion,
+      placements,
+      false,
+      leaver.team,
+    );
     if (stoodIn) this.events.refresh(eventId);
     this.realtime.publish(event.guildId, 'signup');
     this.logger.log(
@@ -132,7 +144,8 @@ export class SignupSignOffService {
           (entry) =>
             entry.id !== leaver.id &&
             entry.status !== 'ABSENT' &&
-            entry.groupNumber === leaver.groupNumber,
+            entry.groupNumber === leaver.groupNumber &&
+            entry.team === leaver.team,
         )
         .map((entry) => entry.groupSlot),
     );

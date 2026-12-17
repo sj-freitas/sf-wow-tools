@@ -14,6 +14,7 @@ interface Entry {
   role: string;
   groupNumber: number | null;
   groupSlot: number | null;
+  team: number;
   character: { class: string };
 }
 
@@ -23,6 +24,7 @@ const entry = (
   role: string,
   groupNumber: number | null,
   groupSlot: number | null = null,
+  team = 1,
 ): Entry => ({
   id,
   discordUserId: `u-${id}`,
@@ -30,13 +32,16 @@ const entry = (
   role,
   groupNumber,
   groupSlot,
+  team,
   character: { class: characterClass },
 });
 
 describe('a sign-off after Autosort wrote the assignments', () => {
   let entries: Entry[];
   let owned: { lines: unknown }[];
-  let runs: { entryId: string; group: number | null; slot: number | null }[][];
+  let ownedOf: unknown[];
+  let runs: { entryId: string; group: number | null; slot: number | null; team?: number }[][];
+  let runTeams: number[];
   let refreshed: string[];
   let service: SignupSignOffService;
 
@@ -45,6 +50,7 @@ describe('a sign-off after Autosort wrote the assignments', () => {
     id: 'ulbrick',
     groupNumber: 1,
     groupSlot: 2,
+    team: 1,
     role: 'MELEE_DPS',
     status: 'AVAILABLE',
     characterClass: 'Shaman',
@@ -61,7 +67,9 @@ describe('a sign-off after Autosort wrote the assignments', () => {
       entry('benchResto', 'Shaman', 'HEALER', null),
     ];
     owned = [{ lines: [{ entryIds: ['ulbrick'], task: 'Windfury Totem', target: null }] }];
+    ownedOf = [];
     runs = [];
+    runTeams = [];
     refreshed = [];
     const event = () =>
       ({
@@ -74,7 +82,12 @@ describe('a sign-off after Autosort wrote the assignments', () => {
       }) as unknown as EventRow;
     service = new SignupSignOffService(
       {
-        signupAssignment: { findMany: () => Promise.resolve(owned) },
+        signupAssignment: {
+          findMany: (args: { where: unknown }) => {
+            ownedOf.push(args.where);
+            return Promise.resolve(owned);
+          },
+        },
         guild: {
           findUnique: () => Promise.resolve({ id: 'guild-1', gameVersion: 'Forever', servers: [] }),
         },
@@ -97,8 +110,11 @@ describe('a sign-off after Autosort wrote the assignments', () => {
           _event: EventRow,
           _version: string,
           placements: { entryId: string; group: number | null; slot: number | null }[],
+          _replaceEdited: boolean,
+          team: number,
         ) => {
           runs.push(placements);
+          runTeams.push(team);
           return Promise.resolve();
         },
       } as unknown as SignupAssignmentsService,
@@ -134,9 +150,21 @@ describe('a sign-off after Autosort wrote the assignments', () => {
     assert.equal(entries.find((e) => e.id === 'benchEnh')!.groupNumber, null);
   });
 
-  it('starts only for someone who was in the raid’s groups, on an event with assignments', async () => {
+  it('in a split event, takes the stand-in from the shared bench into the leaver’s team', async () => {
+    // Team 2's group 1: a rogue; team 1's group 1 has its own rogue at place 0 too.
+    entries.push(entry('team2Rogue', 'Rogue', 'MELEE_DPS', 1, 0, 2));
+    const leaver = { ...ULBRICK, team: 2, groupSlot: 1 };
+    assert.equal(await service.redo('event-1', leaver), 'benchEnh');
+    const benchEnh = entries.find((e) => e.id === 'benchEnh')!;
+    assert.deepEqual([benchEnh.team, benchEnh.groupNumber, benchEnh.groupSlot], [2, 1, 1]);
+    // Only team 2's assignments count, and only team 2's are redone.
+    assert.deepEqual((ownedOf[0] as { team: number }).team, 2);
+    assert.deepEqual(runTeams, [2]);
+    assert.ok(runs[0].some((p) => p.entryId === 'benchEnh' && p.team === 2));
+  });
+
+  it('starts only for someone who was in a group, on an event with assignments', async () => {
     const event = { id: 'event-1', kind: 'CHARACTERS', raidSize: 20 } as unknown as EventRow;
-    service.signedOff(event, { ...ULBRICK, groupNumber: 5 });
     service.signedOff(event, { ...ULBRICK, groupNumber: null });
     service.signedOff({ ...event, kind: 'MEMBERS' }, ULBRICK);
     await service.settled('event-1');

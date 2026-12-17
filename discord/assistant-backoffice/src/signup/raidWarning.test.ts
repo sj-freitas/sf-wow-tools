@@ -18,6 +18,7 @@ const person = (id: string, characterName: string): Entry => ({
   note: null,
   groupNumber: null,
   groupSlot: null,
+  team: 1,
   assist: false,
   criteriaReason: null,
   createdAt: '2026-12-01T00:00:00.000Z',

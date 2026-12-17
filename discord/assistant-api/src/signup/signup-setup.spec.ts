@@ -13,11 +13,21 @@ const GUILD = '11111111-1111-4111-8111-111111111111';
 const EVENT = '22222222-2222-4222-8222-222222222222';
 const user = { id: 'u1', discordId: 'd1', displayName: 'Sam' };
 
-const entry = (id: string, name: string, status = 'AVAILABLE') => ({
+const entry = (
+  id: string,
+  name: string,
+  status = 'AVAILABLE',
+  place: { team: number; groupNumber: number | null; groupSlot: number | null } = {
+    team: 1,
+    groupNumber: null,
+    groupSlot: null,
+  },
+) => ({
   id,
   discordUserId: `player-${id}`,
   discordName: name,
   status,
+  ...place,
   character: { firstName: name, lastName: '' },
 });
 
@@ -28,9 +38,14 @@ describe('saving the raid setup as a user (the MCP tool)', () => {
     createdByDiscordId: string;
     archivedAt: Date | null;
     setupMessageId: string | null;
+    setupMentions: boolean;
+    setupShowsBench: boolean;
+    leaderDiscordUserId: string | null;
+    masterLooterDiscordUserId: string | null;
     serverId: string;
     channelId: string;
     entries: ReturnType<typeof entry>[];
+    teams: { number: number; setupMessageId: string | null }[];
   };
   let saved: Placement[][];
   let service: SignupUserEventsService;
@@ -42,8 +57,13 @@ describe('saving the raid setup as a user (the MCP tool)', () => {
       createdByDiscordId: 'someone-else',
       archivedAt: null,
       setupMessageId: null,
+      setupMentions: false,
+      setupShowsBench: false,
+      leaderDiscordUserId: null,
+      masterLooterDiscordUserId: null,
       serverId: 's1',
       channelId: 'c1',
+      teams: [],
       entries: [
         entry('a', 'Zoe'),
         entry('b', 'Tearyn'),
@@ -77,12 +97,13 @@ describe('saving the raid setup as a user (the MCP tool)', () => {
     const result = await service.saveSetup(user, GUILD, EVENT, [['a', 'b'], [], ['c']]);
     assert.deepEqual(saved, [
       [
-        { entryId: 'a', group: 1, slot: 0 },
-        { entryId: 'b', group: 1, slot: 1 },
-        { entryId: 'c', group: 3, slot: 0 },
+        { entryId: 'a', team: 1, group: 1, slot: 0 },
+        { entryId: 'b', team: 1, group: 1, slot: 1 },
+        { entryId: 'c', team: 1, group: 3, slot: 0 },
       ],
     ]);
     assert.deepEqual(result, {
+      team: 1,
       groups: [
         { group: 1, names: ['Zoe', 'Tearyn'] },
         { group: 2, names: [] },
@@ -100,6 +121,28 @@ describe('saving the raid setup as a user (the MCP tool)', () => {
     const result = await service.saveSetup(user, GUILD, EVENT, [['a']], true);
     assert.equal(saved.length, 1);
     assert.equal(result.setupPostUrl, 'https://discord.com/channels/s1/c1/setup-message');
+  });
+
+  it('saves one team of a split event, keeping the other team’s places but whoever moves', async () => {
+    event.teams = [{ number: 2, setupMessageId: null }];
+    // Team 1 has Zoe and Tearyn; Darkshivan moves to team 2 from team 1.
+    event.entries[0] = entry('a', 'Zoe', 'AVAILABLE', { team: 1, groupNumber: 1, groupSlot: 0 });
+    event.entries[1] = entry('b', 'Tearyn', 'AVAILABLE', { team: 1, groupNumber: 1, groupSlot: 1 });
+    event.entries[2] = entry('c', 'Darkshivan', 'AVAILABLE', {
+      team: 1,
+      groupNumber: 2,
+      groupSlot: 0,
+    });
+    const result = await service.saveSetup(user, GUILD, EVENT, [['c']], false, 2);
+    assert.deepEqual(saved, [
+      [
+        { entryId: 'a', team: 1, group: 1, slot: 0 },
+        { entryId: 'b', team: 1, group: 1, slot: 1 },
+        { entryId: 'c', team: 2, group: 1, slot: 0 },
+      ],
+    ]);
+    assert.deepEqual(result.bench, ['Bench']);
+    await assert.rejects(service.saveSetup(user, GUILD, EVENT, [['c']], false, 3), /2 team/);
   });
 
   it("is for Officers and the event's owner", async () => {

@@ -224,6 +224,49 @@ describe('renderSetupMessage', () => {
       assert.ok(!fieldsOf(message).some((field) => field.name.startsWith('Bench')));
     });
   });
+
+  describe('a split event (one post per team)', () => {
+    const split = [
+      entry({ id: 'a', groupNumber: 1, groupSlot: 0, characterName: 'One', team: 1 }),
+      entry({ id: 'b', groupNumber: 1, groupSlot: 0, characterName: 'Two', team: 2 }),
+      entry({ id: 'c', characterName: 'Benched' }),
+    ];
+
+    it('shows only its team’s groups and says which team, under the event’s name', () => {
+      const team2 = { ...EVENT, leaderDiscordUserId: 'u-b' };
+      const message = renderSetupMessage(
+        team2,
+        split,
+        { mention: true, bench: true },
+        {},
+        { number: 2, count: 2 },
+      );
+      assert.equal(message.embeds?.[0].title, 'Raid setup · Team 2 · Naxxramas');
+      const fields = fieldsOf(message);
+      assert.equal(fields[0].name, 'Group 1:');
+      assert.match(fields[0].value, /Two/);
+      assert.doesNotMatch(fields[0].value, /One/);
+      // Its own leader; the shared bench; pings its own players only.
+      assert.ok(fields.some((field) => /Raid leader: Two/.test(field.value)));
+      assert.equal(fields.at(-1)?.name, 'Bench (1):');
+      assert.equal(message.content, '<@u-b>');
+    });
+
+    it('names no team when the event isn’t split, and no leader for a team without one', () => {
+      assert.equal(
+        renderSetupMessage(EVENT, split, { mention: false }).embeds?.[0].title,
+        'Raid setup · Naxxramas',
+      );
+      const nobody = renderSetupMessage(
+        { ...EVENT, leaderDiscordUserId: null },
+        split,
+        { mention: false },
+        {},
+        { number: 2, count: 2 },
+      );
+      assert.ok(!fieldsOf(nobody).some((field) => /Raid leader/.test(field.value)));
+    });
+  });
 });
 
 describe('renderAssignmentMessage', () => {
@@ -274,6 +317,19 @@ describe('renderAssignmentMessage', () => {
     const message = renderAssignmentMessage({ ...assignment, mentions: true }, entries);
     assert.equal(message.mention, true);
     assert.doesNotMatch(message.content ?? '', /\n\n<@/);
+  });
+
+  it('says whose team it is for in a split event', () => {
+    const message = renderAssignmentMessage(
+      { ...assignment, scope: 'GLOBAL', scopeLabel: '', title: 'Totems' },
+      entries,
+      { number: 2, count: 2 },
+    );
+    assert.match(message.content ?? '', /^### Totems · Team 2\n/);
+    assert.match(
+      renderAssignmentMessage(assignment, entries).content ?? '',
+      /^### Kathris the Haunted\n/,
+    );
   });
 
   it('leaves out players who are no longer signed up', () => {

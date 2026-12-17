@@ -27,6 +27,7 @@ const person = (over: Partial<Entry> & { id: string }): Entry => ({
   note: null,
   groupNumber: null,
   groupSlot: null,
+  team: 1,
   assist: false,
   criteriaReason: null,
   createdAt: '2026-10-01T00:00:00.000Z',
@@ -40,6 +41,7 @@ const assignment = (
   over: Partial<Assignment> = {},
 ): Assignment => ({
   id: `assignment-${title}`,
+  team: 1,
   scope: 'GLOBAL',
   scopeLabel: '',
   title,
@@ -162,5 +164,11 @@ describe('toAddonSetup', () => {
   it('writes no blessings for an event that has none', () => {
     const { text } = toAddonSetup({ ...INPUT, blessings: {} });
     assert.ok(!text.includes('blessings'), text);
+  });
+
+  it('sets no leader for a team of a split event that has none picked, and says so', () => {
+    const { text, notes } = toAddonSetup({ ...INPUT, leaderDiscordUserId: null });
+    assert.ok(!text.includes('leader ='), text);
+    assert.ok(notes.includes('Nobody is picked to lead, so no leader is set.'), notes.join(' | '));
   });
 });
