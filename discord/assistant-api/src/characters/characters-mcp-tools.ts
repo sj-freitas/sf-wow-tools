@@ -82,13 +82,14 @@ export class CharactersMcpTools implements OnModuleInit {
       {
         title: 'Find characters',
         description:
-          "A guild's characters, one row each: race, class, level, roles, faction, the guild's attributes it has (main, alt…), whether it is verified, and who plays it (Discord id, name and rank: Officer, Raider, Social). An unclaimed character (added from the armory, no one has said they play it yet) has player null and unclaimed true, and counts as Social; it never signs up. Every filter is optional and they combine. Members of the guild.",
+          "A guild's characters, one row each: race, class, level, roles, mainSpec (the one of its roles it mainly plays in THIS guild, null when no one has said), faction, the guild's attributes it has (main, alt…), whether it is verified, and who plays it (Discord id, name and rank: Officer, Raider, Social). An unclaimed character (added from the armory, no one has said they play it yet) has player null and unclaimed true, and counts as Social; it never signs up. Every filter is optional and they combine. Members of the guild.",
         inputSchema: {
           guildId,
           query: z.string().optional().describe("Words in the character's or the player's name"),
           class: z.string().optional(),
           race: z.string().optional(),
           role: role.optional().describe('Characters that play this role'),
+          mainSpec: role.optional().describe('Characters whose main spec in this guild is this'),
           minLevel: z.number().int().optional(),
           maxLevel: z.number().int().optional(),
           discordUserId: discordUserId.optional().describe("One player's characters"),
@@ -217,12 +218,18 @@ export class CharactersMcpTools implements OnModuleInit {
       {
         title: 'Update character',
         description:
-          "Changes a character of the guild's roster; fields left out stay as they are. The same character is in every guild it is on, so this changes it there too. faction: a deliberate faction change (the race must exist on the new side; pass the new race too when it doesn't). discordUserId moves it to another member, or null makes it unclaimed (Officers only). Yours, or anyone's for an Officer, unless its player verified it on Battle.net; an unclaimed one, Officers only (members claim it first).",
+          "Changes a character of the guild's roster; fields left out stay as they are. The same character is in every guild it is on, so this changes it there too — except mainSpec, which is this guild's own (one of its roles, or null for none). faction: a deliberate faction change (the race must exist on the new side; pass the new race too when it doesn't). discordUserId moves it to another member, or null makes it unclaimed (Officers only). Yours, or anyone's for an Officer, unless its player verified it on Battle.net; an unclaimed one, Officers only (members claim it first).",
         inputSchema: {
           guildId,
           characterId,
           ...characterFields,
           faction: z.enum(['ALLIANCE', 'HORDE']).optional(),
+          mainSpec: role
+            .nullable()
+            .optional()
+            .describe(
+              "The one of its roles it mainly plays in THIS guild (null: none). Only this guild's roster changes.",
+            ),
           discordUserId: discordUserId
             .nullable()
             .optional()
@@ -364,6 +371,8 @@ interface RosterFilters {
   class?: string;
   race?: string;
   role?: Role;
+  /** Its main spec in this guild, exactly (characters with none never match). */
+  mainSpec?: Role;
   minLevel?: number;
   maxLevel?: number;
   discordUserId?: string;
@@ -386,6 +395,7 @@ export function matches(character: RosterCharacter, filters: RosterFilters): boo
     (filters.class === undefined || same(character.class, filters.class)) &&
     (filters.race === undefined || same(character.race, filters.race)) &&
     (filters.role === undefined || character.roles.includes(filters.role)) &&
+    (filters.mainSpec === undefined || character.mainSpec === filters.mainSpec) &&
     (filters.minLevel === undefined || character.level >= filters.minLevel) &&
     (filters.maxLevel === undefined || character.level <= filters.maxLevel) &&
     (filters.discordUserId === undefined || player?.discordUserId === filters.discordUserId) &&

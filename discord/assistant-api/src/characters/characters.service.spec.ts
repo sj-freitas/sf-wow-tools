@@ -89,6 +89,8 @@ describe('CharactersService last name rule', () => {
       },
       characterGuildMembership: {
         create: async () => undefined,
+        // A main spec the new roles no longer cover is cleared (see the main spec suite below).
+        updateMany: async () => undefined,
         findMany: async () => [{ guildId: 'g' }],
       },
       ...Object.fromEntries(
@@ -676,5 +678,91 @@ describe('CharactersService, unclaimed characters', () => {
     assert.equal(await service.claim('g', 'c1', 'u1'), 'already-claimed');
     rostered = null;
     assert.equal(await service.claim('g', 'c1', 'u1'), 'not-found');
+  });
+});
+
+describe('CharactersService main spec', () => {
+  /** A fake holding one character and the memberships its guilds gave it. */
+  const serviceFor = (character: { roles: string[] } | null) => {
+    const updates: any[] = [];
+    const prisma = {
+      character: {
+        findFirst: async () => character,
+        findUnique: async () => ({
+          class: 'Paladin',
+          race: 'Human',
+          faction: 'ALLIANCE',
+          roles: character?.roles ?? [],
+          gameVersion: 'Forever',
+          firstName: 'Arthas',
+          lastName: 'Menethil',
+          guilds: [{ guildId: 'g' }],
+          playerId: 'p',
+          player: { discordUserId: 'u' },
+        }),
+        update: async () => undefined,
+        findMany: async () => [],
+      },
+      characterGuildMembership: {
+        updateMany: async (args: any) => void updates.push(args),
+        findMany: async () => [{ guildId: 'g' }],
+      },
+      ...Object.fromEntries(
+        [
+          'characterOfficerNote',
+          'scheduledTask',
+          'guildPlugin',
+          'signupEvent',
+          'signupEntry',
+          'signupAssignment',
+        ].map((model) => [model, { findMany: async () => [] }]),
+      ),
+    } as unknown as PrismaService;
+    const service = new CharactersService(
+      prisma,
+      { publish: () => undefined } as unknown as RealtimeService,
+      {} as DiscordOAuthService,
+    );
+    return { service, updates };
+  };
+
+  it('sets it on this guild’s membership only', async () => {
+    const { service, updates } = serviceFor({ roles: ['TANK', 'MELEE_DPS'] });
+    assert.equal(await service.setMainSpec('g', 'c1', 'MELEE_DPS'), 'set');
+    assert.deepEqual(updates, [
+      { where: { characterId: 'c1', guildId: 'g' }, data: { mainSpec: 'MELEE_DPS' } },
+    ]);
+  });
+
+  it('clears it with null', async () => {
+    const { service, updates } = serviceFor({ roles: ['TANK'] });
+    assert.equal(await service.setMainSpec('g', 'c1', null), 'set');
+    assert.deepEqual(updates[0].data, { mainSpec: null });
+  });
+
+  it('refuses a spec the character does not play, and writes nothing', async () => {
+    const { service, updates } = serviceFor({ roles: ['TANK'] });
+    assert.equal(await service.setMainSpec('g', 'c1', 'HEALER'), 'not-a-role');
+    assert.deepEqual(updates, []);
+  });
+
+  it('is not-found when the character is not on that guild’s roster', async () => {
+    const { service, updates } = serviceFor(null);
+    assert.equal(await service.setMainSpec('g', 'c1', 'TANK'), 'not-found');
+    assert.deepEqual(updates, []);
+  });
+
+  it('clears a main spec the new roles no longer cover, in every guild', async () => {
+    const { service, updates } = serviceFor({ roles: ['TANK'] });
+    await service.update('c1', { roles: ['HEALER'] });
+    assert.deepEqual(updates, [
+      { where: { characterId: 'c1', mainSpec: { notIn: ['HEALER'] } }, data: { mainSpec: null } },
+    ]);
+  });
+
+  it('leaves the memberships alone when the roles are not part of the change', async () => {
+    const { service, updates } = serviceFor({ roles: ['TANK'] });
+    await service.update('c1', { level: 60 });
+    assert.deepEqual(updates, []);
   });
 });

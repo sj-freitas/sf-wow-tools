@@ -21,6 +21,8 @@ export interface ReactorCharacter {
   /** Empty when unknown (added before this was collected, or from Discord). */
   race: string;
   roles: string[];
+  /** The one of `roles` it mainly plays in this guild; null when the guild hasn't said. */
+  mainSpec: string | null;
   level: number;
   /** The class's icon as Discord emoji text (`<:i_druid_…:123>`), to put in a post; '' if none. */
   classIcon: string;

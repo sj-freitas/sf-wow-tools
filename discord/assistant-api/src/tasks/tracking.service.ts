@@ -3,7 +3,7 @@ import type { Prisma, Role, ScheduledTask } from '@prisma/client';
 import { ClassEmojiService, emojiText } from '../discord/class-emojis.service';
 import { armoryLinkFor } from '../game/games';
 import { formatCharacterName } from '../characters/character-name';
-import { ROLE_LABELS } from '../characters/role-labels';
+import { playableMainSpec, ROLE_LABELS } from '../characters/role-labels';
 import { PrismaService } from '../database/prisma.service';
 import { DiscordBotService, type GuildMemberInfo } from '../discord/discord-bot.service';
 import { describeDiscordError, isDiscordError, UNKNOWN_MESSAGE } from '../discord/discord-errors';
@@ -385,6 +385,8 @@ export class TrackingService {
               where: { attribute: { guildId } },
               select: { attribute: { select: { name: true } } },
             },
+            // This guild's membership, for `mainSpec` (another guild's is their own business).
+            guilds: { where: { guildId }, select: { mainSpec: true } },
             firstName: true,
             lastName: true,
             class: true,
@@ -428,6 +430,8 @@ export class TrackingService {
               where: { attribute: { guildId } },
               select: { attribute: { select: { name: true } } },
             },
+            // This guild's membership, for the main spec it plays here.
+            guilds: { where: { guildId }, select: { mainSpec: true } },
             firstName: true,
             lastName: true,
             class: true,
@@ -934,6 +938,8 @@ function toCharacter(
     race: string;
     roles: Role[];
     level: number;
+    /** The one membership of the guild being read, for the main spec it plays there. */
+    guilds: { mainSpec: Role | null }[];
   },
   icons: CharacterIcons,
 ): ReactorCharacter {
@@ -948,9 +954,16 @@ function toCharacter(
     class: character.class,
     race: character.race,
     roles: character.roles.map((role) => ROLE_LABELS[role]),
+    mainSpec: mainSpecOf(character.roles, character.guilds),
     level: character.level,
   };
 }
+
+/** The guild's main spec for the character, written for people ("Tank"); null when it has none. */
+const mainSpecOf = (roles: Role[], guilds: { mainSpec: Role | null }[]): string | null => {
+  const spec = playableMainSpec(roles, guilds[0]?.mainSpec ?? null);
+  return spec === null ? null : ROLE_LABELS[spec];
+};
 
 /** A character's class and role icons, as emoji text for a post. */
 type CharacterIcons = (

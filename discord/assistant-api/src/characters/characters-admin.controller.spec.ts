@@ -22,6 +22,8 @@ describe('CharactersAdminController permissions', () => {
   let removed: string[];
   let ownerOfCharacter: string | null;
   let claims: unknown[];
+  let mainSpecs: unknown[];
+  let mainSpecResult: 'set' | 'not-a-role' | 'not-found';
   let verified: boolean;
   let isServerMember: boolean;
   let controller: CharactersAdminController;
@@ -34,6 +36,8 @@ describe('CharactersAdminController permissions', () => {
     removed = [];
     ownerOfCharacter = ME;
     claims = [];
+    mainSpecs = [];
+    mainSpecResult = 'set';
     verified = false;
     isServerMember = true;
     const characters = {
@@ -51,6 +55,10 @@ describe('CharactersAdminController permissions', () => {
       update: async (id: string, _patch: unknown, owner: unknown) => {
         updated.push(id);
         owners.push(owner);
+      },
+      setMainSpec: async (...args: unknown[]) => {
+        mainSpecs.push(args);
+        return mainSpecResult;
       },
       removeFromGuild: async (_guildId: string, id: string) => {
         removed.push(id);
@@ -257,6 +265,33 @@ describe('CharactersAdminController permissions', () => {
       assert.deepEqual(updated, ['c1']);
       await assert.rejects(
         controller.update(req, 'g', 'c1', { level: 60, faction: 'MARS' }),
+        BadRequestException,
+      );
+    });
+
+    it('sets the main spec for this guild, and clears it with null', async () => {
+      await controller.update(req, 'g', 'c1', { mainSpec: 'HEALER' });
+      await controller.update(req, 'g', 'c1', { mainSpec: null });
+      assert.deepEqual(mainSpecs, [
+        ['g', 'c1', 'HEALER'],
+        ['g', 'c1', null],
+      ]);
+    });
+
+    it('leaves the main spec alone when the request does not mention it', async () => {
+      await controller.update(req, 'g', 'c1', { level: 60 });
+      assert.deepEqual(mainSpecs, []);
+    });
+
+    it('rejects a main spec that is not a role, or one the character does not play', async () => {
+      await assert.rejects(
+        controller.update(req, 'g', 'c1', { mainSpec: 'BARD' }),
+        BadRequestException,
+      );
+      assert.deepEqual(mainSpecs, []);
+      mainSpecResult = 'not-a-role';
+      await assert.rejects(
+        controller.update(req, 'g', 'c1', { mainSpec: 'HEALER' }),
         BadRequestException,
       );
     });

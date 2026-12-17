@@ -15,6 +15,11 @@ export interface ShowCharacter {
   race: string;
   /** Their roles: "Tank", "Healer", "Melee DPS" and/or "Ranged DPS". */
   roles: string[];
+  /**
+   * The one of `roles` they mainly play in this guild, written the same way; null when the guild
+   * hasn't said. Set per guild on the roster, so filtering by it is `c.mainSpec === 'Tank'`.
+   */
+  mainSpec: string | null;
   level: number;
   /** The class's icon as Discord emoji text, ready to put in a post; '' when unavailable. */
   classIcon: string;
@@ -138,6 +143,7 @@ export const SAMPLE_REACTORS: ShowReactor[] = [
         class: 'Warrior',
         race: 'Human',
         roles: ['Tank'],
+        mainSpec: 'Tank',
         level: 60,
         classIcon: '<:i_warrior_92c497bf:100000000000000101>',
         roleIcons: ['<:r_tank_24531a51:100000000000000102>'],
@@ -150,6 +156,7 @@ export const SAMPLE_REACTORS: ShowReactor[] = [
         class: 'Mage',
         race: 'Gnome',
         roles: ['Ranged DPS'],
+        mainSpec: 'Ranged DPS',
         level: 31,
         classIcon: '<:i_mage_1f0a7c24:100000000000000105>',
         roleIcons: ['<:r_rangeddps_7b1d9e60:100000000000000106>'],
@@ -178,6 +185,7 @@ export const SAMPLE_REACTORS: ShowReactor[] = [
         // Added before races were collected: an expression has to cope with an empty race.
         race: '',
         roles: ['Healer'],
+        mainSpec: 'Healer',
         level: 60,
         classIcon: '<:i_druid_3c5f8a11:100000000000000107>',
         roleIcons: ['<:r_healer_4c342222:100000000000000104>'],
@@ -198,6 +206,7 @@ export const SAMPLE_REACTORS: ShowReactor[] = [
         class: 'Rogue',
         race: 'Night Elf',
         roles: ['Melee DPS'],
+        mainSpec: 'Melee DPS',
         level: 60,
         classIcon: '<:i_rogue_55b2e0d9:100000000000000108>',
         roleIcons: ['<:r_meleedps_2a90f3c7:100000000000000109>'],
@@ -218,6 +227,8 @@ export const SAMPLE_REACTORS: ShowReactor[] = [
         class: 'Mage',
         race: 'Human',
         roles: ['Ranged DPS'],
+        // One with no main spec, so an expression that forgets null fails on save, not in a post.
+        mainSpec: null,
         level: 58,
         classIcon: '<:i_mage_1f0a7c24:100000000000000105>',
         roleIcons: ['<:r_rangeddps_7b1d9e60:100000000000000106>'],
@@ -239,6 +250,7 @@ export const SAMPLE_REACTORS: ShowReactor[] = [
         race: 'Dwarf',
         // Two roles: roleIcons follows the same order.
         roles: ['Tank', 'Healer'],
+        mainSpec: 'Tank',
         level: 60,
         classIcon: '<:i_paladin_6d31b4a8:100000000000000110>',
         roleIcons: [
@@ -270,6 +282,7 @@ const SAMPLE_ROSTER: ShowRosterEntry[] = [
     class: 'Priest',
     race: 'Human',
     roles: ['Healer'],
+    mainSpec: 'Healer',
     level: 58,
     classIcon: '<:i_priest_6f827548:100000000000000103>',
     roleIcons: ['<:r_healer_4c342222:100000000000000104>'],

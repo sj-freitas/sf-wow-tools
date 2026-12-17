@@ -6,6 +6,11 @@ export class CharacterDto {
   /** Empty when unknown (a character added before this was collected, or from Discord). */
   race!: string;
   roles!: Role[];
+  /**
+   * The spec it mainly plays in this guild (one of `roles`), or null when no one has said. Per
+   * guild: this is the guild whose roster was asked for.
+   */
+  mainSpec!: Role | null;
   firstName!: string;
   lastName!: string;
   level!: number;

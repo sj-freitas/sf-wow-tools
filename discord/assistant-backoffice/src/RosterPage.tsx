@@ -53,6 +53,15 @@ import { searchRoster, type RosterRow } from './rosterSearch';
 import { useConfirm } from './useConfirm';
 import { characterPagePath, guildPath } from './guildPath';
 
+/**
+ * A character's roles with the one it mainly plays in this guild first, so the first icon of the
+ * row is the one that matters; the rest keep their own order.
+ */
+const rolesMainFirst = (character: Character): Role[] =>
+  character.mainSpec === null
+    ? character.roles
+    : [character.mainSpec, ...character.roles.filter((role) => role !== character.mainSpec)];
+
 /** The roster's default order: these ranks first, in this order (a player's highest counts). */
 const RANK_ORDER = ['Officer', 'Raider', 'Social'];
 
@@ -778,15 +787,29 @@ export function RosterPage({ guild, currentUser }: Props) {
                             {/* Icons, the role on hover: several roles as words widened the table. */}
                             <td data-label="Roles" className="cell-compact cell-roles">
                               <span className="role-marks">
-                                {character.roles.map((role) => (
-                                  <RoleMark
-                                    key={role}
-                                    gameVersion={guild.gameVersion}
-                                    role={role}
-                                    label={ROLE_LABELS[role]}
-                                    tip
-                                  />
-                                ))}
+                                {rolesMainFirst(character).map((role) => {
+                                  const mark = (
+                                    <RoleMark
+                                      gameVersion={guild.gameVersion}
+                                      role={role}
+                                      label={
+                                        role === character.mainSpec
+                                          ? `${ROLE_LABELS[role]} (main spec)`
+                                          : ROLE_LABELS[role]
+                                      }
+                                      tip
+                                    />
+                                  );
+                                  // The main spec is ringed, not moved or resized: the row keeps
+                                  // its height whether a character has one or not.
+                                  return role === character.mainSpec ? (
+                                    <span key={role} className="role-main">
+                                      {mark}
+                                    </span>
+                                  ) : (
+                                    <Fragment key={role}>{mark}</Fragment>
+                                  );
+                                })}
                               </span>
                             </td>
                             <td data-label="Level" className="cell-compact cell-level">

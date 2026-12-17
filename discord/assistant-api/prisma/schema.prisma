@@ -257,6 +257,11 @@ model CharacterGuildMembership {
   character   Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
   guildId     String    @map("guild_id") @db.Uuid
   guild       Guild     @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  // The spec the character mainly plays in THIS guild, one of its `Character.roles`; null when no
+  // one has said. It belongs to the membership rather than the character because a character can be
+  // one guild's tank and another's healer. Cleared when its roles stop including it. Roster tags
+  // read it as `mainSpec` (tracking.service.ts).
+  mainSpec    Role?     @map("main_spec")
   createdAt   DateTime  @default(now()) @map("created_at")
 
   @@unique([characterId, guildId])

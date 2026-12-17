@@ -293,10 +293,13 @@ A post's text can show who reacted to a message:
   `{ id, tag, name, displayName, characters }`. `tag` is `<@id>`; `name` the Discord name (global display
   name, else username; never the id, which is `id`); `displayName` the nickname they have in the
   message's server, else `name`; `characters` their characters in the guild (an empty array if none),
-  oldest first, each `{ name, firstName, lastName, attributes, class, race, roles, level, classIcon,
-roleIcons }` (`name` is "Merric Stone", `attributes` the names of the guild attributes it has, A–Z
+  oldest first, each `{ name, firstName, lastName, attributes, class, race, roles, mainSpec, level,
+  classIcon, roleIcons }` (`name` is "Merric Stone", `attributes` the names of the guild attributes it has, A–Z
   (a guild says what a main is with one, e.g. "Main"), `race` empty when it is unknown, `roles` a list of "Tank",
-  "Healer", "Melee DPS", "Ranged DPS"; `classIcon` the class's icon as Discord emoji text, ready to
+  "Healer", "Melee DPS", "Ranged DPS"; `mainSpec` the one of them it mainly plays **in this guild**
+  (written the same way), or `null` when no one has set it — it lives on the character's membership
+  (`character_guild_memberships.main_spec`), so the same character can be another guild's healer;
+  `classIcon` the class's icon as Discord emoji text, ready to
   put in the post — `<:i_druid_…:123>`, the bot's own emoji, uploaded the first time it is needed —
   and `roleIcons` each role's the same way, in the order of `roles`; '' where there is none). Left out, `show` is
   `reactions.map((r) => r.name)`. An array result is joined with ", ". Examples: `reactions.length`,
@@ -337,7 +340,7 @@ syntax, same QuickJS sandbox, checked on save with sample data, `⚠️ (…)` i
 Its only option is `show` (left out: every character's name); the list is called `roster`.
 
 - **`roster`** is an array with one entry per character of the guild, sorted by name:
-  `{ name, firstName, lastName, attributes, class, race, roles, level, armoryLink, discordUser }`
+  `{ name, firstName, lastName, attributes, class, race, roles, mainSpec, level, armoryLink, discordUser }`
   (the same character fields as `characters` in a reactions tag, plus `armoryLink`: the character's armory
   page from the game version's `armoryLink` template, or `null` when the version has none). A character belongs to a player (`players.discord_user_id`), so
   `discordUser` is the Discord user who plays it: `{ id, tag, name, displayName, roles }` where `tag` is
@@ -346,6 +349,7 @@ Its only option is `show` (left out: every character's name); the list is called
   out). Examples: `roster.length`, `roster.filter(c => c.attributes.includes('Main')).map(c => c.name)`,
   `roster.filter(c => c.discordUser.roles.includes('Raider')).map(c => c.name)`,
   `roster.filter(c => c.attributes.includes('Switcher')).map(c => c.name)`,
+  `roster.filter(c => c.mainSpec === 'Healer').map(c => c.name)` (the guild's main-spec healers),
   ``roster.filter(c => c.attributes.includes('Main')).map(c => `${c.classIcon} ${c.name}`)`` (the
   guild's mains with their class icon). There is no built-in "main": each guild uses its own
   attribute for it. Attributes are part of the
@@ -928,7 +932,8 @@ and because the same character might raid with more than one guild.
   ("There is already a character called … on this server").
 - **`CharacterGuildMembership`** (`character_id`, `guild_id`) is the roster entry. **Removing a character
   from a guild's roster deletes this row, not the character** — `CharactersService.removeFromGuild`. The
-  character (and its bio, and its other memberships, if any) are untouched.
+  character (and its bio, and its other memberships, if any) are untouched. It also carries
+  **`main_spec`**: the spec the character mainly plays **in that guild** (see below).
 - **Migrating** a character into another guild — `POST /api/guilds/:guildId/characters/:id/migrate` —
   just adds one of these rows; it never copies the character. Officers can migrate for any member, like
   adding a character; everyone else only for themselves. It is refused when the character's server doesn't
@@ -951,6 +956,25 @@ be one `Player` row per (guild, Discord user) into one global row per Discord us
 turns every existing character → player → guild chain into a `character_guild_memberships` row;
 `20261004090000_character_faction` then backfills the new `faction` column from one of each character's
 guild memberships (falling back to Alliance, an arbitrary tie-break, for the rare one left with none).
+
+## Main spec (per guild)
+
+Which of a character's roles it **mainly** plays, for one guild: `character_guild_memberships.main_spec`,
+a `Role` (`TANK`, `HEALER`, `MELEE_DPS`, `RANGED_DPS`) or null when no one has set it. It is on the
+membership, not the character, because the same character can be this guild's tank and another's healer;
+`roles` stays "what it can play".
+
+- **Set it** with the roster's own edit form, which sends `mainSpec` on
+  `PATCH /api/guilds/:guildId/characters/:id` (`null` clears it) — the same permission as any other
+  edit: its own player, or an Officer. `CharactersService.setMainSpec` refuses one that is **not among
+  the character's roles** ("mainSpec must be one of the character's roles"), checked against the roles
+  that same request leaves it with, so widening the roles and naming a new main spec in one save works.
+- **It never outlives the roles:** when an edit changes `roles`, every membership whose `main_spec` is no
+  longer one of them is cleared (`CharactersService.update`), in every guild — a guild is left with no
+  main spec rather than one the character can't play.
+- **Reading it:** the roster (`GET /api/guilds/:id/players`, and the MCP's `find_characters`, which also
+  filters by `mainSpec`) gives it per character for the guild asked for; post tags have it as
+  `mainSpec`, written for people ("Melee DPS") or `null` (see `{{roster …}}` above).
 
 ## Guild attributes
 

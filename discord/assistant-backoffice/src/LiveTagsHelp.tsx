@@ -198,6 +198,17 @@ function LiveTagsText() {
           </tr>
           <tr>
             <td>
+              <code>mainSpec</code>
+            </td>
+            <td>text or null</td>
+            <td>
+              The one of <code>roles</code> it mainly plays in this guild, written the same way, or{' '}
+              <code>null</code> when no one has set it (Officers set it on the roster). It is this
+              guild's own: the same character can be another guild's healer.
+            </td>
+          </tr>
+          <tr>
+            <td>
               <code>level</code>
             </td>
             <td>number</td>
@@ -281,11 +292,12 @@ function LiveTagsText() {
         out, it lists the names), and is written again by itself when the roster changes. Each entry
         is an object with the character fields above (<code>name</code>, <code>firstName</code>,{' '}
         <code>lastName</code>, <code>attributes</code>, <code>class</code>, <code>race</code>,{' '}
-        <code>roles</code>, <code>level</code>), <code>armoryLink</code> (the link to its armory
-        page, or <code>null</code>) and <code>discordUser</code>: the Discord user who plays it,
-        with <code>id</code>, <code>tag</code> (a mention), <code>name</code> (their Discord name),{' '}
-        <code>displayName</code> (their nickname in the guild's main server, else the Discord name)
-        and <code>roles</code> (the names of their Discord roles there, a list of text).
+        <code>roles</code>, <code>mainSpec</code>, <code>level</code>), <code>armoryLink</code> (the
+        link to its armory page, or <code>null</code>) and <code>discordUser</code>: the Discord
+        user who plays it, with <code>id</code>, <code>tag</code> (a mention), <code>name</code>{' '}
+        (their Discord name), <code>displayName</code> (their nickname in the guild's main server,
+        else the Discord name) and <code>roles</code> (the names of their Discord roles there, a
+        list of text).
       </p>
       <table className="syntax-table">
         <tbody>
@@ -314,6 +326,22 @@ function LiveTagsText() {
               </code>
             </td>
             <td>Every character with the Switcher attribute</td>
+          </tr>
+          <tr>
+            <td>
+              <code>
+                {'{{roster show="roster.filter(c => c.mainSpec === \'Healer\').map(c => c.name)"}}'}
+              </code>
+            </td>
+            <td>Every character whose main spec in this guild is Healer</td>
+          </tr>
+          <tr>
+            <td>
+              <code>
+                {'{{roster show="roster.filter(c => c.mainSpec === null).map(c => c.name)"}}'}
+              </code>
+            </td>
+            <td>Characters whose main spec nobody has set yet</td>
           </tr>
           <tr>
             <td>

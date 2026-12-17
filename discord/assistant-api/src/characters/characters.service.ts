@@ -10,7 +10,7 @@ import {
   requiresLastName,
   rolesOfClass,
 } from '../game/games';
-import { ROLE_LABELS } from './role-labels';
+import { playableMainSpec, ROLE_LABELS } from './role-labels';
 import { RealtimeService } from '../realtime/realtime.service';
 import type { CharacterName } from './character-name';
 import { rewriteMentions } from './character-rename';
@@ -102,6 +102,8 @@ export interface RosterCharacter extends CharacterSummary {
   verified: boolean;
   /** The names of the guild's attributes it has (main, alt, …). */
   attributes: string[];
+  /** The spec it mainly plays in this guild (one of `roles`); null when no one has said. */
+  mainSpec: Role | null;
   /** Null for an unclaimed character (no one has said they play it yet). */
   player: { discordUserId: string; username: string | null; displayName: string | null } | null;
 }
@@ -374,8 +376,41 @@ export class CharactersService {
         select: { id: true },
       });
     }
+    // Its roles no longer cover a main spec some guild gave it: that guild has none again, rather
+    // than one the character can't play.
+    if (patch.roles !== undefined) {
+      await this.prisma.characterGuildMembership.updateMany({
+        where: { characterId, mainSpec: { notIn: patch.roles } },
+        data: { mainSpec: null },
+      });
+    }
     await this.removeIfNoCharacters(previousPlayerId);
     await this.publishToItsGuilds(characterId);
+  }
+
+  /**
+   * Sets (or, with null, clears) the spec a character mainly plays in ONE guild — its membership,
+   * so the same character can be this guild's tank and another's healer. It must be one of the
+   * character's own roles; 'not-a-role' says it isn't, 'not-found' that the character is not on
+   * this guild's roster.
+   */
+  async setMainSpec(
+    guildId: string,
+    characterId: string,
+    mainSpec: Role | null,
+  ): Promise<'set' | 'not-a-role' | 'not-found'> {
+    const character = await this.prisma.character.findFirst({
+      where: { id: characterId, guilds: { some: { guildId } } },
+      select: { roles: true },
+    });
+    if (!character) return 'not-found';
+    if (mainSpec !== null && !character.roles.includes(mainSpec)) return 'not-a-role';
+    await this.prisma.characterGuildMembership.updateMany({
+      where: { characterId, guildId },
+      data: { mainSpec },
+    });
+    await this.publishToItsGuilds(characterId);
+    return 'set';
   }
 
   /**
@@ -488,16 +523,19 @@ export class CharactersService {
           where: { attribute: { guildId } },
           select: { attribute: { select: { name: true } } },
         },
+        // This guild's membership, for the main spec it plays here (other guilds' is their own).
+        guilds: { where: { guildId }, select: { mainSpec: true } },
         player: {
           select: { discordUserId: true, discordUsername: true, discordDisplayName: true },
         },
       },
     });
-    return characters.map(({ verifiedAt, attributes, player, ...character }) => ({
+    return characters.map(({ verifiedAt, attributes, guilds, player, ...character }) => ({
       ...character,
       name: `${character.firstName} ${character.lastName}`.trim(),
       verified: verifiedAt !== null,
       attributes: attributes.map(({ attribute }) => attribute.name).sort(),
+      mainSpec: playableMainSpec(character.roles, guilds[0]?.mainSpec ?? null),
       player: player && {
         discordUserId: player.discordUserId,
         username: player.discordUsername,

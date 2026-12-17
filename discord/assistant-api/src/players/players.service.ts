@@ -1,19 +1,33 @@
 import { Injectable } from '@nestjs/common';
 import { DiscordOAuthService } from '../auth/discord-oauth.service';
 import { PrismaService } from '../database/prisma.service';
-import { CharacterDto, PlayerDto } from './dto/player.dto';
+import { playableMainSpec } from '../characters/role-labels';
+import { CharacterDto, PlayerDto, type Role } from './dto/player.dto';
 
 const MAX_NAME_LOOKUPS = 100;
 
-const CHARACTER_FIELDS = {
-  id: true,
-  class: true,
-  race: true,
-  roles: true,
-  firstName: true,
-  lastName: true,
-  level: true,
-} as const;
+/**
+ * What a roster row holds. `guilds` is the one membership of the guild being listed, for its
+ * `mainSpec` (per guild, so it can't come off the character itself); `toCharacter` flattens it.
+ */
+const characterFields = (guildId: string) =>
+  ({
+    id: true,
+    class: true,
+    race: true,
+    roles: true,
+    firstName: true,
+    lastName: true,
+    level: true,
+    guilds: { where: { guildId }, select: { mainSpec: true } },
+  }) as const;
+
+type CharacterRow = Omit<CharacterDto, 'mainSpec'> & { guilds: { mainSpec: Role | null }[] };
+
+const toCharacter = ({ guilds, ...character }: CharacterRow): CharacterDto => ({
+  ...character,
+  mainSpec: playableMainSpec(character.roles, guilds[0]?.mainSpec ?? null),
+});
 
 @Injectable()
 export class PlayersService {
@@ -32,12 +46,13 @@ export class PlayersService {
    * The guild's unclaimed characters: on its roster, no one has said they play them yet (added
    * from the armory). The roster shows them with the players, as Social.
    */
-  findUnclaimedForGuild(guildId: string): Promise<CharacterDto[]> {
-    return this.prisma.character.findMany({
+  async findUnclaimedForGuild(guildId: string): Promise<CharacterDto[]> {
+    const characters = await this.prisma.character.findMany({
       where: { playerId: null, guilds: { some: { guildId } } },
       orderBy: [{ firstName: 'asc' }, { lastName: 'asc' }],
-      select: CHARACTER_FIELDS,
+      select: characterFields(guildId),
     });
+    return characters.map(toCharacter);
   }
 
   /**
@@ -82,8 +97,8 @@ export class PlayersService {
     return guild ? this.findMany(guild.id) : [];
   }
 
-  private findMany(guildId: string): Promise<PlayerDto[]> {
-    return this.prisma.player.findMany({
+  private async findMany(guildId: string): Promise<PlayerDto[]> {
+    const players = await this.prisma.player.findMany({
       where: { characters: { some: { guilds: { some: { guildId } } } } },
       orderBy: { createdAt: 'asc' },
       select: {
@@ -94,9 +109,10 @@ export class PlayersService {
         characters: {
           where: { guilds: { some: { guildId } } },
           orderBy: [{ firstName: 'asc' }, { lastName: 'asc' }],
-          select: CHARACTER_FIELDS,
+          select: characterFields(guildId),
         },
       },
     });
+    return players.map((player) => ({ ...player, characters: player.characters.map(toCharacter) }));
   }
 }

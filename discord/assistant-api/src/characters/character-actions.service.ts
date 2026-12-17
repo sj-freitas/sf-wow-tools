@@ -170,6 +170,8 @@ export class CharacterActionsService {
       }
       Object.assign(patch, name);
     }
+    // Read before the roles change, so `mainSpec: null` and "no mainSpec in the body" stay apart.
+    const mainSpec = parseMainSpec(body);
     try {
       await this.charactersService.update(id, patch, newOwner);
     } catch (error) {
@@ -177,6 +179,15 @@ export class CharacterActionsService {
         throw new ConflictException('There is already a character with this name on this server');
       }
       throw error;
+    }
+    // After the roles: a PATCH that widens the roles and names a new main spec in one go is
+    // checked against the roles it ends up with.
+    if (mainSpec !== undefined) {
+      const result = await this.charactersService.setMainSpec(guildId, id, mainSpec);
+      if (result === 'not-found') throw new NotFoundException('Character not found');
+      if (result === 'not-a-role') {
+        throw new BadRequestException("mainSpec must be one of the character's roles");
+      }
     }
   }
 
@@ -303,6 +314,20 @@ export class CharacterActionsService {
       );
     }
   }
+}
+
+/**
+ * `mainSpec` in an edit: a role to make the character's main spec in this guild, null to clear it,
+ * or undefined when the request doesn't mention it (then it is left as it is). Whether the role is
+ * one the character plays is the service's check, against the roles the same request leaves it with.
+ */
+function parseMainSpec(body: Record<string, unknown>): Role | null | undefined {
+  if (body.mainSpec === undefined) return undefined;
+  if (body.mainSpec === null) return null;
+  if (!ROLES.includes(body.mainSpec as Role)) {
+    throw new BadRequestException(`mainSpec must be null or one of ${ROLES.join(', ')}`);
+  }
+  return body.mainSpec as Role;
 }
 
 function parseFields(

@@ -31,6 +31,7 @@ const row = (fields: Partial<RosterCharacter> & { id: string; name: string }): R
     level: 60,
     verified: false,
     attributes: [],
+    mainSpec: null,
     player: { discordUserId: ME, username: 'sam', displayName: 'Sam' },
     ...fields,
   };
@@ -42,8 +43,15 @@ async function connect(access: { isAdmin: boolean; isOfficer: boolean } | null) 
   const updated: unknown[][] = [];
   const removed: string[] = [];
   const attributesSet: unknown[][] = [];
+  const mainSpecs: unknown[][] = [];
   const roster: RosterCharacter[] = [
-    row({ id: 'c1', name: 'Arthas Menethil', class: 'Paladin', attributes: ['Main'] }),
+    row({
+      id: 'c1',
+      name: 'Arthas Menethil',
+      class: 'Paladin',
+      attributes: ['Main'],
+      mainSpec: 'TANK',
+    }),
     row({
       id: 'c2',
       name: 'Jaina Proudmoore',
@@ -73,6 +81,10 @@ async function connect(access: { isAdmin: boolean; isOfficer: boolean } | null) 
       verified: false,
     }),
     update: async (...args: unknown[]) => void updated.push(args),
+    setMainSpec: async (...args: unknown[]) => {
+      mainSpecs.push(args);
+      return 'set' as const;
+    },
     removeFromGuild: async (_guildId: string, id: string) => {
       removed.push(id);
       return 'removed' as const;
@@ -120,7 +132,7 @@ async function connect(access: { isAdmin: boolean; isOfficer: boolean } | null) 
   const json = (result: CallToolResult) =>
     JSON.parse((result.content[0] as { text: string }).text) as Record<string, unknown>;
   const text = (result: CallToolResult) => (result.content[0] as { text: string }).text;
-  return { client, call, json, text, created, updated, removed, attributesSet };
+  return { client, call, json, text, created, updated, removed, attributesSet, mainSpecs };
 }
 
 const member = { isAdmin: false, isOfficer: false };
@@ -169,6 +181,9 @@ describe('CharactersMcpTools', () => {
         ).map((character) => character.id);
       assert.deepEqual(await ids({ class: 'mage' }), ['c2']);
       assert.deepEqual(await ids({ role: 'TANK' }), ['c1']);
+      // Its main spec in this guild, exactly: c2 has none, so it never matches.
+      assert.deepEqual(await ids({ mainSpec: 'TANK' }), ['c1']);
+      assert.deepEqual(await ids({ mainSpec: 'RANGED_DPS' }), []);
       assert.deepEqual(await ids({ maxLevel: 50 }), ['c2']);
       assert.deepEqual(await ids({ query: 'jay' }), ['c2']); // the player's name.
       assert.deepEqual(await ids({ attribute: 'main', race: 'Human' }), ['c1']);
@@ -268,6 +283,14 @@ describe('CharactersMcpTools', () => {
         discordUserId: THEM,
         names: { username: 'jaina', displayName: 'Jay' },
       });
+    });
+
+    it('sets the main spec for this guild apart from the character itself', async () => {
+      const { call, updated, mainSpecs } = await connect(officer);
+      await call('update_character', { guildId: 'g1', characterId: 'c1', mainSpec: 'HEALER' });
+      assert.deepEqual(mainSpecs, [['g1', 'c1', 'HEALER']]);
+      // mainSpec is the guild's, so it is not part of the character's own fields.
+      assert.deepEqual(updated[0][1], {});
     });
 
     it("refuses a member changing someone else's character", async () => {

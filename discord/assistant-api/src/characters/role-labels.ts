@@ -8,3 +8,12 @@ export const ROLE_LABELS: Record<Role, GameRole> = {
   MELEE_DPS: 'Melee DPS',
   RANGED_DPS: 'Ranged DPS',
 };
+
+/**
+ * The main spec a guild gave a character (`character_guild_memberships.main_spec`), but only while
+ * its roles still cover it. `CharactersService.update` clears a stale one, yet roles can also be
+ * written straight to the row (the armory sync does, when a class change drops a role), so every
+ * reader checks instead of trusting what is stored.
+ */
+export const playableMainSpec = (roles: readonly Role[], mainSpec: Role | null): Role | null =>
+  mainSpec !== null && roles.includes(mainSpec) ? mainSpec : null;

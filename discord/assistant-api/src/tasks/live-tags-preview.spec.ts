@@ -20,6 +20,7 @@ const character = (
   class: cls,
   race: 'Human',
   roles: ['Tank'],
+  mainSpec: 'Tank',
   level: 60,
   classIcon: '',
   roleIcons: [],

@@ -81,6 +81,13 @@ export function CharacterForm({ guild, currentUser, editing, onSaved, onCancel }
   const [lastName, setLastName] = useState(initial?.lastName ?? '');
   const [characterClass, setCharacterClass] = useState<string>(initial?.class ?? '');
   const [roles, setRoles] = useState<Role[]>(initial?.roles ?? []);
+  // The spec it mainly plays in THIS guild (the API keeps it on the membership, not the character):
+  // '' is "not set". Always one of the roles above, so dropping a role drops the main spec with it.
+  const [mainSpec, setMainSpec] = useState<Role | ''>(initial?.mainSpec ?? '');
+  const applyRoles = (next: Role[]) => {
+    setRoles(next);
+    setMainSpec((current) => (current !== '' && next.includes(current) ? current : ''));
+  };
 
   // Roles depend on the class the way the class depends on the race: locked until a class is
   // chosen, then only what the class can play (every role when the version does not say).
@@ -100,11 +107,14 @@ export function CharacterForm({ guild, currentUser, editing, onSaved, onCancel }
   const applyClass = (next: string) => {
     setCharacterClass(next);
     const options = next === '' ? [] : roleOptionsFor(next);
-    setRoles((current) =>
-      options.length === 1
-        ? [options[0].value]
-        : current.filter((role) => options.some((option) => option.value === role)),
-    );
+    setRoles((current) => {
+      const next =
+        options.length === 1
+          ? [options[0].value]
+          : current.filter((role) => options.some((option) => option.value === role));
+      setMainSpec((spec) => (spec !== '' && next.includes(spec) ? spec : ''));
+      return next;
+    });
   };
 
   /** Changing the race keeps the class only if the new race can be it; otherwise it is cleared. */
@@ -217,7 +227,7 @@ export function CharacterForm({ guild, currentUser, editing, onSaved, onCancel }
         // play here; the class's first spec when the talents didn't tell).
         const playable = classFits ? roleOptionsFor(className).map((option) => option.value) : [];
         const roles = found.specs.roles.filter((role) => playable.includes(role));
-        if (roles.length > 0) setRoles(roles);
+        if (roles.length > 0) applyRoles(roles);
         const specText = (spec: ArmorySpec) =>
           `${spec.spec} (${ROLE_LABELS[spec.role]}${spec.guessed ? ', assumed' : `, ${spec.points} points`})`;
         const specsText = found.specs.main
@@ -302,6 +312,8 @@ export function CharacterForm({ guild, currentUser, editing, onSaved, onCancel }
     (initial
       ? updateCharacter(guild.id, initial.id, {
           ...fields,
+          // This guild's own: '' clears it. Sent after the roles, which the API checks it against.
+          mainSpec: mainSpec === '' ? null : mainSpec,
           ...(moved ? { discordUserId: moved } : {}),
         }).then(() =>
           // Officers: its attributes too.
@@ -450,12 +462,34 @@ export function CharacterForm({ guild, currentUser, editing, onSaved, onCancel }
             value={roles}
             onChange={(next) => {
               setHandPicked(true);
-              setRoles(next);
+              applyRoles(next);
             }}
             placeholder={roleLocked ? 'Choose a class first' : 'Select roles'}
             disabled={roleLocked}
           />
         </div>
+        {initial && (
+          <label className="field">
+            Main spec in {guild.name}
+            <Select
+              value={mainSpec}
+              onChange={(next) => setMainSpec(next as Role | '')}
+              disabled={roles.length === 0}
+              title={
+                roles.length === 0
+                  ? 'Pick a role first'
+                  : `The role it mainly plays in ${guild.name}; its other guilds keep their own`
+              }
+            >
+              <option value="">Not set</option>
+              {roles.map((role) => (
+                <option key={role} value={role}>
+                  {ROLE_LABELS[role]}
+                </option>
+              ))}
+            </Select>
+          </label>
+        )}
         <label className="field">
           Level (optional)
           <input

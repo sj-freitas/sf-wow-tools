@@ -26,6 +26,7 @@ const people = [
         class: 'Warrior',
         race: '',
         roles: ['Tank'],
+        mainSpec: 'Tank',
         level: 60,
         classIcon: '',
         roleIcons: [],
@@ -38,6 +39,7 @@ const people = [
         class: 'Priest',
         race: '',
         roles: ['Healer'],
+        mainSpec: 'Healer',
         level: 58,
         classIcon: '',
         roleIcons: [],
@@ -168,6 +170,7 @@ describe('the roster variable', () => {
       class: 'Warrior',
       race: '',
       roles: ['Tank'],
+      mainSpec: 'Tank',
       level: 60,
       classIcon: '',
       roleIcons: [],
@@ -182,6 +185,7 @@ describe('the roster variable', () => {
       class: 'Priest',
       race: '',
       roles: ['Healer'],
+      mainSpec: 'Healer',
       level: 58,
       classIcon: '',
       roleIcons: [],
@@ -239,6 +243,35 @@ describe('the roster variable', () => {
         'roster',
       ),
       'Merric Stone / Ana (Tank)',
+    );
+  });
+
+  it('filters by the main spec the guild gave each character', async () => {
+    assert.equal(
+      await runShowExpression(
+        "roster.filter(c => c.mainSpec === 'Healer').map(c => c.name)",
+        roster,
+        'roster',
+      ),
+      'Olga',
+    );
+    // Null for one with no main spec, so a post can say so rather than showing nothing.
+    const none = [{ ...roster[0], mainSpec: null }];
+    assert.equal(
+      await runShowExpression("roster.map(c => c.mainSpec ?? 'no main spec')", none, 'roster'),
+      'no main spec',
+    );
+  });
+
+  it('checks a main spec expression against a sample that has none, so null is handled', async () => {
+    await checkShowExpression(
+      "roster.filter(c => c.mainSpec === 'Tank').map(c => c.name)",
+      'roster',
+    );
+    // One sample character has mainSpec null: an expression that assumes text is refused on save.
+    await assert.rejects(
+      checkShowExpression('reactions.flatMap(r => r.characters).map(c => c.mainSpec.length)'),
+      /TypeError/,
     );
   });
 

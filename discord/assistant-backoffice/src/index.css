@@ -2501,6 +2501,14 @@ label.btn.disabled {
   width: 1.35rem;
   height: 1.35rem;
 }
+/* The role a character mainly plays in this guild: the same icon with a ring round it, so a row
+   is exactly as tall and wide whether it has a main spec or not. */
+.role-marks .role-main {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--accent);
+}
 
 /* A class's icon, or a dot in its colour when it has none (both from the game config). */
 .class-icon {

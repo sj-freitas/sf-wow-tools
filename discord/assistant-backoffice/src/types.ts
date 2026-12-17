@@ -7,6 +7,12 @@ export interface Character {
   /** Empty when unknown (added before this was collected, or from Discord). */
   race: string;
   roles: Role[];
+  /**
+   * The one of `roles` it mainly plays in the guild whose roster this is; null when no one has
+   * said. It belongs to the guild, not the character: the same character can be this guild's tank
+   * and another's healer.
+   */
+  mainSpec: Role | null;
   firstName: string;
   lastName: string;
   level: number;
@@ -442,6 +448,11 @@ export interface CharacterPatch {
   race?: string;
   roles?: Role[];
   level?: number;
+  /**
+   * The spec it mainly plays in THIS guild (one of its roles), null for none. Left out, the guild
+   * keeps the one it had; a role the character stops playing is cleared either way.
+   */
+  mainSpec?: Role | null;
   /** Officers only: move the character to another Discord user of the guild; null: unclaimed. */
   discordUserId?: string | null;
 }

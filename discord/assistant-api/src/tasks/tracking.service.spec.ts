@@ -18,6 +18,7 @@ const character = (
     race: string;
     roles: string[];
     level: number;
+    guilds: { mainSpec: string | null }[];
   }> = {},
 ) => ({
   firstName,
@@ -28,6 +29,8 @@ const character = (
   level: 60,
   // The guild attributes it has, as the roster query returns them.
   attributes: [] as { attribute: { name: string } }[],
+  // The guild's membership, as the roster query returns it: the main spec it plays here.
+  guilds: [{ mainSpec: 'TANK' }],
   ...over,
 });
 
@@ -511,6 +514,8 @@ describe('TrackingService', () => {
           class: 'Warrior',
           race: '',
           roles: ['Tank', 'Melee DPS'],
+          // The main spec the guild gave it, written for people like `roles`.
+          mainSpec: 'Tank',
           level: 60,
           // Icons as emoji text; '' for Melee, which has none here.
           classIcon: '<:i_warrior_1:11>',
@@ -763,6 +768,27 @@ describe('TrackingService', () => {
         [
           ['Merric', ['Bank', 'Switcher']],
           ['Zed', []],
+        ],
+      );
+    });
+
+    it('gives every character the main spec this guild set, written for people', async () => {
+      roster = {
+        '10': [
+          character('Merric', 'Stone', {
+            roles: ['TANK', 'MELEE_DPS'],
+            guilds: [{ mainSpec: 'MELEE_DPS' }],
+          }),
+          // No main spec in this guild: null, not an empty string, so an expression can tell.
+          character('Zed', '', { guilds: [{ mainSpec: null }] }),
+        ],
+      };
+      const entries = await service.loadRoster('g1');
+      assert.deepEqual(
+        entries.map((entry) => [entry.firstName, entry.mainSpec]),
+        [
+          ['Merric', 'Melee DPS'],
+          ['Zed', null],
         ],
       );
     });
