@@ -1,5 +1,20 @@
 # GuildAssistant RaidSort
 
+## 2.5.0
+
+- **One raid warning per assignment**: a message posts only its lines, no longer its title first.
+  Guild Assistant now packs each assignment into as few lines as hold it, so a boss's dispels and
+  interrupts are usually a single raid warning:
+  `[Kathris the Haunted] {diamond} Interrupt (Shriek): … / Dispel Curse: …`.
+- **Tank, healer and DPS roles**: sorting sets everyone's group role (the raid frames' icons) from
+  the setup's `tanks`, `healers` and `dps`, which Guild Assistant's export now writes.
+- **Main tanks are set**: the export lists the setup's tanks as `mainTanks`, and clicking
+  **Invite & Sort** makes those in the raid main tanks. The game only lets a click set them, so
+  anyone who joins later is named in chat: press Invite & Sort again for them.
+- **Whisper "inv" to get invited**: while Auto-Invite is on, someone in the setup who whispers you
+  `inv` is invited at once, and the raid is sorted as soon as they join. Nobody outside the setup
+  is invited (the chat says who asked).
+
 ## 2.4.0
 
 - **Raid warnings from the setup**: a setup can carry messages (Guild Assistant's export adds the
