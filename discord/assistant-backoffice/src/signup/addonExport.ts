@@ -2,6 +2,7 @@ import { BLESSING_CLASSES, type Blessings } from './blessings.ts';
 import { entryName } from './labels.ts';
 import { raidWarnings } from './raidWarning.ts';
 import type { Assignment, Entry } from './signupApi';
+import type { Role } from '../types';
 
 /**
  * The raid setup as the GuildAssistant RaidSort addon reads it (addons/Raidsort, see its README): a Lua table
@@ -17,12 +18,19 @@ import type { Assignment, Entry } from './signupApi';
  *     leader = "Dark Shivan",
  *     masterLooter = "Some Name",
  *     assists = { "Wwolf Test" },
+ *     tanks = { "Wwolf Test" },
+ *     healers = { "Some Name" },
+ *     dps = { "Dark Shivan" },
+ *     mainTanks = { "Wwolf Test" },
  *   }
  *
  * The times are Unix seconds, the same moment in any timezone: GuildAssistant RaidSort's Auto-Invite invites
- * from `invitesAt` until `startsAt`. Only people in a group are in it (not the bench). The addon
- * also takes `mainTanks`,
- * `mainAssists` and per-player marks, which the setup doesn't have.
+ * from `invitesAt` until `startsAt`. Only people in a group are in it (not the bench).
+ *
+ * `tanks`, `healers` and `dps` are everyone's role in the setup (melee and ranged are both DPS),
+ * which the addon sets as their group role (the raid frames' icons), and the tanks are the
+ * `mainTanks` (the raid frames' main tank list). The addon also takes `mainAssists` and
+ * per-player marks, which the setup doesn't have.
  *
  * The event's Pally Power config, when it has one, goes in as `blessings`, by paladin:
  *
@@ -150,6 +158,22 @@ export function toAddonSetup(input: AddonExportInput): AddonExport {
     notes.push(
       `${benchedAssists} ${benchedAssists === 1 ? 'person' : 'people'} with assist ${benchedAssists === 1 ? 'isn’t' : 'aren’t'} in a group, so ${benchedAssists === 1 ? 'isn’t' : 'aren’t'} in it.`,
     );
+  }
+  // Group roles and main tanks, in group order: everyone in a group with a role.
+  const inGroupOrder = groups.flat();
+  const withRole = (...roles: Role[]) =>
+    inGroupOrder.filter((entry) => entry.role !== null && roles.includes(entry.role));
+  const tanks = withRole('TANK');
+  const roleLists: [string, Entry[]][] = [
+    ['tanks', tanks],
+    ['healers', withRole('HEALER')],
+    ['dps', withRole('MELEE_DPS', 'RANGED_DPS')],
+    ['mainTanks', tanks],
+  ];
+  for (const [key, list] of roleLists) {
+    if (list.length > 0) {
+      lines.push(`  ${key} = { ${list.map((entry) => luaString(entryName(entry))).join(', ')} },`);
+    }
   }
   // `blessings`: what each paladin buffs (PallyPowerDrawer.tsx). Written by name, as the rest of
   // the setup is, and only for people in a group: in game the addon matches names against the raid.

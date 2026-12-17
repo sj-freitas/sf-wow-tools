@@ -13,7 +13,7 @@ local BUTTON_GAP = 10
 local PLACEHOLDER = 'Paste the raid setup here. For example:\n\n'
     .. '{\n  { "Dark Shivan", "Wwolf Test" },\n  { "Some Name", { name = "Other Name", assist = true } },\n'
     .. '  masterLooter = "Some Name",\n}\n\n'
-    .. 'Players can also have leader, mainTank, mainAssist and mark = "skull".'
+    .. 'Players can also have leader, mainTank, mainAssist, role = "tank" and mark = "skull".'
 
 --- A movable dialog window with a title bar and a close (X) button, closed by Escape.
 local function newWindow(name, width, height)
@@ -41,12 +41,41 @@ local function newWindow(name, width, height)
     return frame
 end
 
-local function newButton(parent, text, onClick)
-    local button = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
+local function sizeButton(button, text)
     button:SetText(text)
     button:SetHeight(BUTTON_HEIGHT)
     button:SetWidth(math.max(100, button:GetFontString():GetStringWidth() + 32))
+end
+
+local function newButton(parent, text, onClick)
+    local button = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
+    sizeButton(button, text)
     button:SetScript("OnClick", onClick)
+    return button
+end
+
+--- Invite & Sort. The game makes main tanks and main assists only from its own code, so this is
+--- one of its action buttons (InsecureActionButtonTemplate: an addon's button that runs a secure
+--- action when clicked out of combat, and isn't locked in combat as a secure frame would be). Its
+--- action is a macro of /maintank lines for the setup's main tanks in the raid
+--- (Raid.assignmentMacro), written just before the click runs it; then it invites and sorts. A game
+--- without the template gets a plain button: main tanks are then left to the raid frames' menu.
+local function newSortButton(parent, text, onClick)
+    local ok, button = pcall(CreateFrame, "Button", nil, parent,
+        "UIPanelButtonTemplate, InsecureActionButtonTemplate")
+    if not ok or not button then return newButton(parent, text, onClick) end
+    sizeButton(button, text)
+    -- On the mouse's release only (so once a click), whatever the game's ActionButtonUseKeyDown.
+    button:RegisterForClicks("LeftButtonUp")
+    button:SetAttribute("useOnKeyDown", false)
+    button:SetAttribute("type", "macro")
+    button:SetScript("PreClick", function(self)
+        self:SetAttribute("macrotext", ns.Raid.assignmentMacro(ns.setup))
+    end)
+    button:SetScript("PostClick", function(self)
+        self:SetAttribute("macrotext", nil)
+        onClick()
+    end)
     return button
 end
 
@@ -96,7 +125,7 @@ local function buildMain()
 
     uploadButton = newButton(main, "Upload Config", function() UI.showUpload() end)
     reuploadButton = newButton(main, "Re-upload Config", function() UI.showUpload() end)
-    sortButton = newButton(main, "Invite & Sort", function() ns.Raid.inviteAndSort(ns.setup) end)
+    sortButton = newSortButton(main, "Invite & Sort", function() ns.Raid.inviteAndSort(ns.setup) end)
     -- Only for a setup that carries a Pally Power config (see Pally.lua).
     blessingsButton = newButton(main, "Send Blessings", function() ns.Raid.blessings(ns.setup) end)
     closeButton = newButton(main, CLOSE or "Close", function() main:Hide() end)

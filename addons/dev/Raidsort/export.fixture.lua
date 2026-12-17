@@ -9,6 +9,10 @@
   leader = "Dark Shivan",
   masterLooter = "Some \"Quoted\" Name",
   assists = { "Wwolf Test" },
+  tanks = { "Wwolf Test" },
+  healers = { "Tearyn" },
+  dps = { "Dark Shivan", "Some \"Quoted\" Name" },
+  mainTanks = { "Wwolf Test" },
   blessings = {
     ["Dark Shivan"] = { classes = { WARRIOR = "might", MAGE = "wisdom" }, players = { ["Tearyn"] = "salvation" } },
   },

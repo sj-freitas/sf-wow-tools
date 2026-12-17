@@ -72,6 +72,24 @@ it("reads raid roles on players and for the whole setup", function()
     eq(by.Healer.leader, false, "flags default to false")
 end)
 
+it("reads tank, healer and DPS roles on players and for the whole setup", function()
+    local setup = assert(Core.read([[{
+        { { name = "Tank", role = "Tank" }, "Healer", "Hunter", "Nobody" },
+        tanks = { "Tank" }, healers = { "healer" }, dps = { "Hunter" },
+    }]]))
+    local by = {}
+    for _, m in ipairs(setup.members) do by[m.name] = m end
+    eq(by.Tank.role, "TANK", "on the player, any case, and the same in the list")
+    eq(by.Healer.role, "HEALER", "healers")
+    eq(by.Hunter.role, "DAMAGER", "dps is the game's DAMAGER")
+    eq(by.Nobody.role, nil, "no role")
+    fails('{ { { name = "A", role = "bard" } } }', 'A: "bard" isn\'t a role (tank, healer or dps)')
+    fails('{ { "A" }, tanks = { "A" }, healers = { "A" } }', "A has two roles: tank and healer")
+    fails('{ { { name = "A", role = "dps" } }, tanks = { "A" } }', "A has two roles: dps and tank")
+    fails('{ { "A" }, healers = { "B" } }', "healers: B isn't in any group")
+    fails('{ { "A" }, dps = "A" }', "dps must be a list of names")
+end)
+
 it("refuses what isn't a setup, saying why", function()
     fails("", "Paste a raid setup")
     fails("{ { 'A' }", "isn't a Lua table")
@@ -104,6 +122,12 @@ it("reads Guild Assistant's export (export.fixture.lua, written by the backoffic
     eq(setup.groups[1][1].leader, true, "leader")
     eq(setup.groups[1][2].assist, true, "assist")
     eq(setup.groups[3][1].masterLooter, true, "master looter")
+    -- Everyone's group role, and the tanks as main tanks.
+    eq(setup.groups[1][2].role, "TANK", "tank")
+    eq(setup.groups[1][2].mainTank, true, "main tank")
+    eq(setup.groups[1][3].role, "HEALER", "healer")
+    eq(setup.groups[1][1].role, "DAMAGER", "melee DPS")
+    eq(setup.groups[3][1].role, "DAMAGER", "ranged DPS")
     eq(setup.startsAt, 1792519200, "start")
     eq(setup.invitesAt, 1792518300, "invites")
     -- The Pally Power config the backoffice's Setup tab wrote.
@@ -378,26 +402,46 @@ end)
 
 it("works out raid roles, leader last, skipping what an assistant can't do", function()
     local setup = assert(Core.read([[{ {
-        { name = "Lead", leader = true }, { name = "Tank", mainTank = true, mark = "skull" },
-        { name = "Loot", masterLooter = true, assist = true }, "Me",
+        { name = "Lead", leader = true }, { name = "Tank", mainTank = true, mark = "skull", role = "tank" },
+        { name = "Loot", masterLooter = true, assist = true, role = "dps" }, "Me",
     } }]]))
     local roster = {
         { name = "Me", rank = 2, isMe = true }, { name = "Lead", rank = 0 },
-        { name = "Tank", rank = 0, mark = 8 }, { name = "Loot", rank = 1 },
+        { name = "Tank", rank = 0, mark = 8, role = "NONE" }, { name = "Loot", rank = 1, role = "DAMAGER" },
     }
     local matched = Core.match(setup, roster)
 
     local actions, skipped = Core.roleActions(roster, matched, { leader = true }, nil)
     local ops = {}
     for _, a in ipairs(actions) do ops[#ops + 1] = a.op .. ":" .. roster[a.i].name end
-    eq(table.concat(ops, " "), "mainTank:Tank masterLooter:Loot leader:Lead", "leader's actions")
+    eq(table.concat(ops, " "), "role:Tank masterLooter:Loot leader:Lead", "leader's actions")
+    eq(actions[1].role, "TANK", "the role the game takes")
     eq(#skipped, 0, "nothing skipped")
 
     actions, skipped = Core.roleActions(roster, matched, { assist = true }, "Loot")
     ops = {}
     for _, a in ipairs(actions) do ops[#ops + 1] = a.op .. ":" .. roster[a.i].name end
-    eq(table.concat(ops, " "), "mainTank:Tank", "assistant's actions")
+    eq(table.concat(ops, " "), "role:Tank", "assistant's actions")
     eq(table.concat(skipped, ", "), "leader Lead", "assistant can't change the leader")
+
+    actions, skipped = Core.roleActions(roster, matched, {}, "Loot")
+    eq(#actions, 0, "nothing for someone who is neither")
+    eq(table.concat(skipped, ", "), "role for Tank, leader Lead", "what they couldn't")
+end)
+
+it("lists the main tanks and main assists to set, and the macro that sets them", function()
+    local setup = assert(Core.read('{ { "A", "B", "C", "D" }, mainTanks = { "A", "B" }, mainAssists = { "C" } }'))
+    local roster = {
+        { name = "C", unit = "raid1" }, { name = "B", unit = "raid2", mainTank = true },
+        { name = "A", unit = "raid3" }, { name = "D", unit = "raid4" },
+    }
+    local list = Core.assignments(roster, Core.match(setup, roster))
+    local got = {}
+    for _, item in ipairs(list) do got[#got + 1] = roster[item.i].name .. ":" .. item.assignment end
+    eq(table.concat(got, " "), "C:MAINASSIST A:MAINTANK", "who still needs it, in raid order")
+    eq(Core.assignmentMacro(roster, list, { MAINTANK = "/maintank", MAINASSIST = "/mainassist" }),
+        "/mainassist raid1\n/maintank raid3", "a line each, by raid unit")
+    eq(Core.assignmentMacro(roster, {}, {}), nil, "no macro for nothing")
 end)
 
 it("reads a whispered inv, and who in the setup whispered it", function()

@@ -1,7 +1,8 @@
 # GuildAssistant RaidSort
 
 Paste a raid setup and RaidSort puts everyone in the raid into their groups, then hands out the
-raid roles: leader, assists, master looter, main tanks, main assists and raid marks.
+raid roles: leader, assists, master looter, tank, healer and DPS roles, main tanks, main assists
+and raid marks.
 
 Made for WoW Forever; works on Classic Era too.
 
@@ -63,7 +64,8 @@ Drag a window by its title bar. Escape closes it.
 ## Invite & Sort
 
 **Invite & Sort** does the whole thing: it invites everyone in the setup who isn't in your group
-(see [Inviting](#inviting)), then sorts the raid. If you're already in a raid it sorts right away,
+(see [Inviting](#inviting)), then sorts the raid. The click also makes the setup's main tanks and
+main assists who are in the raid main tanks and main assists (see [Main tanks](#main-tanks)). If you're already in a raid it sorts right away,
 and again each time someone joins, with a short "Sorted; waiting for: …" while people are still
 missing. Once everyone is in, you get the full report below. It stops waiting after 2 minutes,
 sorting one last time; press it again for anyone joining later.
@@ -89,14 +91,26 @@ combat.
 Roles are only set for people who are in the raid, and only added: RaidSort never takes assist,
 a main tank or a mark away from anyone.
 
-| Role         | Who can set it            | Notes                                                    |
-| ------------ | ------------------------- | -------------------------------------------------------- |
-| Assist       | Raid leader               | Given to anyone in the setup with assist who lacks it    |
-| Main tank    | Raid leader or assistant  |                                                          |
-| Main assist  | Raid leader or assistant  |                                                          |
-| Raid mark    | Raid leader or assistant  |                                                          |
-| Master loot  | Raid leader               | Only changed when the master looter is in the raid       |
-| Leader       | Raid leader               | Done last, as it hands your leader rights over           |
+| Role                   | Who can set it            | Notes                                                       |
+| ---------------------- | ------------------------- | ----------------------------------------------------------- |
+| Assist                 | Raid leader               | Given to anyone in the setup with assist who lacks it       |
+| Tank, healer or DPS    | Raid leader or assistant  | The group role the raid frames show (as their Set Role menu) |
+| Main tank              | Raid leader or assistant  | Only on a click of Invite & Sort (see below)                |
+| Main assist            | Raid leader or assistant  | Only on a click of Invite & Sort                            |
+| Raid mark              | Raid leader or assistant  |                                                             |
+| Master loot            | Raid leader               | Only changed when the master looter is in the raid          |
+| Leader                 | Raid leader               | Done last, as it hands your leader rights over              |
+
+A group role is set when it isn't the setup's already. If the game won't let RaidSort set them, it
+says "Couldn't set the tank, healer and DPS roles" and carries on.
+
+### Main tanks
+
+The game lets only its own code make someone main tank or main assist (the raid frames' menu, or
+`/maintank` and `/mainassist`), on a click. So **Invite & Sort** is a button that runs those
+commands when you click it, for the setup's main tanks and main assists who are in the raid (out
+of combat). Anyone who joins after your click, or a sort from `/ga-rs sort` or a whispered `inv`,
+gets "Press Invite & Sort again to set main tank …": one more click sets them.
 
 If you're an assistant, RaidSort sorts the raid and sets what it can, then lists what only the
 leader can set. WoW Forever may not have master loot. If it doesn't, RaidSort says
@@ -170,6 +184,7 @@ Or list roles for the whole setup, after the groups:
 | `masterLooter = true`    | `masterLooter = "Name"`    | Master looter (one player)                |
 | `mainTank = true`        | `mainTanks = { … }`        | Main tank                                 |
 | `mainAssist = true`      | `mainAssists = { … }`      | Main assist                               |
+| `role = "tank"`          | `tanks = { … }`, `healers = { … }`, `dps = { … }` | Group role: `tank`, `healer` or `dps` |
 | `mark = "skull"`         |                            | Raid mark: `skull`, `cross`, `square`, `moon`, `triangle`, `diamond`, `circle`, `star`, or 1-8 |
 
 Everyone named in a role must be in one of the groups.
@@ -239,7 +254,8 @@ While the game locks the chat (during some encounters), nothing is posted: post 
 ### What Guild Assistant exports
 
 The event's groups (not the bench), the leader, the master looter and the assists, as long as they're in
-a group, and when the event and its invites start (`startsAt`, `invitesAt`, Unix time, for
+a group, everyone's role (`tanks`, `healers`, `dps`; melee and ranged are both DPS), the tanks as
+`mainTanks`, and when the event and its invites start (`startsAt`, `invitesAt`, Unix time, for
 Auto-Invite). The event's **Pally Power** blessings go in it too, when it has any, and its
 **assignments** as messages (the Totems one that the raid setup's Autosort writes among them). The
 export window says if anything was left out.
@@ -254,6 +270,8 @@ export window says if anything was left out.
 | Name is in the setup twice                | Keep them in one group only                                |
 | Name: unknown setting "asist"             | A typo in a role name: see the table above                 |
 | Name: assist must be true or false        | Write `assist = true`, without quotes                      |
+| Name: "bard" isn't a role                 | Use tank, healer or dps                                    |
+| Name has two roles: tank and healer       | Keep them in one of `tanks`, `healers` and `dps`           |
 | "banana" isn't a raid mark                | Use one of the mark names, or 1-8                          |
 | leader: Name isn't in any group           | Put them in a group, or remove the role                    |
 | Only one player can be leader             | One leader and one master looter at most                   |

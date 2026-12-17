@@ -15,6 +15,11 @@ Core.MARKS = {
     MOON = 5, SQUARE = 6, CROSS = 7, SKULL = 8,
 }
 
+-- Group roles (the raid frames' tank, healer and damage icons), as a setup names them and as the
+-- game's UnitSetRole takes them.
+Core.ROLES = { tank = "TANK", healer = "HEALER", dps = "DAMAGER" }
+Core.ROLE_NAMES = "tank, healer or dps"
+
 -- Pally Power blessings, as a setup names them and as PallyPower stores them
 -- (PallyPowerValues.lua: the same 1-6 on WoW Forever and Classic Era).
 Core.BLESSINGS = {
@@ -42,12 +47,14 @@ Core.MAX_MESSAGE_BUTTONS = 12
 
 -- What a player entry can say besides its name.
 local FLAGS = { "leader", "assist", "masterLooter", "mainTank", "mainAssist" }
-local ENTRY_KEYS = { name = true, mark = true }
+local ENTRY_KEYS = { name = true, mark = true, role = true }
 for _, flag in ipairs(FLAGS) do ENTRY_KEYS[flag] = true end
 
 -- Setup-wide keys: one player for leader and master looter, lists for the rest.
 local SINGLE_KEYS = { leader = "leader", masterLooter = "masterLooter" }
 local LIST_KEYS = { assists = "assist", mainTanks = "mainTank", mainAssists = "mainAssist" }
+-- Setup-wide lists of who plays which group role.
+local ROLE_LISTS = { tanks = "tank", healers = "healer", dps = "dps" }
 
 -- Text pasted from documents and chat often has curly quotes, which Lua doesn't read.
 local QUOTES = {
@@ -93,8 +100,10 @@ end
 --- with the name and what they do in the raid:
 ---   { { "Dark Shivan", { name = "Wwolf Test", assist = true, mark = "skull" } }, { "Some Name" } }
 --- Flags: leader, assist, masterLooter, mainTank, mainAssist (true/false); mark: a raid target
---- ("skull", "cross", … or 1-8). The same can be said for the whole setup instead:
----   leader = "Name", masterLooter = "Name", assists = { … }, mainTanks = { … }, mainAssists = { … }
+--- ("skull", "cross", … or 1-8); role: the group role ("tank", "healer" or "dps"). The same can be
+--- said for the whole setup instead:
+---   leader = "Name", masterLooter = "Name", assists = { … }, mainTanks = { … }, mainAssists = { … },
+---   tanks = { … }, healers = { … }, dps = { … }
 --- and `event = "Name"` names it (Guild Assistant's "Export for addon" writes exactly this format).
 --- `blessings` is a Pally Power config by paladin, sent to their PallyPower (see below and Pally.lua).
 --- `startsAt` and `invitesAt` (Unix seconds, from the same export) are when the raid starts and
@@ -154,6 +163,12 @@ function Core.read(text)
             end
             member[flag] = v == true
         end
+        if entry.role ~= nil then
+            member.role = type(entry.role) == "string" and Core.ROLES[entry.role:lower()] or nil
+            if not member.role then
+                return ("%s: %q isn't a role (%s)."):format(name, tostring(entry.role), Core.ROLE_NAMES)
+            end
+        end
         if entry.mark ~= nil then
             member.mark = markOf(entry.mark)
             if not member.mark then
@@ -182,7 +197,7 @@ function Core.read(text)
             -- Checked below, once the groups are read: its names have to be in one.
         elseif k == "messages" then
             -- Checked below.
-        elseif not SINGLE_KEYS[k] and not LIST_KEYS[k] then
+        elseif not SINGLE_KEYS[k] and not LIST_KEYS[k] and not ROLE_LISTS[k] then
             return nil, ("Unknown setting %q."):format(tostring(k))
         end
     end
@@ -230,6 +245,23 @@ function Core.read(text)
                 local member, problem = find(name, setting)
                 if not member then return nil, problem end
                 member[flag] = true
+            end
+        end
+    end
+    -- In a fixed order, so a player in two lists is told about the same way each time.
+    for _, setting in ipairs({ "tanks", "healers", "dps" }) do
+        local list = value[setting]
+        if list ~= nil then
+            if type(list) ~= "table" then return nil, ("%s must be a list of names."):format(setting) end
+            local role = Core.ROLES[ROLE_LISTS[setting]]
+            for _, name in ipairs(list) do
+                local member, problem = find(name, setting)
+                if not member then return nil, problem end
+                if member.role and member.role ~= role then
+                    return nil, ("%s has two roles: %s and %s."):format(member.name,
+                        Core.roleName(member.role), ROLE_LISTS[setting])
+                end
+                member.role = role
             end
         end
     end
@@ -537,11 +569,12 @@ function Core.moves(roster, desired)
     return moves
 end
 
---- What to change about raid roles (assist, main tank and assist, marks, master looter, leader)
---- to match the setup. `roster` entries say what each person has now (rank 2 leader, 1 assist,
---- mainTank, mainAssist, mark, isMe); `me` what the one sorting may do (leader, assist), and
---- `lootMaster` who is master looter now (nil when it isn't master loot). Returns the actions, the
---- leader change last (it takes away the right to do the rest), and what couldn't be done.
+--- What to change about raid roles (assist, group roles, marks, master looter, leader) to match
+--- the setup. `roster` entries say what each person has now (rank 2 leader, 1 assist, role, mark,
+--- isMe); `me` what the one sorting may do (leader, assist), and `lootMaster` who is master looter
+--- now (nil when it isn't master loot). Returns the actions, the leader change last (it takes away
+--- the right to do the rest), and what couldn't be done. Main tanks and main assists aren't among
+--- them: the game sets those only on a click (`Core.assignments`).
 function Core.roleActions(roster, matched, me, lootMaster)
     local actions, skipped = {}, {}
     local canManage = me.leader or me.assist
@@ -556,13 +589,11 @@ function Core.roleActions(roster, matched, me, lootMaster)
                     skipped[#skipped + 1] = "assist for " .. person.name
                 end
             end
-            for _, flag in ipairs({ "mainTank", "mainAssist" }) do
-                if member[flag] and not person[flag] then
-                    if canManage then
-                        actions[#actions + 1] = { op = flag, i = i }
-                    else
-                        skipped[#skipped + 1] = flag .. " for " .. person.name
-                    end
+            if member.role and person.role ~= member.role then
+                if canManage then
+                    actions[#actions + 1] = { op = "role", i = i, role = member.role }
+                else
+                    skipped[#skipped + 1] = "role for " .. person.name
                 end
             end
             if member.mark and person.mark ~= member.mark then
@@ -586,4 +617,44 @@ function Core.roleActions(roster, matched, me, lootMaster)
         end
     end
     return actions, skipped
+end
+
+--- A group role as a setup writes it ("tank" for "TANK").
+function Core.roleName(role)
+    for name, value in pairs(Core.ROLES) do
+        if value == role then return name end
+    end
+    return tostring(role)
+end
+
+-- The game's names for main tank and main assist (GetPartyAssignment, /maintank, /mainassist).
+local ASSIGNMENTS = { { flag = "mainTank", name = "MAINTANK" }, { flag = "mainAssist", name = "MAINASSIST" } }
+
+--- The main tanks and main assists of the setup that are in the raid without it yet, in raid
+--- order: { i = index in the roster, assignment = "MAINTANK" or "MAINASSIST" }.
+function Core.assignments(roster, matched)
+    local list = {}
+    for i, person in ipairs(roster) do
+        local member = matched[i]
+        if member then
+            for _, a in ipairs(ASSIGNMENTS) do
+                if member[a.flag] and not person[a.flag] then
+                    list[#list + 1] = { i = i, assignment = a.name }
+                end
+            end
+        end
+    end
+    return list
+end
+
+--- The macro that sets `list` (from Core.assignments), a line each: `commands` are the game's slash
+--- commands for them ({ MAINTANK = "/maintank", MAINASSIST = "/mainassist" }), and each line names
+--- the player by their raid unit ("/maintank raid3"), which can't be mistaken. Nil for nothing.
+function Core.assignmentMacro(roster, list, commands)
+    local lines = {}
+    for _, item in ipairs(list) do
+        lines[#lines + 1] = ("%s %s"):format(commands[item.assignment], roster[item.i].unit)
+    end
+    if #lines == 0 then return nil end
+    return table.concat(lines, "\n")
 end

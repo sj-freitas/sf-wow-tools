@@ -57,9 +57,24 @@ const assignment = (
 });
 
 const SHIVAN = person({ id: '1', characterName: 'Dark Shivan', characterClass: 'Paladin' });
-const WWOLF = person({ id: '2', characterName: 'Wwolf Test', characterClass: 'Warrior' });
-const TEARYN = person({ id: '3', characterName: 'Tearyn', characterClass: 'Priest' });
-const QUOTED = person({ id: '4', characterName: 'Some "Quoted" Name', characterClass: 'Mage' });
+const WWOLF = person({
+  id: '2',
+  characterName: 'Wwolf Test',
+  characterClass: 'Warrior',
+  role: 'TANK',
+});
+const TEARYN = person({
+  id: '3',
+  characterName: 'Tearyn',
+  characterClass: 'Priest',
+  role: 'HEALER',
+});
+const QUOTED = person({
+  id: '4',
+  characterName: 'Some "Quoted" Name',
+  characterClass: 'Mage',
+  role: 'RANGED_DPS',
+});
 const BENCHED = person({ id: '5', characterName: 'On The Bench', characterClass: 'Rogue' });
 
 const INPUT: AddonExportInput = {

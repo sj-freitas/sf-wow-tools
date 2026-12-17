@@ -4,7 +4,7 @@
 local raid, timers, later, calls, printed = {}, {}, {}, {}, {}
 local function reset(members)
     raid, timers, later, calls, printed = {}, {}, {}, {}, {}
-    for i, m in ipairs(members) do raid[i] = { name = m[1], group = m[2], rank = m[3] or 0 } end
+    for i, m in ipairs(members) do raid[i] = { name = m[1], group = m[2], rank = m[3] or 0, role = m[4] } end
 end
 
 -- The game API Raid.lua uses -------------------------------------------------------------------
@@ -32,6 +32,14 @@ end
 function GetRaidTargetIndex() return nil end
 function GetPartyAssignment() return false end
 function GetLootMethod() return "group" end
+-- Group roles: what the raid frames show (NONE until someone sets one), and setting them.
+local function member(unit) return raid[tonumber(unit:match("^raid(%d+)$"))] end
+function UnitGroupRolesAssigned(unit) return member(unit).role or "NONE" end
+function UnitSetRole(unit, role)
+    calls[#calls + 1] = "UnitSetRole:" .. unit .. "," .. role
+    member(unit).role = role
+    return true
+end
 local function count(g)
     local n = 0
     for _, m in ipairs(raid) do if m.group == g then n = n + 1 end end
@@ -102,8 +110,10 @@ it("sorts a raid over rounds and then hands out the roles", function()
     has(printed, "Raid sorted.")
     has(printed, "Not in the setup (put in the free places): Stranger")
     has(calls, "PromoteToAssistant:raid3")
-    has(calls, "SetPartyAssignment:MAINTANK,raid2")
     has(calls, "SetRaidTarget:raid2,8")
+    -- Only a click sets a main tank (Raid.assignmentMacro): a sort says so, and doesn't try.
+    has(printed, "Press Invite & Sort again to set main tank Tank: the game sets them only on a click.")
+    for _, call in ipairs(calls) do assert(not call:find("SetPartyAssignment"), "tried: " .. call) end
     has(calls, "SetLootMethod:master,Loot")
     assert(calls[#calls] == "PromoteToLeader:raid3", "the leader changes last, got " .. calls[#calls])
 end)
@@ -298,6 +308,78 @@ it("posts nothing while the chat is locked, or for a message the setup doesn't h
     assert(not Raid.post(assert(Core.read(WITH_MESSAGES)), 2))
     has(printed, "This setup has no message 2.")
     assert(#chat == 0, "sent " .. table.concat(chat, " | "))
+end)
+
+-- Group roles and main tanks -------------------------------------------------------------------
+
+it("sets each player's tank, healer or DPS role, unless they already have it", function()
+    reset({ { "Me", 1, 2, "DAMAGER" }, { "Tank", 1 }, { "Healer", 1, 0, "DAMAGER" }, { "Dps", 1 }, { "Free", 1 } })
+    Raid.sort(assert(Core.read([[{
+        { "Me", "Tank", "Healer", "Dps", "Free" },
+        tanks = { "Tank" }, healers = { "Healer" }, dps = { "Me", "Dps" },
+    }]])))
+    runGame()
+    local roles = {}
+    for _, call in ipairs(calls) do
+        if call:find("^UnitSetRole") then roles[#roles + 1] = call end
+    end
+    assert(table.concat(roles, " ") == "UnitSetRole:raid2,TANK UnitSetRole:raid3,HEALER UnitSetRole:raid4,DAMAGER",
+        "set " .. table.concat(roles, " "))
+    assert(raid[5].role == nil, "someone without a role in the setup is left alone")
+    has(printed, "Raid sorted.")
+end)
+
+it("sets a role again where the game keeps it secret, and says when it can't set them", function()
+    reset({ { "Me", 1, 2 }, { "Tank", 1, 0, "SECRET" } })
+    issecretvalue = function(value) return value == "SECRET" end
+    Raid.sort(assert(Core.read('{ { "Me", "Tank" }, tanks = { "Tank" } }')))
+    runGame()
+    has(calls, "UnitSetRole:raid2,TANK")
+    issecretvalue = nil
+
+    reset({ { "Me", 1, 2 }, { "Tank", 1 } })
+    local real = UnitSetRole
+    UnitSetRole = function() error("blocked") end
+    Raid.sort(assert(Core.read('{ { "Me", "Tank" }, tanks = { "Tank" } }')))
+    runGame()
+    has(printed, "Couldn't set the tank, healer and DPS roles")
+    UnitSetRole = nil
+    Raid.sort(assert(Core.read('{ { "Me", "Tank" }, tanks = { "Tank" } }')))
+    runGame()
+    has(printed, "Couldn't set the tank, healer and DPS roles")
+    UnitSetRole = real
+end)
+
+it("writes the click's /maintank macro for the main tanks in the raid, and asks for no more", function()
+    reset({ { "Me", 1, 2 }, { "Tank", 1 }, { "Other", 1 } })
+    local setup = assert(Core.read('{ { "Me", "Tank", "Other", "Late" }, mainTanks = { "Tank", "Late" }, mainAssists = { "Other" } }'))
+    assert(Raid.assignmentMacro(setup) == "/maintank raid2\n/mainassist raid3", "macro")
+    -- The click's sort: the raid doesn't show them yet, and they were just set.
+    Raid.sort(setup)
+    runGame()
+    for _, line in ipairs(printed) do assert(not line:find("Press Invite & Sort again"), line) end
+    -- Late joins after the click: only they are asked for.
+    raid[4] = { name = "Late", group = 3, rank = 0 }
+    Raid.sort(setup)
+    runGame()
+    has(printed, "Press Invite & Sort again to set main tank Late:")
+    assert(not printed[#printed]:find("Tank,"), printed[#printed])
+end)
+
+it("uses the game's own name for the command, and writes no macro when the click can't set them", function()
+    reset({ { "Me", 1, 2 }, { "Tank", 1 } })
+    local setup = assert(Core.read('{ { "Me", "Tank" }, mainTanks = { "Tank" } }'))
+    SLASH_MAINTANKON1 = "/mt"
+    assert(Raid.assignmentMacro(setup) == "/mt raid2", "the game's command")
+    SLASH_MAINTANKON1 = nil
+    assert(Raid.assignmentMacro(assert(Core.read('{ { "Me", "Tank" } }'))) == nil, "no main tanks")
+    raid[1].rank = 0
+    assert(Raid.assignmentMacro(setup) == nil, "not leader or assistant")
+    raid[1].rank = 2
+    local real = InCombatLockdown
+    InCombatLockdown = function() return true end
+    assert(Raid.assignmentMacro(setup) == nil, "in combat")
+    InCombatLockdown = real
 end)
 
 io.write(("%d passed, %d failed\n"):format(passed, failed))

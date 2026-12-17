@@ -1,7 +1,8 @@
 -- Raidsort: what is done in the game. Sorting moves people a batch at a time and waits for the
 -- raid to update before looking again (moving is not instant), until everyone is in place; then
 -- it hands out the raid roles. Inviting asks everyone in the setup who isn't in the group yet.
--- Invite & Sort does both: it invites, then sorts again each time someone joins.
+-- Invite & Sort does both: it invites, then sorts again each time someone joins. Its click also
+-- makes the main tanks (the game takes those only from a click: see Raid.assignmentMacro).
 
 local _, ns = ...
 local Core = ns.Core
@@ -31,6 +32,29 @@ local MASTER = Enum and Enum.LootMethod and (Enum.LootMethod.Masterlooter or Enu
 local GetLootMethod = GetLootMethod or (C_PartyInfo and C_PartyInfo.GetLootMethod)
 local SetLootMethod = SetLootMethod or (C_PartyInfo and C_PartyInfo.SetLootMethod)
 local function isMasterLoot(method) return method == "master" or (MASTER ~= nil and method == MASTER) end
+
+-- Group roles (UnitRole in the client's API documentation): the leader or an assistant may set
+-- anyone's, as the raid frames' Set Role menu does. Where the game keeps a player's identity
+-- secret (some maps), their role is a secret value: read as unknown, and set again.
+local function readable(value)
+    return value ~= nil and not (issecretvalue and issecretvalue(value))
+end
+local function roleOf(unit)
+    if not UnitGroupRolesAssigned then return nil end
+    local ok, role = pcall(UnitGroupRolesAssigned, unit)
+    if ok and readable(role) then return role end
+    return nil
+end
+local function assignedTo(assignment, unit)
+    if not GetPartyAssignment then return false end
+    local ok, yes = pcall(GetPartyAssignment, assignment, unit)
+    return ok and readable(yes) and yes and true or false
+end
+--- Sets `unit`'s group role ("TANK", "HEALER", "DAMAGER"); false when this game won't.
+local function setRole(unit, role)
+    if not UnitSetRole then return false end
+    return (pcall(UnitSetRole, unit, role))
+end
 
 --- Makes `name` master looter; false when this client can't.
 local function setMasterLooter(name)
@@ -64,8 +88,9 @@ local function readRoster()
                 rank = rank,
                 -- "WARRIOR", "PALADIN", … (only the Pally Power config needs it).
                 class = UnitClassBase and UnitClassBase(unit) or (UnitClass and select(2, UnitClass(unit))) or nil,
-                mainTank = GetPartyAssignment and GetPartyAssignment("MAINTANK", unit) or false,
-                mainAssist = GetPartyAssignment and GetPartyAssignment("MAINASSIST", unit) or false,
+                mainTank = assignedTo("MAINTANK", unit),
+                mainAssist = assignedTo("MAINASSIST", unit),
+                role = roleOf(unit),
                 mark = GetRaidTargetIndex(unit),
                 isMe = UnitIsUnit(unit, "player"),
             }
@@ -90,17 +115,38 @@ end
 
 local sorting -- { setup, rounds, token } while a sort runs
 local following -- { setup, members, token } while Invite & Sort waits for people to join
+-- Who the last click made main tank or main assist (name key -> true): the raid may not show it
+-- yet when the sort ends, and they aren't to be asked for again.
+local clicked = {}
+
+-- Main tanks and main assists: the game sets them only from Blizzard's own code (the raid
+-- frames' menu, the /maintank and /mainassist commands, a secure button), never from an addon's.
+-- So Invite & Sort is a button that runs a macro of those commands when it is clicked
+-- (InsecureActionButtonTemplate, UI.lua): this is the macro, for the setup's main tanks and
+-- main assists in the raid who aren't yet. Nil when there are none, or the click can't set them.
+function Raid.assignmentMacro(setup)
+    clicked = {}
+    if not setup or not IsInRaid() or InCombatLockdown() then return nil end
+    if not (UnitIsGroupLeader("player") or UnitIsGroupAssistant("player")) then return nil end
+    local roster = readRoster()
+    local list = Core.assignments(roster, Core.match(setup, roster))
+    for _, item in ipairs(list) do clicked[Core.key(roster[item.i].name)] = true end
+    return Core.assignmentMacro(roster, list, {
+        MAINTANK = SLASH_MAINTANKON1 or "/maintank",
+        MAINASSIST = SLASH_MAINASSISTON1 or "/mainassist",
+    })
+end
 
 local function finish(roster, matched, plan)
     local me = { leader = UnitIsGroupLeader("player"), assist = UnitIsGroupAssistant("player") }
     local actions, skipped = Core.roleActions(roster, matched, me, currentLootMaster())
-    local noMasterLoot = false
+    local noMasterLoot, noRoles = false, false
     for _, action in ipairs(actions) do
         local person = roster[action.i]
         if action.op == "assist" then
             PromoteToAssistant(person.unit)
-        elseif (action.op == "mainTank" or action.op == "mainAssist") and SetPartyAssignment then
-            SetPartyAssignment(action.op == "mainTank" and "MAINTANK" or "MAINASSIST", person.unit)
+        elseif action.op == "role" then
+            if not setRole(person.unit, action.role) then noRoles = true end
         elseif action.op == "mark" then
             SetRaidTarget(person.unit, action.mark)
         elseif action.op == "masterLooter" then
@@ -120,6 +166,18 @@ local function finish(roster, matched, plan)
     if #plan.extras > 0 then say("Not in the setup (put in the free places): %s.", list(plan.extras)) end
     if #skipped > 0 then say("Only the raid leader can set: %s.", list(skipped)) end
     if noMasterLoot then say("Couldn't set master loot: this game doesn't seem to have it.") end
+    if noRoles then say("Couldn't set the tank, healer and DPS roles: this game doesn't let addons.") end
+    -- Main tanks and main assists who joined after the click (or a sort that wasn't one).
+    local unset = {}
+    for _, item in ipairs(Core.assignments(roster, matched)) do
+        local person = roster[item.i]
+        if not clicked[Core.key(person.name)] then
+            unset[#unset + 1] = (item.assignment == "MAINTANK" and "main tank " or "main assist ") .. person.name
+        end
+    end
+    if #unset > 0 then
+        say("Press Invite & Sort again to set %s: the game sets them only on a click.", list(unset))
+    end
 end
 
 local function round()
