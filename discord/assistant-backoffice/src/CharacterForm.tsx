@@ -475,13 +475,11 @@ export function CharacterForm({ guild, currentUser, editing, onSaved, onCancel }
               value={mainSpec}
               onChange={(next) => setMainSpec(next as Role | '')}
               disabled={roles.length === 0}
-              title={
-                roles.length === 0
-                  ? 'Pick a role first'
-                  : `The role it mainly plays in ${guild.name}; its other guilds keep their own`
-              }
+              title={`The role it mainly plays in ${guild.name}; its other guilds keep their own`}
             >
-              <option value="">Not set</option>
+              {/* With no role picked the reason sits inside the control, like the Roles field's
+                  placeholder, so nothing has to appear beside it to explain the disabled state. */}
+              <option value="">{roles.length === 0 ? 'Pick a role first' : 'Not set'}</option>
               {roles.map((role) => (
                 <option key={role} value={role}>
                   {ROLE_LABELS[role]}
