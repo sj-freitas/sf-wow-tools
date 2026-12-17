@@ -64,11 +64,11 @@ Drag a window by its title bar. Escape closes it.
 ## Invite & Sort
 
 **Invite & Sort** does the whole thing: it invites everyone in the setup who isn't in your group
-(see [Inviting](#inviting)), then sorts the raid. The click also makes the setup's main tanks and
-main assists who are in the raid main tanks and main assists (see [Main tanks](#main-tanks)). If you're already in a raid it sorts right away,
+(see [Inviting](#inviting)), then sorts the raid. If you're already in a raid it sorts right away,
 and again each time someone joins, with a short "Sorted; waiting for: …" while people are still
 missing. Once everyone is in, you get the full report below. It stops waiting after 2 minutes,
-sorting one last time; press it again for anyone joining later.
+sorting one last time; press it again for anyone joining later. The click also sets the setup's
+main tanks and main assists who are in the raid (see [Main tanks](#main-tanks)).
 
 ## Sorting
 
@@ -104,6 +104,10 @@ a main tank or a mark away from anyone.
 A group role is set when it isn't the setup's already. If the game won't let RaidSort set them, it
 says "Couldn't set the tank, healer and DPS roles" and carries on.
 
+If you're an assistant, RaidSort sorts the raid and sets what it can, then lists what only the
+leader can set. WoW Forever may not have master loot. If it doesn't, RaidSort says
+"Couldn't set master loot: this game doesn't seem to have it" and carries on.
+
 ### Main tanks
 
 The game lets only its own code make someone main tank or main assist (the raid frames' menu, or
@@ -111,10 +115,6 @@ The game lets only its own code make someone main tank or main assist (the raid 
 commands when you click it, for the setup's main tanks and main assists who are in the raid (out
 of combat). Anyone who joins after your click, or a sort from `/ga-rs sort` or a whispered `inv`,
 gets "Press Invite & Sort again to set main tank …": one more click sets them.
-
-If you're an assistant, RaidSort sorts the raid and sets what it can, then lists what only the
-leader can set. WoW Forever may not have master loot. If it doesn't, RaidSort says
-"Couldn't set master loot: this game doesn't seem to have it" and carries on.
 
 ## Inviting
 
