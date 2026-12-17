@@ -136,6 +136,60 @@ describe('Autosort', () => {
     ]);
   });
 
+  it('numbers the groups melee and tanks first, then ranged DPS, then healers', () => {
+    // No rules: nobody moves, so only the numbering changes.
+    const members = [
+      ...['H1', 'H2', 'H3', 'H4'].map((id) => member(id, 'Priest', 'HEALER', 1)),
+      member('HMage', 'Mage', 'RANGED_DPS', 1),
+      ...['M1', 'M2', 'M3', 'M4', 'M5'].map((id) => member(id, 'Mage', 'RANGED_DPS', 2)),
+      member('T1', 'Warrior', 'TANK', 3),
+      ...['R1', 'R2'].map((id) => member(id, 'Rogue', 'MELEE_DPS', 3)),
+      ...['M6', 'M7'].map((id) => member(id, 'Mage', 'RANGED_DPS', 3)),
+    ];
+    const { groups } = arrangeGroups(members, 5, 8, []);
+    assert.deepEqual(groups, [
+      ['T1', 'M6', 'M7', 'R1', 'R2'],
+      ['M1', 'M2', 'M3', 'M4', 'M5'],
+      ['H1', 'H2', 'H3', 'H4', 'HMage'],
+    ]);
+  });
+
+  it('puts a tie between sides on the earlier one, and the group with more of its side, then more tanks, first', () => {
+    const members = [
+      // Two ranged, two melee: a melee group, after the ones with more melee.
+      ...['A1', 'A2'].map((id) => member(id, 'Mage', 'RANGED_DPS', 1)),
+      ...['A3', 'A4'].map((id) => member(id, 'Rogue', 'MELEE_DPS', 1)),
+      // Four melee, no tank.
+      ...['B1', 'B2', 'B3', 'B4'].map((id) => member(id, 'Rogue', 'MELEE_DPS', 2)),
+      // Four melee, two of them tanks: before the group with none.
+      ...['C1', 'C2'].map((id) => member(id, 'Warrior', 'TANK', 3)),
+      ...['C3', 'C4'].map((id) => member(id, 'Rogue', 'MELEE_DPS', 3)),
+    ];
+    const { groups } = arrangeGroups(members, 5, 8, []);
+    assert.deepEqual(
+      groups.map((group) => group[0][0]),
+      ['C', 'B', 'A'],
+    );
+  });
+
+  it('numbers Autosort’s own groups the same way: the melee group before the healers’', () => {
+    const members = [
+      member('Shaman', 'Shaman', 'MELEE_DPS', 1),
+      member('PriestHeal', 'Priest', 'HEALER', 1),
+      member('DruidHeal', 'Druid', 'HEALER', 1),
+      member('HolyPala', 'Paladin', 'HEALER', 1),
+      member('Warlock', 'Warlock', 'RANGED_DPS', 1),
+      member('Tank1', 'Warrior', 'TANK', 2),
+      member('Tank2', 'Warrior', 'TANK', 2),
+      member('Rogue', 'Rogue', 'MELEE_DPS', 2),
+      member('Ret', 'Paladin', 'MELEE_DPS', 2),
+      member('Moonkin', 'Druid', 'RANGED_DPS', 2),
+    ];
+    const { groups } = arrangeGroups(members, 5, 8);
+    assert.equal(groupOf(groups, 'Tank1'), 1);
+    assert.equal(groupOf(groups, 'PriestHeal'), 2);
+  });
+
   it('lists each group’s tanks, then healers, then ranged and melee', () => {
     const members = [
       member('Melee', 'Rogue', 'MELEE_DPS'),

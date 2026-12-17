@@ -39,6 +39,18 @@ const SHAMANS: Who = { label: 'Shamans', classes: ['Shaman'] };
 const HUNTERS: Who = { label: 'Hunters', classes: ['Hunter'] };
 const WARLOCKS: Who = { label: 'Warlocks', classes: ['Warlock'] };
 
+/**
+ * The order Autosort numbers the groups in once it has sorted them, from group 1: each group goes
+ * with the side most of it is (a tie: the earlier side), and the sides come in this order. Melee
+ * and tanks first, then ranged DPS, then healers (Sérgio, 2026-12-17). Within a side, the group
+ * with more of it comes first, then the one with more of its first role (tanks).
+ */
+export const GROUP_ORDER: readonly { label: string; roles: readonly Role[] }[] = [
+  { label: 'melee and tanks', roles: ['TANK', 'MELEE_DPS'] },
+  { label: 'ranged DPS', roles: ['RANGED_DPS'] },
+  { label: 'healers', roles: ['HEALER'] },
+];
+
 export const RAID_GROUP_RULES: readonly GroupRule[] = [
   {
     kind: 'with',

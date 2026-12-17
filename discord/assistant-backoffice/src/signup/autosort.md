@@ -12,7 +12,8 @@ called the Magic wand at first, and only did step 2.
    then in the event's own pseudo-random order. Short of tanks or healers, it **asks** before
    switching anyone whose character also plays one (a dialog with a box ticked per switch:
    untick to go with fewer, Cancel to stop).
-2. **Sorts the groups** by a list of rules (below): who goes with whom.
+2. **Sorts the groups** by a list of rules (below): who goes with whom. Then it numbers them:
+   melee and tanks first, then ranged DPS, then healers.
 3. **Sets Pally Power** from the groups, as the Pally Power drawer's Suggest does
    (`blessings.md`).
 4. **Writes which shaman drops which raid totem** as the team's **Totems** assignment: the API
@@ -99,8 +100,12 @@ More details:
   groups of 5). The event's raid size decides how many people there are (step 1), so a 10-man
   fills groups 1 and 2.
 - **Ties:** among equally good arrangements, it keeps the one that moves the fewest people out of
-  their group. It also keeps the group numbers that match the most people, so rules that don't
-  mind leave people where they are.
+  their group, so rules that don't mind leave people with whom they were.
+- **Group numbers:** the groups are then numbered by what most of each is, from group 1: melee
+  and tanks (tanks count with the melee), then ranged DPS, then healers. A tie goes to the earlier
+  one. Within a side, the group with more of it comes first, then the one with more tanks. Sérgio
+  set it on 2026-12-17; it is `GROUP_ORDER` in `raidGroupRules.ts`. A group can change number
+  without anyone in it moving.
 - **Order within a group:** tanks, then healers, ranged and melee.
 - **Same result every time:** besides the current groups, it tries 24 random starts with a fixed
   seed, so the same groups always give the same result. A 40-person raid takes about 0.1 s.

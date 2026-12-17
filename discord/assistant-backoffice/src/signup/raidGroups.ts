@@ -1,5 +1,5 @@
 import type { Role } from '../types';
-import { RAID_GROUP_RULES, type GroupRule, type Who } from './raidGroupRules.ts';
+import { GROUP_ORDER, RAID_GROUP_RULES, type GroupRule, type Who } from './raidGroupRules.ts';
 
 /**
  * The raid setup's Autosort: rearranges the people in the groups by `RAID_GROUP_RULES`. How it
@@ -26,7 +26,10 @@ export type RuleResult =
   | { kind: 'every-group'; provider: string; providers: number; met: number; of: number };
 
 export interface Arrangement {
-  /** Entry ids per group (group 1 first), as few groups as hold everyone; tanks, healers, then DPS. */
+  /**
+   * Entry ids per group, as few groups as hold everyone, numbered by `GROUP_ORDER` (melee and
+   * tanks first, then ranged DPS, then healers); in a group, tanks, healers, then DPS.
+   */
   groups: string[][];
   results: RuleResult[];
 }
@@ -155,6 +158,35 @@ function relabel(assign: readonly number[], start: readonly number[], groups: nu
   return assign.map((group) => to[group]);
 }
 
+/**
+ * The groups of `assign` in the order they're numbered (`GROUP_ORDER`): by the side most of each
+ * is (a tie: the earlier side; a group with nobody of any side last), then more of that side, then
+ * more of its roles in order (tanks before melee), then the group whose first member comes first,
+ * so the same groups are always numbered the same way.
+ */
+function numberGroups(members: readonly Member[], assign: readonly number[], groups: number) {
+  const keys = Array.from({ length: groups }, (_, group) => {
+    const inGroup = members.filter((_, i) => assign[i] === group);
+    const count = (roles: readonly Role[]) =>
+      inGroup.filter((member) => member.role !== null && roles.includes(member.role)).length;
+    const sides = GROUP_ORDER.map((side) => count(side.roles));
+    const most = Math.max(0, ...sides);
+    const side = most === 0 ? GROUP_ORDER.length : sides.indexOf(most);
+    const roles = side < GROUP_ORDER.length ? GROUP_ORDER[side].roles.map((r) => count([r])) : [];
+    const first = assign.indexOf(group);
+    return { group, side, most, roles, first: first < 0 ? members.length : first };
+  });
+  keys.sort(
+    (a, b) =>
+      a.side - b.side ||
+      b.most - a.most ||
+      compare(b.roles, a.roles) ||
+      a.first - b.first ||
+      a.group - b.group,
+  );
+  return keys.map((key) => key.group);
+}
+
 /** A seeded random number generator (mulberry32): the same groups give the same result. */
 function random(seed: number) {
   return () => {
@@ -240,7 +272,7 @@ export function arrangeGroups(
     (a, b) => ROLE_ORDER.indexOf(a.member.role) - ROLE_ORDER.indexOf(b.member.role) || a.i - b.i,
   );
   return {
-    groups: Array.from({ length: groups }, (_, group) =>
+    groups: numberGroups(members, best.assign, groups).map((group) =>
       order.filter((o) => o.group === group).map((o) => o.member.id),
     ),
     results: resultsOf(members, best.assign, rules, groups),
