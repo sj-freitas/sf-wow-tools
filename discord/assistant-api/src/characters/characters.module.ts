@@ -31,7 +31,8 @@ import { CharactersService } from './characters.service';
     CharacterNotesService,
     GuildAttributesService,
   ],
-  // For "Verify with Battle.net" (src/battlenet), which marks a character verified.
-  exports: [CharactersService],
+  // CharactersService for "Verify with Battle.net" (src/battlenet), which marks a character
+  // verified, and both for Discord's "Add a character" when signing up (src/signup).
+  exports: [CharactersService, GuildAttributesService],
 })
 export class CharactersModule {}

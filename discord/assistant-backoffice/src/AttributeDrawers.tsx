@@ -38,28 +38,30 @@ function ColorPicker({
   );
 }
 
-/**
- * A hidden attribute's switch ("PuG"): the roster leaves its characters out until it is picked in
- * the filter.
- */
-function HiddenToggle({
+/** One of an attribute's switches: hidden on the roster, or given to characters as they join. */
+function FlagToggle({
   value,
   onChange,
+  text,
 }: {
   value: boolean;
-  onChange: (hidden: boolean) => void;
+  onChange: (on: boolean) => void;
+  text: string;
 }) {
   return (
     <label className="field-toggle">
       <input type="checkbox" checked={value} onChange={(e) => onChange(e.target.checked)} />
-      <span>Hidden: the roster shows its characters only when it is picked in the filter</span>
+      <span>{text}</span>
     </label>
   );
 }
 
+const HIDDEN_TEXT = 'Hidden: the roster shows its characters only when it is picked in the filter';
+const ON_JOIN_TEXT = 'Given to every character added from Discord (someone signing up without one)';
+
 /**
- * Officers: the guild's attributes — add one (name, colour, hidden or not), change one, delete one
- * (it comes off every character).
+ * Officers: the guild's attributes — add one (name, colour, hidden or not, given on join or not),
+ * change one, delete one (it comes off every character).
  */
 export function ManageAttributesDrawer({
   guild,
@@ -75,10 +77,12 @@ export function ManageAttributesDrawer({
   const [name, setName] = useState('');
   const [color, setColor] = useState<AttributeColor>('blue');
   const [hidden, setHidden] = useState(false);
+  const [onJoin, setOnJoin] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
   const [editName, setEditName] = useState('');
   const [editColor, setEditColor] = useState<AttributeColor>('blue');
   const [editHidden, setEditHidden] = useState(false);
+  const [editOnJoin, setEditOnJoin] = useState(false);
   const [busy, setBusy] = useState(false);
   const { confirm, dialog } = useConfirm();
 
@@ -97,10 +101,11 @@ export function ManageAttributesDrawer({
   const add = (event: FormEvent) => {
     event.preventDefault();
     run(
-      () => createAttribute(guild.id, { name, color, hidden }),
+      () => createAttribute(guild.id, { name, color, hidden, givenOnJoin: onJoin }),
       () => {
         setName('');
         setHidden(false);
+        setOnJoin(false);
       },
     );
   };
@@ -111,7 +116,8 @@ export function ManageAttributesDrawer({
       <div className="attribute-manager">
         <p className="muted">
           Labels you give characters on the roster, like “Switcher”. Everyone in the guild sees
-          them; posts can use them (<code>roster[i].attributes</code>).
+          them; posts can use them (<code>roster[i].attributes</code>). A label can also be given by
+          itself to every character someone adds from Discord, which is how a guild marks its PuGs.
         </p>
         <form className="attribute-form" onSubmit={add}>
           <label className="field">
@@ -125,7 +131,8 @@ export function ManageAttributesDrawer({
             />
           </label>
           <ColorPicker value={color} onChange={setColor} />
-          <HiddenToggle value={hidden} onChange={setHidden} />
+          <FlagToggle value={hidden} onChange={setHidden} text={HIDDEN_TEXT} />
+          <FlagToggle value={onJoin} onChange={setOnJoin} text={ON_JOIN_TEXT} />
           <div className="attribute-form-row">
             {name.trim() && <AttributeChip name={name.trim()} color={color} hidden={hidden} />}
             <button type="submit" className="btn btn-primary btn-sm" disabled={busy}>
@@ -149,7 +156,8 @@ export function ManageAttributesDrawer({
                     aria-label="Name"
                   />
                   <ColorPicker value={editColor} onChange={setEditColor} />
-                  <HiddenToggle value={editHidden} onChange={setEditHidden} />
+                  <FlagToggle value={editHidden} onChange={setEditHidden} text={HIDDEN_TEXT} />
+                  <FlagToggle value={editOnJoin} onChange={setEditOnJoin} text={ON_JOIN_TEXT} />
                   <div className="attribute-form-row">
                     <button
                       type="button"
@@ -162,6 +170,7 @@ export function ManageAttributesDrawer({
                               name: editName,
                               color: editColor,
                               hidden: editHidden,
+                              givenOnJoin: editOnJoin,
                             }),
                           () => setEditing(null),
                         )
@@ -185,6 +194,7 @@ export function ManageAttributesDrawer({
                     {attribute.characterIds.length} character
                     {attribute.characterIds.length === 1 ? '' : 's'}
                     {attribute.hidden && ', hidden on the roster'}
+                    {attribute.givenOnJoin && ', given to new characters'}
                   </span>
                   <span className="attribute-row-actions">
                     <button
@@ -195,6 +205,7 @@ export function ManageAttributesDrawer({
                         setEditName(attribute.name);
                         setEditColor(attribute.color);
                         setEditHidden(attribute.hidden);
+                        setEditOnJoin(attribute.givenOnJoin);
                       }}
                     >
                       Edit

@@ -1,9 +1,12 @@
 import { Module } from '@nestjs/common';
+import { ArmoryModule } from '../armory/armory.module';
 import { AuthModule } from '../auth/auth.module';
+import { CharactersModule } from '../characters/characters.module';
 import { SignupAccessService } from './signup-access.service';
 import { SignupAssignmentsService } from './signup-assignments.service';
 import { SignupCoreModule } from './signup-core.module';
 import { SignupEntriesService } from './signup-entries.service';
+import { SignupJoinService } from './signup-join.service';
 import { SignupSignOffService } from './signup-sign-off.service';
 import { SignupRemindersService } from './signup-reminders.service';
 import { McpToolRegistryModule } from '../mcp/mcp-tool-registry';
@@ -20,11 +23,21 @@ import { SignupController } from './signup.controller';
  * out on its own; see "Removing the sign-up feature" in the README.
  */
 @Module({
-  imports: [AuthModule, SignupCoreModule, PluginsCoreModule, McpToolRegistryModule],
+  // Characters and the armory are for "Add a character" in Discord (SignupJoinService): sign-ups
+  // use them, nothing there uses sign-ups, so the feature still comes out in one piece.
+  imports: [
+    AuthModule,
+    SignupCoreModule,
+    PluginsCoreModule,
+    McpToolRegistryModule,
+    CharactersModule,
+    ArmoryModule,
+  ],
   controllers: [SignupController],
   providers: [
     SignupAccessService,
     SignupEntriesService,
+    SignupJoinService,
     SignupAssignmentsService,
     SignupSignOffService,
     SignupRemindersService,

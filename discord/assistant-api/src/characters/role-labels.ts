@@ -9,6 +9,10 @@ export const ROLE_LABELS: Record<Role, GameRole> = {
   RANGED_DPS: 'Ranged DPS',
 };
 
+/** The role a label belongs to ("Melee DPS" -> MELEE_DPS); undefined for anything else. */
+export const roleOfLabel = (label: string): Role | undefined =>
+  (Object.keys(ROLE_LABELS) as Role[]).find((role) => ROLE_LABELS[role] === label);
+
 /**
  * The main spec to read for a character: the one a guild gave it
  * (`character_guild_memberships.main_spec`) while its roles still cover it, and for a character

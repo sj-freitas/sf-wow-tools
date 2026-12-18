@@ -34,6 +34,8 @@ export interface AttributeDto {
   color: AttributeColor;
   /** Hidden ("PuG"): the roster leaves its characters out until it is picked in the filter. */
   hidden: boolean;
+  /** Given by itself to a character added from Discord (see `giveOnJoin`). */
+  givenOnJoin: boolean;
   /** The characters (of the roster) that have it. */
   characterIds: string[];
 }
@@ -42,6 +44,7 @@ export interface AttributeInput {
   name?: unknown;
   color?: unknown;
   hidden?: unknown;
+  givenOnJoin?: unknown;
 }
 
 /**
@@ -49,7 +52,8 @@ export interface AttributeInput {
  * ("Switcher", "Recruit"…). As many as the guild wants; names are unique in the guild, colours can
  * repeat. Everyone in the guild sees them; roster post tags read them as `roster[i].attributes`.
  * A hidden one ("PuG") keeps its characters off the backoffice's roster until it is picked in the
- * roster's filter. Permission checks are the caller's.
+ * roster's filter, and one marked `givenOnJoin` is given to every character added from Discord.
+ * Permission checks are the caller's.
  */
 @Injectable()
 export class GuildAttributesService {
@@ -75,6 +79,7 @@ export class GuildAttributesService {
       name: attribute.name,
       color: attribute.color as AttributeColor,
       hidden: attribute.hidden,
+      givenOnJoin: attribute.givenOnJoin,
       characterIds: attribute.characters.map((link) => link.characterId),
     }));
   }
@@ -82,9 +87,13 @@ export class GuildAttributesService {
   async create(guildId: string, input: AttributeInput): Promise<void> {
     const name = this.name(input.name);
     const color = this.color(input.color);
-    const hidden = input.hidden === undefined ? false : this.hidden(input.hidden);
+    const hidden = input.hidden === undefined ? false : this.flag(input.hidden, 'Hidden');
+    const givenOnJoin =
+      input.givenOnJoin === undefined
+        ? false
+        : this.flag(input.givenOnJoin, 'Given to new characters');
     await this.unique(() =>
-      this.prisma.guildAttribute.create({ data: { guildId, name, color, hidden } }),
+      this.prisma.guildAttribute.create({ data: { guildId, name, color, hidden, givenOnJoin } }),
     );
     this.changed(guildId);
   }
@@ -94,7 +103,10 @@ export class GuildAttributesService {
     const data = {
       ...(input.name !== undefined ? { name: this.name(input.name) } : {}),
       ...(input.color !== undefined ? { color: this.color(input.color) } : {}),
-      ...(input.hidden !== undefined ? { hidden: this.hidden(input.hidden) } : {}),
+      ...(input.hidden !== undefined ? { hidden: this.flag(input.hidden, 'Hidden') } : {}),
+      ...(input.givenOnJoin !== undefined
+        ? { givenOnJoin: this.flag(input.givenOnJoin, 'Given to new characters') }
+        : {}),
     };
     await this.unique(() =>
       this.prisma.guildAttribute.update({ where: { id: attributeId }, data }),
@@ -107,6 +119,25 @@ export class GuildAttributesService {
     await this.find(guildId, attributeId);
     await this.prisma.guildAttribute.delete({ where: { id: attributeId } });
     this.changed(guildId);
+  }
+
+  /**
+   * Gives a character every attribute the guild marked `givenOnJoin` — what a character added from
+   * Discord starts with ("PuG") — keeping any it already has. The names given, for the answer.
+   */
+  async giveOnJoin(guildId: string, characterId: string): Promise<string[]> {
+    const attributes = await this.prisma.guildAttribute.findMany({
+      where: { guildId, givenOnJoin: true },
+      orderBy: { name: 'asc' },
+      select: { id: true, name: true },
+    });
+    if (attributes.length === 0) return [];
+    await this.prisma.characterAttribute.createMany({
+      data: attributes.map((attribute) => ({ attributeId: attribute.id, characterId })),
+      skipDuplicates: true,
+    });
+    this.changed(guildId);
+    return attributes.map((attribute) => attribute.name);
   }
 
   /** Sets exactly which of the guild's attributes a character on its roster has. */
@@ -157,8 +188,10 @@ export class GuildAttributesService {
     return value as AttributeColor;
   }
 
-  private hidden(value: unknown): boolean {
-    if (typeof value !== 'boolean') throw new BadRequestException('Hidden is either on or off.');
+  private flag(value: unknown, what: string): boolean {
+    if (typeof value !== 'boolean') {
+      throw new BadRequestException(`${what} is either on or off.`);
+    }
     return value;
   }
 

@@ -16,6 +16,7 @@ import { ClassEmojiService } from '../discord/class-emojis.service';
 import { EVENT_KINDS, isEventKind } from './event-kinds';
 import { SignupAccessService } from './signup-access.service';
 import { SignupEntriesService, type CharacterOption, type Person } from './signup-entries.service';
+import { SignupJoinService } from './signup-join.service';
 import { SignupEventsService, type EventRow, type SignupGuild } from './signup-events.service';
 import {
   PREFIX,
@@ -40,6 +41,7 @@ import {
   isClosed,
 } from './signup-rules';
 import { nextHalfHourIn, parseEventStart, resolveTimezone, todayIn } from './signup-time';
+import { requiresLastName } from '../game/games';
 
 const ALL_ROLES: Role[] = ROLE_CATEGORIES.map((category) => category.role);
 const ROLE_NAMES: Record<Role, string> = Object.fromEntries(
@@ -70,6 +72,10 @@ interface Invoker extends Person {
  * A members event (`type: Members`) has no characters: Sign up signs you up as yourself, and Late
  * and Tentative go straight to the note.
  *
+ * Nothing on Guild Assistant yet? **Add a character** asks for the name in a form, the armory fills
+ * the rest in and the character joins the guild's roster (`SignupJoinService`), and the same menu
+ * follows — so a new player signs up without ever leaving Discord.
+ *
  * Discord waits only 3 seconds for an answer, so anything that reads or writes more than a little
  * answers "thinking…" first (`defer`) and fills the answer in when done. Forms (modals) must be
  * opened straight away, so the steps that open one only look at what the button carries, or make
@@ -82,6 +88,7 @@ export class SignupCommand {
     private readonly entries: SignupEntriesService,
     private readonly access: SignupAccessService,
     private readonly classEmojis: ClassEmojiService,
+    private readonly joining: SignupJoinService,
   ) {}
 
   // Deferred: it posts in Discord and writes the event, which can take more than 3 seconds.
@@ -229,6 +236,51 @@ export class SignupCommand {
     };
   }
 
+  /**
+   * "Add a character": the name form, which Discord needs at once, so only what the button carries
+   * and one small query (the guild, for whether its version has last names) go into it.
+   */
+  @Button(PREFIX.add)
+  async addCharacter(interaction: DiscordInteraction): Promise<ComponentReply> {
+    const parsed = parseCustomId(interaction.data?.custom_id);
+    if (!parsed) return NO_EVENT;
+    const guild = await this.events.findGuildOfServer(interaction.guild_id ?? '');
+    if (!guild) return 'This server is not linked to a guild yet.';
+    return nameForm(
+      customId(PREFIX.add, compactId(parsed.eventId), statusCode(parsed.status ?? 'AVAILABLE')),
+      guild,
+    );
+  }
+
+  /**
+   * The name they typed: the armory fills the character in and it joins the roster, then the same
+   * menu as always — which signs them up at once when there is nothing left to pick.
+   */
+  @Modal(PREFIX.add)
+  addCharacterName(interaction: DiscordInteraction): ComponentReply {
+    const firstName = getModalValue(interaction, 'first_name') ?? '';
+    const lastName = getModalValue(interaction, 'last_name') ?? '';
+    return {
+      defer: 'reply',
+      work: () =>
+        this.withEvent(interaction, async (event, guild, invoker, parsed) => {
+          const status = parsed.status ?? 'AVAILABLE';
+          const result = await this.joining.addFromArmory(
+            guild,
+            { discordUserId: invoker.discordUserId, ...discordNamesOf(interaction) },
+            { firstName, lastName },
+          );
+          if (!result.added) {
+            return {
+              content: result.problem,
+              components: [{ type: 1, components: this.characterLinks(guild, event, status) }],
+            };
+          }
+          return this.characterMenu(event, guild, invoker, status, result.summary);
+        }),
+    };
+  }
+
   /** The Late / Tentative note. With a character and role it completes a new sign-up. */
   @Modal(PREFIX.note)
   saveNote(interaction: DiscordInteraction): ComponentReply {
@@ -340,6 +392,8 @@ export class SignupCommand {
     guild: SignupGuild,
     invoker: Invoker,
     status: SignupStatus,
+    /** A line to open with, when something happened first ("… is on the roster"). */
+    intro?: string,
   ): Promise<string | ReplyMessage> {
     const criteria = await this.events.criteriaFor(event);
     const [all, emojiOf] = await Promise.all([
@@ -347,13 +401,18 @@ export class SignupCommand {
       this.classEmojis.forGame(guild.gameVersion),
     ]);
     const options = all.filter((option) => option.criteriaReason === null);
-    const links = { type: 1, components: this.characterLinks(guild) };
+    const links = { type: 1, components: this.characterLinks(guild, event, status) };
     if (options.length === 0) {
+      const none = this.joining.canAdd(guild)
+        ? `You have no characters on ${guild.realm} (${faction(guild)}) yet. Press **Add a character** and type its name: the armory fills in the rest.`
+        : `You have no characters on ${guild.realm} (${faction(guild)}) yet. Add one on the website, then press the button again.`;
       return {
-        content:
+        content: opening(
+          intro,
           all.length > 0 && !isUnrestricted(criteria)
             ? `**${event.title}** takes only ${describeCriteria(criteria)}, and none of your characters on ${guild.realm} does. Ask an Officer if you think you should be in.`
-            : `You have no characters on ${guild.realm} (${faction(guild)}) yet. Add one on the website, then press the button again.`,
+            : none,
+        ),
         components: [links],
       };
     }
@@ -376,20 +435,22 @@ export class SignupCommand {
       });
       signedUp = done(event, status, characterName, only.mainSpec);
       // One character, one role: there was never anything to pick.
-      if (choices.length === 1) return signedUp;
+      if (choices.length === 1) return opening(intro, signedUp);
       signedAs = { characterId: only.id, role: only.mainSpec };
     }
     const shown = choices.slice(0, MAX_OPTIONS);
     // Nothing is preselected: Discord only reports a pick that changes the selection, so a
     // preselected option could never be chosen. The current one says so instead.
     return {
-      content:
+      content: opening(
+        intro,
         (signedUp === null
           ? `**${event.title}** · sign up${statusSuffix(status)} as:`
           : `${signedUp}\n-# Pick another character or role to change it.`) +
-        (choices.length > shown.length
-          ? `\n-# Showing ${shown.length} of ${choices.length}: those in the guild first.`
-          : ''),
+          (choices.length > shown.length
+            ? `\n-# Showing ${shown.length} of ${choices.length}: those in the guild first.`
+            : ''),
+      ),
       components: [
         {
           type: 1,
@@ -416,13 +477,23 @@ export class SignupCommand {
     };
   }
 
-  /** Add a character, or fix one's roles, on the website. */
-  private characterLinks(guild: SignupGuild) {
+  /** Add a character here (where the armory can be asked), or on the website. */
+  private characterLinks(guild: SignupGuild, event: EventRow, status: SignupStatus) {
     return [
+      ...(this.joining.canAdd(guild)
+        ? [
+            {
+              type: 2,
+              style: 1,
+              label: 'Add a character',
+              custom_id: customId(PREFIX.add, compactId(event.id), statusCode(status)),
+            },
+          ]
+        : []),
       {
         type: 2,
         style: 5,
-        label: 'Add character',
+        label: 'Add on the website',
         url: addCharacterUrl(this.events.origin, guild),
       },
       {
@@ -442,6 +513,41 @@ function parseChoice(value: string | undefined): { characterId: string; role: Ro
   const role = roleOfCode(code);
   return characterId && role ? { characterId, role } : null;
 }
+
+/** What to say first, when something happened before the answer. */
+const opening = (intro: string | undefined, text: string): string =>
+  intro === undefined ? text : `${intro}\n${text}`;
+
+/** "Add a character": its name, in the parts the guild's game version has. */
+function nameForm(id: string, guild: SignupGuild): ComponentReply {
+  const lastNames = requiresLastName(guild.gameVersion);
+  return {
+    modal: {
+      custom_id: id,
+      title: 'Add your character',
+      components: [
+        nameField('first_name', lastNames ? 'First name' : 'Name'),
+        ...(lastNames ? [nameField('last_name', 'Last name')] : []),
+      ],
+    },
+  };
+}
+
+const nameField = (id: string, label: string) => ({
+  type: 1,
+  components: [
+    {
+      type: 4,
+      custom_id: id,
+      label,
+      style: 1,
+      min_length: 2,
+      max_length: 12,
+      required: true,
+      placeholder: 'Letters only, as in the game',
+    },
+  ],
+});
 
 function noteForm(id: string, status: SignupStatus): ComponentReply {
   return {
@@ -511,6 +617,18 @@ const statusSuffix = (status: SignupStatus): string =>
 const kindOption = (value: string | undefined) => (isEventKind(value) ? value : 'CHARACTERS');
 
 const faction = (guild: SignupGuild) => (guild.faction === 'ALLIANCE' ? 'Alliance' : 'Horde');
+
+/** The Discord names stored with a player that is new: its account name, and its nick here. */
+function discordNamesOf(interaction: DiscordInteraction): {
+  username?: string;
+  displayName: string | null;
+} {
+  const user = interaction.member?.user ?? interaction.user;
+  return {
+    username: user?.username,
+    displayName: interaction.member?.nick ?? user?.global_name ?? null,
+  };
+}
 
 function invokerOf(interaction: DiscordInteraction): Invoker | null {
   const id = getInvokerId(interaction);

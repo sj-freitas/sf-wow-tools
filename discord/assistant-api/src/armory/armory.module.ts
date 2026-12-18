@@ -21,6 +21,7 @@ import { RecipeTooltipService } from './recipe-tooltip.service';
     ArmoryEquipmentService,
     RecipeTooltipService,
   ],
-  exports: [ArmoryCoreModule],
+  // ArmoryLookupService for Discord's "Add a character" when signing up (src/signup).
+  exports: [ArmoryCoreModule, ArmoryLookupService],
 })
 export class ArmoryModule {}

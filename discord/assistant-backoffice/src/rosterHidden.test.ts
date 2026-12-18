@@ -8,6 +8,7 @@ const attribute = (name: string, hidden: boolean, characterIds: string[]): Guild
   name,
   color: 'teal',
   hidden,
+  givenOnJoin: false,
   characterIds,
 });
 const row = (id: string) => ({ character: { id } });

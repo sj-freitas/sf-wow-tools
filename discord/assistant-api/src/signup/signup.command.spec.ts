@@ -8,6 +8,7 @@ import type { SignupAccessService } from './signup-access.service';
 import type { Criteria } from './signup-criteria';
 import type { CharacterOption, SignupChoice, SignupEntriesService } from './signup-entries.service';
 import type { EventRow, SignupEventsService, SignupGuild } from './signup-events.service';
+import type { JoinResult, SignupJoinService } from './signup-join.service';
 import { PREFIX, compactId, customId, roleCode, statusCode } from './signup-ids';
 import type { SignupViewer } from './signup-rules';
 import { SignupCommand } from './signup.command';
@@ -122,6 +123,24 @@ interface Menu {
 const menuOf = (message: { components?: unknown[] }): Menu =>
   (message.components as { components: Menu[] }[])[0].components[0];
 
+interface Button {
+  label: string;
+  custom_id?: string;
+  url?: string;
+}
+/** The buttons of a private reply's last row (Add a character, and the website's links). */
+const buttonsOf = (message: { components?: unknown[] }): Button[] => {
+  const rows = message.components as { components: Button[] }[];
+  return rows[rows.length - 1].components;
+};
+
+/** A modal's fields, one per row. */
+const fieldsOf = (modal: { components: unknown[] }) =>
+  (modal.components as { components: { custom_id: string; label: string }[] }[]).map((row) => ({
+    custom_id: row.components[0].custom_id,
+    label: row.components[0].label,
+  }));
+
 const commandInteraction = (options: Record<string, string>): DiscordInteraction => ({
   type: 2,
   guild_id: 'server-1',
@@ -142,6 +161,9 @@ describe('SignupCommand', () => {
   let lastPerson: { isOfficer?: boolean } | null = null;
   let characters: CharacterOption[];
   let criteria: Criteria;
+  let canAddCharacters: boolean;
+  let added: { firstName: string; lastName: string }[];
+  let joinResult: JoinResult;
   let command: SignupCommand;
 
   beforeEach(() => {
@@ -149,6 +171,12 @@ describe('SignupCommand', () => {
     characters = CHARACTERS;
     criteria = NO_CRITERIA;
     viewer = { discordId: 'user-1', isOfficer: false, isEventCreator: false };
+    canAddCharacters = true;
+    added = [];
+    joinResult = {
+      added: true,
+      summary: '**Tearyn** is on Relic Hunters’s roster: Human Priest, level 60.',
+    };
     settings = { channelServerId: 'server-1', channelId: 'events' };
     created = null;
     signUps = [];
@@ -195,7 +223,14 @@ describe('SignupCommand', () => {
           className === 'Druid' ? { id: '42', name: 'c_druid_ff7c0a' } : null,
         ),
     } as unknown as ClassEmojiService;
-    command = new SignupCommand(events, entries, access, classEmojis);
+    const joining = {
+      canAdd: () => canAddCharacters,
+      addFromArmory: (_g: unknown, _p: unknown, typed: { firstName: string; lastName: string }) => {
+        added.push(typed);
+        return Promise.resolve(joinResult);
+      },
+    } as unknown as SignupJoinService;
+    command = new SignupCommand(events, entries, access, classEmojis, joining);
   });
 
   describe('/create-event', () => {
@@ -357,6 +392,75 @@ describe('SignupCommand', () => {
         menu.options.map((option) => option.description),
         ['Signed up now · Main spec · Priest'],
       );
+    });
+
+    it('offers Add a character when there is none, and asks for the name in a form', async () => {
+      characters = [];
+      const reply = command.join(interaction(customId(PREFIX.join, ID)));
+      assert.ok(typeof reply === 'object' && 'defer' in reply);
+      const message = (await reply.work()) as ReplyMessage;
+      assert.match(message.content ?? '', /Press \*\*Add a character\*\*/);
+      const buttons = buttonsOf(message);
+      assert.deepEqual(
+        buttons.map((button) => button.label),
+        ['Add a character', 'Add on the website', 'Edit characters'],
+      );
+      assert.equal(buttons[0].custom_id, customId(PREFIX.add, ID, statusCode('AVAILABLE')));
+      const form = await command.addCharacter(interaction(buttons[0].custom_id ?? ''));
+      assert.ok(typeof form === 'object' && 'modal' in form);
+      // Forever has last names, so the form asks for both parts.
+      assert.deepEqual(fieldsOf(form.modal), [
+        { custom_id: 'first_name', label: 'First name' },
+        { custom_id: 'last_name', label: 'Last name' },
+      ]);
+    });
+
+    it('leaves Add a character out where the version has no armory to ask', async () => {
+      characters = [];
+      canAddCharacters = false;
+      const reply = command.join(interaction(customId(PREFIX.join, ID)));
+      assert.ok(typeof reply === 'object' && 'defer' in reply);
+      const message = (await reply.work()) as ReplyMessage;
+      assert.match(message.content ?? '', /Add one on the website/);
+      assert.deepEqual(
+        buttonsOf(message).map((button) => button.label),
+        ['Add on the website', 'Edit characters'],
+      );
+    });
+
+    it('adds the character the name belongs to, and signs up with it at once', async () => {
+      characters = [];
+      const submitted = command.addCharacterName(
+        interaction(customId(PREFIX.add, ID, statusCode('AVAILABLE')), {
+          components: [
+            { components: [{ custom_id: 'first_name', value: 'Tearyn' }] },
+            { components: [{ custom_id: 'last_name', value: 'Lightwell' }] },
+          ],
+        }),
+      );
+      assert.ok(typeof submitted === 'object' && 'defer' in submitted);
+      // Added first, then the menu is built again — now with the character it just created.
+      characters = [CHARACTERS[0]];
+      const answer = await submitted.work();
+      assert.deepEqual(added, [{ firstName: 'Tearyn', lastName: 'Lightwell' }]);
+      assert.equal(typeof answer, 'string');
+      assert.match(answer as string, /is on Relic Hunters’s roster/);
+      assert.match(answer as string, /signed up for \*\*Naxxramas\*\* as \*\*Tearyn\*\*/);
+      assert.deepEqual(signUps, [{ characterId: HEALER_ID, role: 'HEALER', status: 'AVAILABLE' }]);
+    });
+
+    it('says why a name was not added, and signs nobody up', async () => {
+      characters = [];
+      joinResult = { added: false, problem: 'The armory has no Zed on RP.' };
+      const submitted = command.addCharacterName(
+        interaction(customId(PREFIX.add, ID, statusCode('AVAILABLE')), {
+          components: [{ components: [{ custom_id: 'first_name', value: 'Zed' }] }],
+        }),
+      );
+      assert.ok(typeof submitted === 'object' && 'defer' in submitted);
+      const answer = (await submitted.work()) as ReplyMessage;
+      assert.equal(answer.content, 'The armory has no Zed on RP.');
+      assert.deepEqual(signUps, []);
     });
 
     it('the menu offers only the characters that meet the event’s criteria', async () => {

@@ -89,3 +89,58 @@ describe('GuildAttributesService: hidden attributes', () => {
     assert.deepEqual(updated, []);
   });
 });
+
+describe('GuildAttributesService: labels given on join', () => {
+  let given: { data: { attributeId: string; characterId: string }[]; skipDuplicates?: boolean }[];
+  let published: string[];
+  let attributes: { id: string; name: string; givenOnJoin: boolean }[];
+  let service: GuildAttributesService;
+
+  beforeEach(() => {
+    given = [];
+    published = [];
+    attributes = [
+      { id: PUG, name: 'PuG', givenOnJoin: true },
+      { id: 'a2', name: 'Needs a trial', givenOnJoin: true },
+      { id: 'a3', name: 'Switcher', givenOnJoin: false },
+    ];
+    const prisma = {
+      guildAttribute: {
+        findMany: ({ where }: { where: { givenOnJoin?: boolean } }) =>
+          Promise.resolve(
+            attributes.filter(
+              (attribute) =>
+                where.givenOnJoin === undefined || attribute.givenOnJoin === where.givenOnJoin,
+            ),
+          ),
+      },
+      characterAttribute: {
+        createMany: (args: (typeof given)[number]) => (given.push(args), Promise.resolve({})),
+      },
+    } as unknown as PrismaService;
+    const realtime = {
+      publish: (_guildId: string, topic: string) => published.push(topic),
+    } as unknown as RealtimeService;
+    service = new GuildAttributesService(prisma, realtime);
+  });
+
+  it('gives a new character every label marked for it, keeping the ones it has', async () => {
+    assert.deepEqual(await service.giveOnJoin(GUILD, 'c1'), ['PuG', 'Needs a trial']);
+    assert.deepEqual(given, [
+      {
+        data: [
+          { attributeId: PUG, characterId: 'c1' },
+          { attributeId: 'a2', characterId: 'c1' },
+        ],
+        skipDuplicates: true,
+      },
+    ]);
+    assert.deepEqual(published, ['characters']);
+  });
+
+  it('writes nothing when the guild marked none', async () => {
+    attributes = [{ id: 'a3', name: 'Switcher', givenOnJoin: false }];
+    assert.deepEqual(await service.giveOnJoin(GUILD, 'c1'), []);
+    assert.deepEqual([given, published], [[], []]);
+  });
+});

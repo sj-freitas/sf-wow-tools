@@ -1015,6 +1015,15 @@ under the characters' names. Roster post tags read them as `roster[i].attributes
 officer notes, they belong to the guild and the character, so they are kept if the character
 leaves the roster and comes back.
 
+Two switches on each label, both in the **Attributes** panel:
+
+- **Hidden** (`hidden`): the roster leaves its characters out until the label is picked in its
+  filter — what a guild does with "PuG", so its roster reads as the guild and not the pickup raids.
+- **Given to every character added from Discord** (`given_on_join`): a character someone adds with
+  **Add a character** on a sign-up post gets it, without an Officer touching the roster
+  (`GuildAttributesService.giveOnJoin`, called by `SignupJoinService`). A guild that marks "PuG"
+  this way has every newcomer labelled, and, with Hidden on the same label, out of its roster.
+
 ## Officer notes about characters
 
 Officers can keep a private note about any character on their guild's roster: markdown and up to
@@ -1164,8 +1173,18 @@ then ⏰ Late, ❔ Tentative and ❌ Absent. Its buttons:
   With **one character that has a main spec** there is nothing to decide, so the button signs you
   up as it at once: with the menu beside the confirmation when it plays more roles, and without
   any menu when it plays only that one. Someone changing an answer they already gave always picks.
-  Picking a character that isn't on the guild's roster yet adds it there. **Add character** and
-  **Edit** link to the website.
+  Picking a character that isn't on the guild's roster yet adds it there.
+- **Add a character** (the same private answer, where the guild's game version has an armory):
+  a form asks for the character's name — both parts where the version has last names — and the
+  **armory fills the rest in** (race, class, level, and the roles of its talents, or every role its
+  class can play when the talents say nothing). It goes on the guild's roster as the person who
+  pressed the button, whose Discord name becomes their player, with every label the guild gives on
+  join ("PuG", see Guild attributes), and then the usual menu follows — so their first sign-up and
+  their first character are the same click or two, without the website.
+  `SignupJoinService` does it, through the same `CharactersService.addToGuild` the website uses, so
+  a name that is someone else's character, of the other faction, or on another server of the armory
+  is refused with the same words. **Add on the website** and **Edit characters** link to the
+  website.
 - **Late** / **Tentative** → a form for an optional note to the organisers (after the same
   character steps if you hadn't signed up yet). Notes show only to organisers, on the website.
 - **Absent** → no character needed.

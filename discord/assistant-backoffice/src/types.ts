@@ -724,6 +724,8 @@ export interface GuildAttribute {
   color: AttributeColor;
   /** Hidden ("PuG"): the roster leaves its characters out until it is picked in the filter. */
   hidden: boolean;
+  /** Given by itself to a character added from Discord (signing up without one). */
+  givenOnJoin: boolean;
   /** The roster characters that have it. */
   characterIds: string[];
 }

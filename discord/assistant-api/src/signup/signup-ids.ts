@@ -10,6 +10,7 @@ import type { Role, SignupStatus } from '@prisma/client';
  *   su-absent:<event>                       Absent (the post's button)
  *   su-pick:<event>:<status>                the menu of your characters in each role; each
  *                                           option's value is <character>.<role>
+ *   su-add:<event>:<status>                 Add a character (button, then the name form)
  *   su-note:<event>:<status>[:<character>:<role>]   the Late / Tentative note form
  */
 export const PREFIX = {
@@ -19,6 +20,7 @@ export const PREFIX = {
   absent: 'su-absent',
   pick: 'su-pick',
   note: 'su-note',
+  add: 'su-add',
 } as const;
 
 const STATUS_CODES: Record<SignupStatus, string> = {

@@ -523,13 +523,13 @@ export const fetchAttributes = (guildId: string): Promise<GuildAttribute[]> =>
 
 export const createAttribute = (
   guildId: string,
-  input: { name: string; color: AttributeColor; hidden: boolean },
+  input: { name: string; color: AttributeColor; hidden: boolean; givenOnJoin: boolean },
 ): Promise<void> => request('POST', `/api/guilds/${guildId}/attributes`, input);
 
 export const updateAttribute = (
   guildId: string,
   attributeId: string,
-  input: { name?: string; color?: AttributeColor; hidden?: boolean },
+  input: { name?: string; color?: AttributeColor; hidden?: boolean; givenOnJoin?: boolean },
 ): Promise<void> => request('PATCH', `/api/guilds/${guildId}/attributes/${attributeId}`, input);
 
 export const deleteAttribute = (guildId: string, attributeId: string): Promise<void> =>

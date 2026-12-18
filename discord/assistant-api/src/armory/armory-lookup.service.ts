@@ -16,8 +16,9 @@ export type ArmoryCharacterDto = ArmoryCharacter & { specs: SpecInference };
 
 /**
  * A character looked up in the armory of a guild's game version and region, for anyone in the
- * guild: "Load from armory" in the character form (`ArmoryController`) and the MCP server's
- * `look_up_armory` (`ArmoryMcpTools`).
+ * guild: "Load from armory" in the character form (`ArmoryController`), the MCP server's
+ * `look_up_armory` (`ArmoryMcpTools`), and Discord's "Add a character" when signing up
+ * (`SignupJoinService`, which has no web session and so uses `forVersion`).
  */
 @Injectable()
 export class ArmoryLookupService {
@@ -41,22 +42,37 @@ export class ArmoryLookupService {
       where: { id: guildId },
       select: { gameVersion: true, region: true },
     });
-    const namespace = guild ? armoryNamespaceFor(guild.gameVersion, guild.region) : null;
-    if (!guild || !namespace) {
-      throw new ServiceUnavailableException(
-        `There is no armory for ${guild?.gameVersion ?? 'this guild'} yet.`,
-      );
+    if (!guild) {
+      throw new ServiceUnavailableException('There is no armory for this guild yet.');
+    }
+    return this.forVersion(guild.gameVersion, guild.region, name, lastName);
+  }
+
+  /**
+   * The same lookup addressed by game version and region, for callers with no web session to check
+   * (the Discord bot). The exceptions are the ones the API answers with: not found, no armory
+   * (`ServiceUnavailableException`), or the armory itself failing (`BadGatewayException`).
+   */
+  async forVersion(
+    gameVersion: string,
+    region: string,
+    name: string,
+    lastName: string,
+  ): Promise<ArmoryCharacterDto> {
+    const namespace = armoryNamespaceFor(gameVersion, region);
+    if (!namespace) {
+      throw new ServiceUnavailableException(`There is no armory for ${gameVersion} yet.`);
     }
     let found: ArmoryCharacter;
     try {
-      found = await this.armory.lookup({ namespace, region: guild.region, name, lastName });
+      found = await this.armory.lookup({ namespace, region, name, lastName });
     } catch (error) {
       if (!(error instanceof ArmoryError)) throw error;
       if (error.failure === 'not-found') throw new NotFoundException(error.message);
       if (error.failure === 'not-configured') throw new ServiceUnavailableException(error.message);
       throw new BadGatewayException(error.message);
     }
-    // Specs as the guild's game version defines them (its classes' specs and their roles).
-    return { ...found, specs: inferSpecs(getGame(guild.gameVersion), found.class, found.talents) };
+    // Specs as the game version defines them (its classes' specs and their roles).
+    return { ...found, specs: inferSpecs(getGame(gameVersion), found.class, found.talents) };
   }
 }
