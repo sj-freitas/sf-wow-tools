@@ -48,6 +48,17 @@ export function raidOf(
 }
 
 /**
+ * Whether the raid splits by group, odd and even (a `sides` script among its assignments, Onyxia's):
+ * Autosort then gives both sides as many of each role (`arrangeSides`).
+ */
+export const splitsBySides = (raid: RaidConfig | null): boolean =>
+  raid !== null &&
+  [
+    ...(raid.assignments ?? []),
+    ...(raid.bosses ?? []).flatMap((boss) => boss.assignments ?? []),
+  ].some((use) => use.script === 'sides');
+
+/**
  * Autosort's message about the Totems assignment (the API's `raid-scripts/totems.ts`): "Totems:
  * 3 of 3." or "Totems: 2 of 3, nobody for Nature Resistance Totem."; empty when the version has none.
  */

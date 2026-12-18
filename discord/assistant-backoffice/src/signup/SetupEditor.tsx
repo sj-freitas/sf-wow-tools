@@ -37,10 +37,10 @@ import { AddonExportDialog } from './AddonExportDialog';
 import { PallyPowerDrawer } from './PallyPowerDrawer';
 import { blessingsOf, isPaladin, type Blessings } from './blessings';
 import { planBlessings } from './blessingPlan';
-import { describeRaidAssignments, describeTotems } from './raids.ts';
+import { describeRaidAssignments, describeTotems, raidOf, splitsBySides } from './raids.ts';
 import { useGames } from '../game';
 import { describePick, pickRaid, type Candidate } from './raidComposition.ts';
-import { arrangeGroups, describeArrangement } from './raidGroups.ts';
+import { arrangeGroups, arrangeSides, describeArrangement, describeSides } from './raidGroups.ts';
 import { GROUP_ORDER, RAID_GROUP_RULES } from './raidGroupRules.ts';
 import { RoleSwitchDialog } from './RoleSwitchDialog';
 import { TeamTabs } from './TeamTabs';
@@ -411,16 +411,22 @@ export function SetupEditor({
             places[a.id].group - places[b.id].group || places[a.id].slot - places[b.id].slot,
         );
       const joining = pick.chosen.map((id) => rosterById.get(id)!);
-      const { groups: arranged, results } = arrangeGroups(
-        [...before, ...joining].map((entry) => ({
-          id: entry.id,
-          characterClass: entry.characterClass,
-          role: entry.role,
-          group: places[entry.id]?.group ?? null,
-        })),
-        groupSize,
-        groupCount,
-      );
+      // A raid that splits by group (Onyxia's sides) gets as many of each role in the odd groups
+      // as in the even.
+      const splits = splitsBySides(raidOf(games, guild.gameVersion, event.location, event.title));
+      const members = [...before, ...joining].map((entry) => ({
+        id: entry.id,
+        characterClass: entry.characterClass,
+        role: entry.role,
+        group: places[entry.id]?.group ?? null,
+      }));
+      const {
+        groups: arranged,
+        results,
+        sides,
+      } = splits
+        ? arrangeSides(members, groupSize, groupCount)
+        : { ...arrangeGroups(members, groupSize, groupCount), sides: [] };
       const inGroups = arranged.flat().map((id) => rosterById.get(id)!);
 
       // The Pally Power config, worked out from the groups as its Suggest does.
@@ -481,6 +487,7 @@ export function SetupEditor({
         [
           describePick(pick, event.raidSize),
           describeArrangement(results),
+          describeSides(sides),
           blessingPlan ? 'Pally Power set from the groups.' : '',
           raidNote,
         ]
@@ -954,7 +961,7 @@ export function SetupEditor({
                 (rule, i) => `(${i + 1}) ${rule.why}`,
               ).join(
                 ' ',
-              )} It numbers the groups by what most of each is: ${GROUP_ORDER.map((side) => side.label).join(', then ')}. Last, it sets Pally Power from the groups and writes which shaman drops which raid totem as the Totems assignment, replacing the one it wrote before. When the event's location names a raid (Hyjal, Barrow Deeps, Onyxia), it also writes that raid's assignments, one per boss: who removes which debuff, who interrupts, who does a job, which groups stand where. Autosort asks before replacing any of them edited by hand. If someone with one of those jobs signs off, someone of the same role comes in from the bench and they are written again by themselves.`}
+              )} It numbers the groups by what most of each is: ${GROUP_ORDER.map((side) => side.label).join(', then ')}. For a raid that splits by group (Onyxia: odd groups left, even right), it first shares the people between the odd and the even groups, as many tanks, healers, melee and ranged on each side, then sorts and numbers each side's groups the same way. Last, it sets Pally Power from the groups and writes which shaman drops which raid totem as the Totems assignment, replacing the one it wrote before. When the event's location names a raid (Hyjal, Barrow Deeps, Onyxia), it also writes that raid's assignments, one per boss: who removes which debuff, who interrupts, who does a job, which groups stand where. Autosort asks before replacing any of them edited by hand. If someone with one of those jobs signs off, someone of the same role comes in from the bench and they are written again by themselves.`}
             {canSplit &&
               ' Split this event to run more than one raid from these sign-ups: each team has its own groups, leader, Pally Power, setup post and assignments, and Autosort sorts the team shown. The teams share the bench, and someone in one team’s groups can’t be in another’s.'}
           </Help>

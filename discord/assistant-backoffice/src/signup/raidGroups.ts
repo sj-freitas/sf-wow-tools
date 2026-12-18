@@ -279,6 +279,189 @@ export function arrangeGroups(
   };
 }
 
+/** The roles shared out evenly between a split raid's sides, as Autosort's message names them. */
+const SIDE_ROLES: readonly { role: Role | null; label: string }[] = [
+  { role: 'TANK', label: 'tanks' },
+  { role: 'HEALER', label: 'healers' },
+  { role: 'MELEE_DPS', label: 'melee' },
+  { role: 'RANGED_DPS', label: 'ranged' },
+  { role: null, label: 'without a role' },
+];
+
+/** How many of each role a split raid's sides have, for the message: odd groups, then even. */
+export interface SideCount {
+  label: string;
+  odd: number;
+  even: number;
+}
+
+/** 0: the odd groups' side (1, 3, 5, 7); 1: the even groups' (2, 4, 6, 8); null: not in a group. */
+const sideOfGroup = (group: number | null): 0 | 1 | null =>
+  group === null ? null : group % 2 === 1 ? 0 : 1;
+
+/**
+ * Shares `members` between the two sides: each role (and within a role, each class) as evenly as
+ * it goes, an odd one out to the side with fewer of that role, then with fewer people, then the
+ * odd side. Who goes is whoever is on that side already, so pressing Autosort again moves nobody.
+ * The odd side never needs fewer groups than the even, so the groups are numbered from 1 without
+ * a gap, and neither side has more people than its groups hold.
+ */
+function splitSides(members: readonly Member[], groupSize: number, half: number): (0 | 1)[] {
+  const side = new Array<0 | 1>(members.length).fill(0);
+  const total = [0, 0];
+  const room = half * groupSize;
+  const byRole = new Map<Role | null, number[]>();
+  const buckets = new Map<string, number[]>();
+  members.forEach((member, i) => {
+    const key = `${ROLE_ORDER.indexOf(member.role)}|${member.characterClass ?? ''}`;
+    buckets.set(key, [...(buckets.get(key) ?? []), i]);
+  });
+  const keys = [...buckets.keys()].sort((a, b) => {
+    const [ra, ca] = a.split('|');
+    const [rb, cb] = b.split('|');
+    return Number(ra) - Number(rb) || ca.localeCompare(cb);
+  });
+  for (const key of keys) {
+    const bucket = buckets.get(key)!;
+    const role = members[bucket[0]].role;
+    const roleCount = byRole.get(role) ?? [0, 0];
+    const base = Math.floor(bucket.length / 2);
+    const extra: 0 | 1 | null =
+      bucket.length % 2 === 0
+        ? null
+        : roleCount[0] !== roleCount[1]
+          ? roleCount[0] < roleCount[1]
+            ? 0
+            : 1
+          : total[1] < total[0]
+            ? 1
+            : 0;
+    const want = [base + (extra === 0 ? 1 : 0), base + (extra === 1 ? 1 : 0)];
+    // Never more than a side's groups hold.
+    for (const s of [0, 1] as const) {
+      const over = total[s] + want[s] - room;
+      if (over > 0) {
+        want[s] -= over;
+        want[1 - s] += over;
+      }
+    }
+    // Those on the odd side already go there first, then those in no group, then the rest.
+    const preference = (i: number) => {
+      const now = sideOfGroup(members[i].group);
+      return now === 0 ? 0 : now === null ? 1 : 2;
+    };
+    const ranked = [...bucket].sort((a, b) => preference(a) - preference(b) || a - b);
+    ranked.forEach((i, k) => (side[i] = k < want[0] ? 0 : 1));
+    total[0] += want[0];
+    total[1] += want[1];
+    byRole.set(role, [roleCount[0] + want[0], roleCount[1] + want[1]]);
+  }
+  // The odd side needs at least as many groups as the even: else move someone of a role the even
+  // side has more of (someone in an odd group now first, else the last).
+  const groupsFor = (count: number) => Math.ceil(count / groupSize);
+  while (groupsFor(total[1]) > groupsFor(total[0]) && total[0] < room) {
+    const count = (s: 0 | 1, role: Role | null) =>
+      members.filter((member, i) => side[i] === s && member.role === role).length;
+    const role = SIDE_ROLES.map((r) => r.role).find((r) => count(1, r) > count(0, r));
+    const candidates = members.flatMap((member, i) =>
+      side[i] === 1 && member.role === role ? [i] : [],
+    );
+    const moving =
+      candidates.find((i) => sideOfGroup(members[i].group) === 0) ??
+      candidates[candidates.length - 1];
+    if (moving === undefined) break;
+    side[moving] = 0;
+    total[0]++;
+    total[1]--;
+  }
+  return side;
+}
+
+/** Two sides' rule results as one: the counts added up. */
+function mergeResults(a: readonly RuleResult[], b: readonly RuleResult[]): RuleResult[] {
+  return a.map((result, r) => {
+    const other = b[r];
+    if (!other) return result;
+    if (result.kind === 'every-group' && other.kind === 'every-group') {
+      return {
+        ...result,
+        providers: result.providers + other.providers,
+        met: result.met + other.met,
+        of: result.of + other.of,
+      };
+    }
+    if (result.kind === 'with' && other.kind === 'with') {
+      return {
+        ...result,
+        providers: result.providers + other.providers,
+        counts: result.counts.map((count, c) => ({
+          ...count,
+          met: count.met + (other.counts[c]?.met ?? 0),
+          of: count.of + (other.counts[c]?.of ?? 0),
+        })),
+      };
+    }
+    return result;
+  });
+}
+
+/**
+ * Autosort for a raid that splits by group (Onyxia: the odd groups left, the even right; Sérgio,
+ * 2026-12-18: "try to make the groups balanced since the raid splits"). The people are shared
+ * between the odd and the even groups first, so each side has as many tanks, healers, melee and
+ * ranged as the other (`splitSides`); then each side's groups are arranged by the rules, as any
+ * raid's, and numbered as any raid's (`GROUP_ORDER`): the odd side's as 1, 3, 5, 7 and the even's
+ * as 2, 4, 6, 8. So groups 1 and 2 are each side's melee and tanks, and the last two its healers.
+ * With fewer than two groups there is nothing to split: as `arrangeGroups`.
+ */
+export function arrangeSides(
+  members: readonly Member[],
+  groupSize: number,
+  maxGroups: number,
+  rules: readonly GroupRule[] = RAID_GROUP_RULES,
+): Arrangement & { sides: SideCount[] } {
+  const half = Math.floor(maxGroups / 2);
+  const needed = Math.min(maxGroups, Math.ceil(members.length / groupSize));
+  if (half < 1 || needed < 2)
+    return { ...arrangeGroups(members, groupSize, maxGroups, rules), sides: [] };
+  const side = splitSides(members, groupSize, half);
+  // Each side's own groups, numbered from 1: group 3 is the odd side's second.
+  const of = (s: 0 | 1) =>
+    members.flatMap((member, i) =>
+      side[i] === s
+        ? [
+            {
+              ...member,
+              group: sideOfGroup(member.group) === s ? Math.ceil(member.group! / 2) : null,
+            },
+          ]
+        : [],
+    );
+  const odd = arrangeGroups(of(0), groupSize, half, rules);
+  const even = arrangeGroups(of(1), groupSize, half, rules);
+  const groups: string[][] = [];
+  for (let k = 0; k < Math.max(odd.groups.length, even.groups.length); k++) {
+    groups.push(odd.groups[k] ?? [], even.groups[k] ?? []);
+  }
+  while (groups.length > 0 && groups[groups.length - 1].length === 0) groups.pop();
+  const sides = SIDE_ROLES.map(({ role, label }) => ({
+    label,
+    odd: members.filter((member, i) => side[i] === 0 && member.role === role).length,
+    even: members.filter((member, i) => side[i] === 1 && member.role === role).length,
+  })).filter((count) => count.odd + count.even > 0);
+  return {
+    groups,
+    results: mergeResults(odd.results, even.results),
+    sides,
+  };
+}
+
+/** "Odd and even groups: tanks 1/1, healers 4/4, melee 6/5, ranged 9/9." Empty for no split. */
+export function describeSides(sides: readonly SideCount[]): string {
+  if (sides.length === 0) return '';
+  return `Odd and even groups: ${sides.map((s) => `${s.label} ${s.odd}/${s.even}`).join(', ')}.`;
+}
+
 /** One line per rule for the note shown after Autosort: "With a Shaman: Healers 3/3, Mages 1/2." */
 export function describeArrangement(results: readonly RuleResult[]): string {
   return results

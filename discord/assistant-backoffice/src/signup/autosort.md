@@ -106,6 +106,15 @@ More details:
   one. Within a side, the group with more of it comes first, then the one with more tanks. Sérgio
   set it on 2026-12-17; it is `GROUP_ORDER` in `raidGroupRules.ts`. A group can change number
   without anyone in it moving.
+- **A raid that splits by group** (Onyxia: odd groups left, even groups right; any raid whose
+  assignments have a `sides` script, `splitsBySides` in `raids.ts`): Autosort first shares the
+  people between the odd and the even groups, as many tanks, healers, melee and ranged on each side
+  (and, within a role, of each class, so the Shamans and Paladins split too). An odd one out goes
+  to the side with fewer of that role, then fewer people, then the odd side; who goes is whoever is
+  on that side already. Then each side's groups are sorted by the rules and numbered as above, the
+  odd side's as 1, 3, 5, 7 and the even's as 2, 4, 6, 8: groups 1 and 2 are each side's melee and
+  tanks. Its message adds "Odd and even groups: tanks 1/1, healers 4/4, …". Sérgio, 2026-12-18:
+  "try to make the groups balanced since the raid splits" (`arrangeSides` in `raidGroups.ts`).
 - **Order within a group:** tanks, then healers, ranged and melee.
 - **Same result every time:** besides the current groups, it tries 24 random starts with a fixed
   seed, so the same groups always give the same result. A 40-person raid takes about 0.1 s.

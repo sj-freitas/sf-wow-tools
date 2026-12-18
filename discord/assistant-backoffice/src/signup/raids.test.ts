@@ -1,7 +1,13 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { GameConfig } from '../types';
-import { describeRaidAssignments, describeTotems, raidKey, raidOf } from './raids.ts';
+import {
+  describeRaidAssignments,
+  describeTotems,
+  raidKey,
+  raidOf,
+  splitsBySides,
+} from './raids.ts';
 
 const GAMES = [
   {
@@ -95,5 +101,27 @@ describe('describeTotems', () => {
 
   it('says nothing when the version has no raid totems', () => {
     assert.equal(describeTotems({ totems: null }), '');
+  });
+});
+
+describe('splitsBySides', () => {
+  it('is a raid with a sides script, on a boss or for the raid', () => {
+    const sides = { script: 'sides', odd: {}, even: {} };
+    assert.equal(
+      splitsBySides({ name: "Onyxia's Lair", bosses: [{ name: 'Onyxia', assignments: [sides] }] }),
+      true,
+    );
+    assert.equal(splitsBySides({ name: 'Somewhere', assignments: [sides] }), true);
+    assert.equal(
+      splitsBySides({
+        name: 'Hyjal Summit',
+        bosses: [
+          { name: 'Kathris', assignments: [{ script: 'interrupts' }] },
+          { name: 'Bandalar' },
+        ],
+      }),
+      false,
+    );
+    assert.equal(splitsBySides(null), false);
   });
 });

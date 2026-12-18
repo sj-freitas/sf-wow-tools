@@ -1,7 +1,13 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { Role } from '../types';
-import { arrangeGroups, describeArrangement, type Member } from './raidGroups.ts';
+import {
+  arrangeGroups,
+  arrangeSides,
+  describeArrangement,
+  describeSides,
+  type Member,
+} from './raidGroups.ts';
 import type { GroupRule } from './raidGroupRules.ts';
 
 /** `id` is also the name the tests look people up by. */
@@ -237,5 +243,131 @@ describe('Autosort', () => {
 
   it('has nothing to do without anyone in the groups', () => {
     assert.deepEqual(arrangeGroups([], 5, 8), { groups: [], results: [] });
+  });
+});
+
+describe('Autosort for a raid split by group (Onyxia: odd groups left, even right)', () => {
+  // A 40 as signed up: 3 tanks, 10 healers, 12 melee, 15 ranged, in no useful order.
+  const forty = (): Member[] => {
+    const people: [string, Role, number][] = [
+      ['Warrior', 'TANK', 2],
+      ['Druid', 'TANK', 1],
+      ['Priest', 'HEALER', 4],
+      ['Paladin', 'HEALER', 3],
+      ['Shaman', 'HEALER', 2],
+      ['Druid', 'HEALER', 1],
+      ['Rogue', 'MELEE_DPS', 5],
+      ['Warrior', 'MELEE_DPS', 4],
+      ['Paladin', 'MELEE_DPS', 1],
+      ['Shaman', 'MELEE_DPS', 2],
+      ['Mage', 'RANGED_DPS', 6],
+      ['Warlock', 'RANGED_DPS', 4],
+      ['Hunter', 'RANGED_DPS', 3],
+      ['Priest', 'RANGED_DPS', 1],
+      ['Druid', 'RANGED_DPS', 1],
+    ];
+    const list = people.flatMap(([characterClass, role, count]) =>
+      Array.from({ length: count }, (_, k) => ({ characterClass, role, k })),
+    );
+    return list.map(({ characterClass, role, k }, i) =>
+      member(`${characterClass}-${role}-${k}`, characterClass, role, (i % 8) + 1),
+    );
+  };
+  const side = (group: number) => (group % 2 === 1 ? 'odd' : 'even');
+  const count = (
+    groups: string[][],
+    members: Member[],
+    which: 'odd' | 'even',
+    keep: (m: Member) => boolean,
+  ) => members.filter((m) => keep(m) && side(groupOf(groups, m.id)) === which).length;
+  /** What a group mostly is, as the groups are numbered: 0 melee and tanks, 1 ranged, 2 healers. */
+  const kind = (group: string[], members: Member[]) => {
+    const roles = group.map((id) => members.find((m) => m.id === id)!.role);
+    const sides = [
+      roles.filter((r) => r === 'TANK' || r === 'MELEE_DPS').length,
+      roles.filter((r) => r === 'RANGED_DPS').length,
+      roles.filter((r) => r === 'HEALER').length,
+    ];
+    return sides.indexOf(Math.max(...sides));
+  };
+
+  it('gives the odd and the even groups as many tanks, healers, melee and ranged, each class too', () => {
+    const members = forty();
+    const { groups, sides } = arrangeSides(members, 5, 8);
+    assert.equal(groups.length, 8);
+    assert.ok(groups.every((group) => group.length <= 5));
+    assert.deepEqual(groups.flat().sort(), members.map((m) => m.id).sort());
+    for (const role of ['TANK', 'HEALER', 'MELEE_DPS', 'RANGED_DPS'] as Role[]) {
+      const odd = count(groups, members, 'odd', (m) => m.role === role);
+      const even = count(groups, members, 'even', (m) => m.role === role);
+      assert.ok(Math.abs(odd - even) <= 1, `${role}: ${odd} odd, ${even} even`);
+      for (const characterClass of new Set(members.map((m) => m.characterClass))) {
+        const keep = (m: Member) => m.role === role && m.characterClass === characterClass;
+        const diff = count(groups, members, 'odd', keep) - count(groups, members, 'even', keep);
+        assert.ok(Math.abs(diff) <= 1, `${characterClass} ${role}`);
+      }
+    }
+    assert.equal(
+      describeSides(sides),
+      'Odd and even groups: tanks 2/1, healers 5/5, melee 6/6, ranged 7/8.',
+    );
+  });
+
+  it('numbers each side’s groups as any raid’s: melee and tanks first, then ranged, then healers', () => {
+    const members = forty();
+    const { groups } = arrangeSides(members, 5, 8);
+    for (const first of [0, 1]) {
+      const kinds = [first, first + 2, first + 4, first + 6].map((g) => kind(groups[g], members));
+      assert.deepEqual(
+        kinds,
+        [...kinds].sort((a, b) => a - b),
+        `${first === 0 ? 'odd' : 'even'}: ${kinds.join(', ')}`,
+      );
+    }
+  });
+
+  it('moves nobody when pressed again, and gives the same answer each time', () => {
+    const members = forty();
+    const { groups } = arrangeSides(members, 5, 8);
+    assert.deepEqual(arrangeSides(members, 5, 8).groups, groups);
+    // As the setup gives them next time: in group order, each in the group it was put in.
+    const again = groups.flatMap((group, g) =>
+      group.map((id) => ({ ...members.find((m) => m.id === id)!, group: g + 1 })),
+    );
+    assert.deepEqual(arrangeSides(again, 5, 8).groups, groups);
+  });
+
+  it('puts one tank on each side, and the main tank stays in group 1', () => {
+    const members = [
+      member('Mt', 'Warrior', 'TANK', 1),
+      member('Ot', 'Warrior', 'TANK', 1),
+      ...['H1', 'H2'].map((id) => member(id, 'Priest', 'HEALER', 2)),
+      ...['M1', 'M2', 'M3'].map((id) => member(id, 'Rogue', 'MELEE_DPS', 1)),
+      ...['R1', 'R2', 'R3'].map((id) => member(id, 'Mage', 'RANGED_DPS', 2)),
+    ];
+    const { groups } = arrangeSides(members, 5, 2);
+    assert.equal(groupOf(groups, 'Mt'), 1);
+    assert.equal(groupOf(groups, 'Ot'), 2);
+    assert.notEqual(groupOf(groups, 'H1'), groupOf(groups, 'H2'));
+  });
+
+  it('numbers the groups from 1 without a gap when the raid isn’t full', () => {
+    const members = forty().slice(0, 23);
+    const { groups } = arrangeSides(members, 5, 8);
+    assert.ok(groups.every((group) => group.length > 0));
+    assert.deepEqual(groups.flat().sort(), members.map((m) => m.id).sort());
+  });
+
+  it('still follows the rules on each side, and adds their results up', () => {
+    const members = forty();
+    const { results } = arrangeSides(members, 5, 8);
+    assert.match(describeArrangement(results), /A Paladin in \d of 8 groups\./);
+  });
+
+  it('has nothing to split in a single group', () => {
+    const members = [member('A', 'Warrior', 'TANK'), member('B', 'Priest', 'HEALER')];
+    const { groups, sides } = arrangeSides(members, 5, 8);
+    assert.deepEqual(groups, arrangeGroups(members, 5, 8).groups);
+    assert.equal(describeSides(sides), '');
   });
 });

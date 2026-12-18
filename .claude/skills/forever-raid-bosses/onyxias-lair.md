@@ -21,5 +21,10 @@ Assignments:
   "Fear Wards", so one has it ready while the other's is on cooldown. Whether Fear Ward is still
   only for some races in Forever hasn't been seen (the forever-buffs skill).
 
+Because the raid splits, Autosort balances the sides (Sérgio, 2026-12-18: "try to make the
+groups balanced since the raid splits"): as many tanks, healers, melee and ranged in the odd groups
+as in the even, then each side's groups sorted and numbered as any raid's (melee and tanks first).
+Any raid with a Sides assignment gets that (the backoffice's `autosort.md`).
+
 In game it reads:
 `[Onyxia] Groups 1, 3, 5, 7: left {star} / Groups 2, 4, 6, 8: right {square} / Tank Onyxia: Wwolf Grimm / Tank Whelps: Effe Ill / Fear Ward Wwolf Grimm: Tearyn Holt, Mira Vale`
