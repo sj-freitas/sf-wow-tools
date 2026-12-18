@@ -35,6 +35,8 @@ const CHARACTERS: CharacterOption[] = [
     name: 'Tearyn',
     class: 'Priest',
     roles: ['HEALER'],
+    // The only role it plays, so it is its main spec whether anyone said so or not.
+    mainSpec: 'HEALER',
     level: 60,
     inGuild: true,
     criteriaReason: null,
@@ -44,6 +46,8 @@ const CHARACTERS: CharacterOption[] = [
     name: 'Darkshivan',
     class: 'Druid',
     roles: ['TANK', 'HEALER'],
+    // Plays both and nobody has said which it mains.
+    mainSpec: null,
     level: 60,
     inGuild: false,
     criteriaReason: null,
@@ -284,6 +288,75 @@ describe('SignupCommand', () => {
       // The class colour dot, where the class has one.
       assert.deepEqual(menu.options[1].emoji, { id: '42', name: 'c_druid_ff7c0a' });
       assert.equal(menu.options[0].emoji, undefined);
+    });
+
+    it('offers each character’s main spec before its other roles', async () => {
+      characters = [CHARACTERS[0], { ...CHARACTERS[1], mainSpec: 'HEALER' }];
+      event = makeEvent({
+        entries: [
+          {
+            discordUserId: 'user-1',
+            characterId: HEALER_ID,
+            role: 'HEALER',
+          } as EventRow['entries'][0],
+        ],
+      });
+      const reply = command.join(interaction(customId(PREFIX.join, ID)));
+      assert.ok(typeof reply === 'object' && 'defer' in reply);
+      const menu = menuOf((await reply.work()) as ReplyMessage);
+      assert.deepEqual(
+        menu.options.map((option) => option.label),
+        ['Tearyn · 💚 Healer', 'Darkshivan · 💚 Healer', 'Darkshivan · 🛡️ Tank'],
+      );
+      assert.equal(menu.options[1].description, 'Main spec · Druid · not in the guild yet');
+    });
+
+    it('signs up a lone character that plays one role, with no menu to pick from', async () => {
+      characters = [CHARACTERS[0]];
+      const reply = command.join(interaction(customId(PREFIX.join, ID)));
+      assert.ok(typeof reply === 'object' && 'defer' in reply);
+      const answer = await reply.work();
+      assert.equal(typeof answer, 'string');
+      assert.match(answer as string, /signed up for \*\*Naxxramas\*\* as \*\*Tearyn\*\*/);
+      assert.deepEqual(signUps, [{ characterId: HEALER_ID, role: 'HEALER', status: 'AVAILABLE' }]);
+    });
+
+    it('signs a lone character up as its main spec, and offers the menu to change the role', async () => {
+      characters = [{ ...CHARACTERS[1], mainSpec: 'HEALER' }];
+      const reply = command.join(interaction(customId(PREFIX.join, ID)));
+      assert.ok(typeof reply === 'object' && 'defer' in reply);
+      const answer = (await reply.work()) as ReplyMessage;
+      assert.deepEqual(signUps, [{ characterId: HYBRID_ID, role: 'HEALER', status: 'AVAILABLE' }]);
+      assert.match(answer.content ?? '', /as \*\*Darkshivan\*\*.*\n-# Pick another/s);
+      const menu = menuOf(answer);
+      assert.deepEqual(
+        menu.options.map((option) => [option.label, option.description]),
+        [
+          ['Darkshivan · 💚 Healer', 'Signed up now · Main spec · Druid · not in the guild yet'],
+          ['Darkshivan · 🛡️ Tank', 'Druid · not in the guild yet'],
+        ],
+      );
+    });
+
+    it('never signs anyone up without asking once they have answered', async () => {
+      characters = [CHARACTERS[0]];
+      event = makeEvent({
+        entries: [
+          {
+            discordUserId: 'user-1',
+            characterId: HEALER_ID,
+            role: 'HEALER',
+          } as EventRow['entries'][0],
+        ],
+      });
+      const reply = command.join(interaction(customId(PREFIX.join, ID)));
+      assert.ok(typeof reply === 'object' && 'defer' in reply);
+      const menu = menuOf((await reply.work()) as ReplyMessage);
+      assert.deepEqual(signUps, []);
+      assert.deepEqual(
+        menu.options.map((option) => option.description),
+        ['Signed up now · Main spec · Priest'],
+      );
     });
 
     it('the menu offers only the characters that meet the event’s criteria', async () => {

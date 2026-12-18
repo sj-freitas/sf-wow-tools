@@ -13,6 +13,11 @@ export interface Character {
    * and another's healer.
    */
   mainSpec: Role | null;
+  /**
+   * Its player proved on Battle.net that it is theirs, so only they change what it is: its name,
+   * class, race and level. Its roles and main spec in the guild stay the guild's.
+   */
+  verified: boolean;
   firstName: string;
   lastName: string;
   level: number;

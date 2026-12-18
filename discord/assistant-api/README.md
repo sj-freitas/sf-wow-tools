@@ -712,9 +712,11 @@ ephemeral (only you see them).
 
 **Ownership.** Every character is **claimed** by its player: whoever added it, or the member an
 Officer added it for. A player can also have it **verified on Battle.net** (`characters.verified_at`):
-from then on only they can edit or move it, not Officers, who can still add it to their guild or
-take it off the roster (`canEditCharacter` in `src/auth/access-rules.ts`). The character's page
-shows which. **Verify with Battle.net** on that page (`src/battlenet`) logs the player in on
+from then on only they can change **what it is** (its name, class, race, level) or move it, not
+Officers, who can still add it to their guild, take it off the roster, and set what the guild owns —
+its roles, main spec and attributes (`canEditCharacter` in `src/auth/access-rules.ts`,
+`GUILD_OWN_FIELDS` in `src/characters/character-actions.service.ts`). The roster's edit form says so
+and shows the player's fields as they are. The character's page shows which. **Verify with Battle.net** on that page (`src/battlenet`) logs the player in on
 Battle.net (OAuth, `wow.profile`; the same Blizzard client as the armory, with
 `BATTLENET_REDIRECT_URI` or `<site>/api/battlenet/callback` registered as its redirect URL) and
 checks two things. **Is it theirs:** their account's characters
@@ -964,17 +966,27 @@ a `Role` (`TANK`, `HEALER`, `MELEE_DPS`, `RANGED_DPS`) or null when no one has s
 membership, not the character, because the same character can be this guild's tank and another's healer;
 `roles` stays "what it can play".
 
-- **Set it** with the roster's own edit form, which sends `mainSpec` on
-  `PATCH /api/guilds/:guildId/characters/:id` (`null` clears it) — the same permission as any other
-  edit: its own player, or an Officer. `CharactersService.setMainSpec` refuses one that is **not among
-  the character's roles** ("mainSpec must be one of the character's roles"), checked against the roles
-  that same request leaves it with, so widening the roles and naming a new main spec in one save works.
+- **Set it** on the roster by clicking a character's role (the one ringed is its main spec; clicking it
+  clears it) or in its edit form, both of which send `mainSpec` on
+  `PATCH /api/guilds/:guildId/characters/:id` (`null` clears it). Its own player or an Officer may,
+  **even when the character is verified on Battle.net**: `roles` and `mainSpec` are the only fields of
+  that endpoint the guild owns rather than the player (`GUILD_OWN_FIELDS` in
+  `character-actions.service.ts`), so an edit that asks for nothing else goes through where one that
+  also touches the name, class, race, level or player is refused. `CharactersService.setMainSpec`
+  refuses one that is **not among the character's roles** ("mainSpec must be one of the character's
+  roles"), checked against the roles that same request leaves it with, so widening the roles and naming
+  a new main spec in one save works.
 - **It never outlives the roles:** when an edit changes `roles`, every membership whose `main_spec` is no
   longer one of them is cleared (`CharactersService.update`), in every guild — a guild is left with no
   main spec rather than one the character can't play.
+- **A character that plays a single role mains it**, said or not: `playableMainSpec`
+  (`src/characters/role-labels.ts`), which every reader goes through, answers that role. Nothing is
+  stored for it, so it follows the roles by itself.
 - **Reading it:** the roster (`GET /api/guilds/:id/players`, and the MCP's `find_characters`, which also
   filters by `mainSpec`) gives it per character for the guild asked for; post tags have it as
-  `mainSpec`, written for people ("Melee DPS") or `null` (see `{{roster …}}` above).
+  `mainSpec`, written for people ("Melee DPS") or `null` (see `{{roster …}}` above); and Discord's
+  sign-up menu offers each character's main spec first, signing up a lone character as it (see
+  "Events and sign-ups").
 
 ## Guild attributes
 
@@ -1132,9 +1144,12 @@ Run `npm run commands:register` once so Discord knows the command.
 then ⏰ Late, ❔ Tentative and ❌ Absent. Its buttons:
 
 - **Sign up** → a private menu of your characters on the guild's server and faction (the bot knows
-  you from the click; mains first) → the role, if the character plays several → done. Picking a
-  character that isn't on the guild's roster yet adds it there. **Add character** and **Edit**
-  link to the website.
+  you from the click; mains first), each character's **main spec** before its other roles → done.
+  With **one character that has a main spec** there is nothing to decide, so the button signs you
+  up as it at once: with the menu beside the confirmation when it plays more roles, and without
+  any menu when it plays only that one. Someone changing an answer they already gave always picks.
+  Picking a character that isn't on the guild's roster yet adds it there. **Add character** and
+  **Edit** link to the website.
 - **Late** / **Tentative** → a form for an optional note to the organisers (after the same
   character steps if you hadn't signed up yet). Notes show only to organisers, on the website.
 - **Absent** → no character needed.
@@ -1521,8 +1536,8 @@ to log in with Discord and approve the connection.
   `list_attributes` and `set_character_attributes` (Officers). From
   `src/characters/characters-mcp-tools.ts`, through `McpToolRegistry`. Every change goes through
   `CharacterActionsService`, which `CharactersAdminController` uses too, so the rules are the
-  backoffice's: members manage their own characters, Officers everyone's, and a character verified
-  on Battle.net only its player changes.
+  backoffice's: members manage their own characters, Officers everyone's, and of a character verified
+  on Battle.net only its player changes what it is (its roles and main spec stay the guild's).
 - **Armory:** `look_up_armory`, a character's race, class, level, faction and talents live from
   Blizzard, with specs and roles worked out from the talents (experimental; the roster stores no
   specs). From `src/armory/armory-mcp-tools.ts`, through `ArmoryLookupService` like "Load from

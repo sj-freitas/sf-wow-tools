@@ -19,13 +19,18 @@ const characterFields = (guildId: string) =>
     firstName: true,
     lastName: true,
     level: true,
+    verifiedAt: true,
     guilds: { where: { guildId }, select: { mainSpec: true } },
   }) as const;
 
-type CharacterRow = Omit<CharacterDto, 'mainSpec'> & { guilds: { mainSpec: Role | null }[] };
+type CharacterRow = Omit<CharacterDto, 'mainSpec' | 'verified'> & {
+  verifiedAt: Date | null;
+  guilds: { mainSpec: Role | null }[];
+};
 
-const toCharacter = ({ guilds, ...character }: CharacterRow): CharacterDto => ({
+const toCharacter = ({ guilds, verifiedAt, ...character }: CharacterRow): CharacterDto => ({
   ...character,
+  verified: verifiedAt !== null,
   mainSpec: playableMainSpec(character.roles, guilds[0]?.mainSpec ?? null),
 });
 

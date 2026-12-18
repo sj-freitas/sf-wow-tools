@@ -10,10 +10,12 @@ export const ROLE_LABELS: Record<Role, GameRole> = {
 };
 
 /**
- * The main spec a guild gave a character (`character_guild_memberships.main_spec`), but only while
- * its roles still cover it. `CharactersService.update` clears a stale one, yet roles can also be
- * written straight to the row (the armory sync does, when a class change drops a role), so every
- * reader checks instead of trusting what is stored.
+ * The main spec to read for a character: the one a guild gave it
+ * (`character_guild_memberships.main_spec`) while its roles still cover it, and for a character
+ * that plays a single role that role, said or not — there is nothing else it could main.
+ * `CharactersService.update` clears a stale one, yet roles can also be written straight to the row
+ * (the armory sync does, when a class change drops a role), so every reader checks instead of
+ * trusting what is stored.
  */
 export const playableMainSpec = (roles: readonly Role[], mainSpec: Role | null): Role | null =>
-  mainSpec !== null && roles.includes(mainSpec) ? mainSpec : null;
+  mainSpec !== null && roles.includes(mainSpec) ? mainSpec : roles.length === 1 ? roles[0] : null;

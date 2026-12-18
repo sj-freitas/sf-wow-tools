@@ -25,6 +25,13 @@ const ROLES: readonly Role[] = ['TANK', 'HEALER', 'MELEE_DPS', 'RANGED_DPS'];
 const DISCORD_ID = /^\d{15,25}$/;
 
 /**
+ * The fields of an edit that say how the guild plays a character rather than what the character
+ * is. They belong to the character's place in this guild, like its attributes, so Officers set
+ * them even on a character its player verified on Battle.net (see `update`).
+ */
+const GUILD_OWN_FIELDS: ReadonlySet<string> = new Set(['roles', 'mainSpec']);
+
+/**
  * Managing a guild's characters as a user: who may do what (Officers every player's characters,
  * any other member of the guild only their own), the checks on the fields, and the API's errors.
  * The backoffice (`CharactersAdminController`) and the MCP server (`CharactersMcpTools`) both go
@@ -151,14 +158,21 @@ export class CharacterActionsService {
     }
   }
 
-  /** Changes a character's fields; `discordUserId` moves it to another player (Officers). */
+  /**
+   * Changes a character's fields; `discordUserId` moves it to another player (Officers).
+   *
+   * An edit that only asks for the fields the guild owns (its roles and main spec) is the guild's
+   * business, so Officers may make it even on a character verified on Battle.net; what the
+   * character is (name, class, race, level, who plays it) stays its player's alone from then on.
+   */
   async update(
     user: SessionUser,
     guildId: string,
     id: string,
     body: Record<string, unknown>,
   ): Promise<void> {
-    await this.assertCanEdit(user, guildId, id);
+    const guildsOwn = Object.keys(body).every((field) => GUILD_OWN_FIELDS.has(field));
+    await this.assertCanEdit(user, guildId, id, { evenIfVerified: guildsOwn });
     const patch = parseFields(body, { partial: true });
     const newOwner = await this.parseNewOwner(user, guildId, body);
     if (body.name !== undefined) {
@@ -290,7 +304,8 @@ export class CharacterActionsService {
 
   /**
    * Officers can edit any character of their guild; members only their own. A character verified
-   * on Battle.net only its player (unless `evenIfVerified`: taking it off the guild's roster).
+   * on Battle.net only its player (unless `evenIfVerified`: taking it off the guild's roster, or
+   * changing the roles and main spec it has in this guild).
    */
   private async assertCanEdit(
     user: SessionUser,
@@ -307,7 +322,7 @@ export class CharacterActionsService {
     if (!canEditCharacter(access, ownership.discordUserId, user.discordId, verified)) {
       throw new ForbiddenException(
         verified && access?.isOfficer
-          ? 'Its player verified this character on Battle.net: only they can change it.'
+          ? 'Its player verified this character on Battle.net: only they can change what it is. Its roles and main spec in this guild are still yours to set.'
           : ownership.discordUserId === null
             ? 'No one has claimed this character yet: claim it first if it is yours'
             : 'You can only change your own characters',

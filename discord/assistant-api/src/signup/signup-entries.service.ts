@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { Prisma, type Role, type SignupStatus } from '@prisma/client';
 import { formatCharacterName } from '../characters/character-name';
+import { playableMainSpec } from '../characters/role-labels';
 import { PrismaService } from '../database/prisma.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import { SignupEventsService, type EventRow, type SignupGuild } from './signup-events.service';
@@ -17,6 +18,12 @@ export interface CharacterOption {
   name: string;
   class: string;
   roles: Role[];
+  /**
+   * The spec it mainly plays in this guild (one of `roles`), null when nobody has said and it
+   * plays more than one role. The sign-up menu offers it first, and signs a lone character up as
+   * it without asking.
+   */
+  mainSpec: Role | null;
   level: number;
   /** Already on the guild's roster; picking one that isn't adds it. */
   inGuild: boolean;
@@ -105,7 +112,7 @@ export class SignupEntriesService {
         roles: true,
         level: true,
         attributes: { select: { attributeId: true } },
-        guilds: { where: { guildId: guild.id }, select: { id: true } },
+        guilds: { where: { guildId: guild.id }, select: { id: true, mainSpec: true } },
       },
     });
     return characters
@@ -114,6 +121,8 @@ export class SignupEntriesService {
         name: formatCharacterName(character),
         class: character.class,
         roles: character.roles,
+        // This guild's, so a character on the server but in another guild has none here.
+        mainSpec: playableMainSpec(character.roles, character.guilds[0]?.mainSpec ?? null),
         level: character.level,
         inGuild: character.guilds.length > 0,
         criteriaReason: criteria

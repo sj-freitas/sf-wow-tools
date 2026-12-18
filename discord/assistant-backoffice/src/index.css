@@ -2501,13 +2501,32 @@ label.btn.disabled {
   width: 1.35rem;
   height: 1.35rem;
 }
-/* The role a character mainly plays in this guild: the same icon with a ring round it, so a row
-   is exactly as tall and wide whether it has a main spec or not. */
+/* The role a character mainly plays in this guild: a ring round the same icon, so a row is exactly
+   as tall and wide whether it has a main spec or not. The ring is on the icon itself, so that a
+   clickable one (below) can be padded for fingers without the ring growing with it. */
 .role-marks .role-main {
   display: inline-flex;
   align-items: center;
+}
+.role-marks .role-main .role-icon,
+.role-marks .role-main [role='img'] {
   border-radius: 50%;
   box-shadow: 0 0 0 2px var(--accent);
+}
+/* A role icon that does something when clicked (on the roster it becomes the main spec): the icon
+   with no button of its own around it. The padding that makes it easy to tap is taken straight
+   back by the margin, so nothing in the row moves or grows. */
+.role-marks .role-button {
+  padding: 0.3rem;
+  margin: -0.3rem;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+/* While the click is being saved: the same icons, dimmed; nothing moves or resizes. */
+.role-marks-saving {
+  opacity: 0.55;
 }
 
 /* A class's icon, or a dot in its colour when it has none (both from the game config). */
@@ -2849,6 +2868,13 @@ label.btn.disabled {
   color: var(--muted);
   font-size: 0.85rem;
 }
+/* Class, roles and level on one line, with the roles as the table's icons rather than words. */
+.roster-item-roles {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
 /* The roster table's columns keep their widths whatever is in them: all but the character fixed
    and narrow, the character taking what is left so its name shows whole. A Discord name is cut
    short (…; a tap shows it), a rank wraps. Narrower than 960px the table would not fit, so the
@@ -3033,6 +3059,22 @@ label.btn.disabled {
 /* ---- your characters on a server (CharactersPage) ---- */
 /* "Verify with Battle.net"'s verdict (BattleNetResultPage): its icon in its colour, the text
    wrapping beside it. */
+/* Why some of a character's fields can't be edited (its player verified it on Battle.net). At the
+   top of the form, so it pushes none of the fields. */
+.form-locked-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  margin: 0 0 0.9rem;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+.form-locked-note > svg {
+  flex: none;
+  margin-top: 0.2em;
+  color: var(--gold);
+}
+
 .battlenet-verdict {
   display: flex;
   align-items: flex-start;

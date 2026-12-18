@@ -60,8 +60,10 @@ interface Invoker extends Person {
 /**
  * `/create-event`, and the sign-up post's buttons with the private steps that follow them:
  *
- *   Sign up   -> one menu of your characters in each role they play ("Darkshivan · 🛡️ Tank")
- *                -> signed up
+ *   Sign up   -> one menu of your characters in each role they play ("Darkshivan · 🛡️ Tank"),
+ *                each one's main spec first -> signed up. One character with a main spec and no
+ *                answer yet: signed up as it at once, with the menu to change it (and without the
+ *                menu when that character plays a single role: nothing to pick).
  *   Late / Tentative -> (no character signed up yet: the same menu) -> a form for a note -> saved
  *   Absent    -> saved (no character needed)
  *
@@ -320,8 +322,14 @@ export class SignupCommand {
   }
 
   /**
-   * One menu: each of the person's characters in each role it plays (those in the guild first), shown with
-   * its class colour. Picking one is the whole sign-up. (Or how to add a character.)
+   * One menu: each of the person's characters in each role it plays (those in the guild first, and
+   * each character's main spec before its other roles), shown with its class colour. Picking one is
+   * the whole sign-up. (Or how to add a character.)
+   *
+   * Someone whose only character has a main spec is signed up as it straight away — pressing the
+   * button said everything there was to say — and the menu comes with the confirmation so they can
+   * still change it. Someone changing an answer they already gave is never signed up without
+   * picking.
    *
    * An event with sign-up criteria (signup-criteria.ts) offers only the characters that meet them,
    * so nothing else can be picked; when none of theirs does, the answer says what the event asks
@@ -351,16 +359,34 @@ export class SignupCommand {
     }
     const mine = event.entries.find((entry) => entry.discordUserId === invoker.id);
     const choices = options.flatMap((option) =>
-      (option.roles.length > 0 ? ALL_ROLES.filter((r) => option.roles.includes(r)) : ALL_ROLES).map(
-        (role) => ({ option, role }),
-      ),
+      rolesToOffer(option).map((role) => ({ option, role })),
     );
+    // What they are signed up as now, marked in the menu.
+    let signedAs: { characterId: string | null; role: Role | null } | null = mine ?? null;
+    let signedUp: string | null = null;
+    // Their first answer to the event, with one character that has a main spec (one that plays a
+    // single role always has one): there is nothing to decide, so pressing the button is the
+    // sign-up itself. Plays more roles? The menu still follows, to change it.
+    const only = status === 'AVAILABLE' && !mine && options.length === 1 ? options[0] : null;
+    if (only?.mainSpec) {
+      const { characterName } = await this.entries.signUp(event, guild, invoker, {
+        characterId: only.id,
+        role: only.mainSpec,
+        status,
+      });
+      signedUp = done(event, status, characterName, only.mainSpec);
+      // One character, one role: there was never anything to pick.
+      if (choices.length === 1) return signedUp;
+      signedAs = { characterId: only.id, role: only.mainSpec };
+    }
     const shown = choices.slice(0, MAX_OPTIONS);
     // Nothing is preselected: Discord only reports a pick that changes the selection, so a
     // preselected option could never be chosen. The current one says so instead.
     return {
       content:
-        `**${event.title}** · sign up${statusSuffix(status)} as:` +
+        (signedUp === null
+          ? `**${event.title}** · sign up${statusSuffix(status)} as:`
+          : `${signedUp}\n-# Pick another character or role to change it.`) +
         (choices.length > shown.length
           ? `\n-# Showing ${shown.length} of ${choices.length}: those in the guild first.`
           : ''),
@@ -374,11 +400,11 @@ export class SignupCommand {
               placeholder: 'Pick a character and role',
               options: shown.map(({ option, role }) => {
                 const emoji = emojiOf(option.class);
-                const current = mine?.characterId === option.id && mine.role === role;
+                const current = signedAs?.characterId === option.id && signedAs.role === role;
                 return {
                   label: `${option.name} · ${ROLE_EMOJI[role]} ${ROLE_NAMES[role]}`,
                   value: `${compactId(option.id)}.${roleCode(role)}`,
-                  description: describeCharacter(option, current),
+                  description: describeCharacter(option, current, role === option.mainSpec),
                   ...(emoji ? { emoji: { id: emoji.id, name: emoji.name } } : {}),
                 };
               }),
@@ -455,11 +481,28 @@ function done(event: EventRow, status: SignupStatus, characterName: string, role
   }
 }
 
-const describeCharacter = (option: CharacterOption, current: boolean): string =>
-  [current ? 'Signed up now' : '', option.class, option.inGuild ? '' : 'not in the guild yet']
+const describeCharacter = (option: CharacterOption, current: boolean, main: boolean): string =>
+  [
+    current ? 'Signed up now' : '',
+    main ? 'Main spec' : '',
+    option.class,
+    option.inGuild ? '' : 'not in the guild yet',
+  ]
     .filter((part) => part !== '')
     .join(' · ')
     .slice(0, 100);
+
+/**
+ * The roles to offer for a character, its main spec first: what it mostly plays is the first to
+ * pick. A character whose roles nobody has set is offered all of them.
+ */
+const rolesToOffer = (option: CharacterOption): Role[] => {
+  const playable =
+    option.roles.length > 0 ? ALL_ROLES.filter((role) => option.roles.includes(role)) : ALL_ROLES;
+  return option.mainSpec !== null && playable.includes(option.mainSpec)
+    ? [option.mainSpec, ...playable.filter((role) => role !== option.mainSpec)]
+    : playable;
+};
 
 const statusSuffix = (status: SignupStatus): string =>
   status === 'LATE' ? ' (late)' : status === 'TENTATIVE' ? ' (tentative)' : '';

@@ -20,23 +20,32 @@ const iconUrl = (gameVersion: string, file: string): string =>
  * the version has none — the same as in Discord. `label` replaces its short name ("Melee") in the
  * tooltip. `tip`: the page's own tooltip, shown at once on hover (`.tip`), instead of the
  * browser's, which comes late or, in some browsers, not at all.
+ *
+ * `onClick` makes the icon a button (the roster, where clicking a role makes it the main spec):
+ * its tooltip then says what the click does, and since a phone has no hover, what happened is
+ * said afterwards instead (a toast). It keeps the icon's size, so a row with buttons is exactly
+ * as tall as one without.
  */
 export function RoleMark({
   gameVersion,
   role,
   label,
   tip = false,
+  onClick,
+  disabled = false,
 }: {
   gameVersion: string;
   role: string;
   label?: string;
   tip?: boolean;
+  onClick?: () => void;
+  disabled?: boolean;
 }) {
   const [noIcon, setNoIcon] = useState(false);
   const icon = ROLE_ICONS[role];
   if (!icon) return null;
   const name = label ?? icon.label;
-  const title = tip ? undefined : name;
+  const title = tip || onClick ? undefined : name;
   const mark = noIcon ? (
     <span title={title} aria-label={name} role="img">
       {icon.emoji}
@@ -50,6 +59,19 @@ export function RoleMark({
       onError={() => setNoIcon(true)}
     />
   );
+  if (onClick) {
+    return (
+      <button
+        type="button"
+        className="tip role-button"
+        data-tip={name}
+        disabled={disabled}
+        onClick={onClick}
+      >
+        {mark}
+      </button>
+    );
+  }
   // The tooltip on hover or keyboard focus; a tap (a phone has no hover) shows the role as a note.
   return tip ? (
     <span className="tip" data-tip={name} tabIndex={0} onClick={() => showToast(name)}>

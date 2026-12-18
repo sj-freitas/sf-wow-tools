@@ -779,8 +779,11 @@ describe('TrackingService', () => {
             roles: ['TANK', 'MELEE_DPS'],
             guilds: [{ mainSpec: 'MELEE_DPS' }],
           }),
-          // No main spec in this guild: null, not an empty string, so an expression can tell.
-          character('Zed', '', { guilds: [{ mainSpec: null }] }),
+          // Nobody said, and it plays two roles: null, not an empty string, so an expression can
+          // tell.
+          character('Zed', '', { roles: ['TANK', 'HEALER'], guilds: [{ mainSpec: null }] }),
+          // Nobody said either, but it plays one role: that role.
+          character('Nym', '', { roles: ['HEALER'], guilds: [{ mainSpec: null }] }),
         ],
       };
       const entries = await service.loadRoster('g1');
@@ -788,6 +791,7 @@ describe('TrackingService', () => {
         entries.map((entry) => [entry.firstName, entry.mainSpec]),
         [
           ['Merric', 'Melee DPS'],
+          ['Nym', 'Healer'],
           ['Zed', null],
         ],
       );

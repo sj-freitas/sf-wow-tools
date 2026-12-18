@@ -208,6 +208,20 @@ describe('CharactersAdminController permissions', () => {
       assert.deepEqual([updated, removed], [[], ['c1']]);
     });
 
+    it('lets an Officer set a verified character’s roles and main spec, which are the guild’s', async () => {
+      ownerOfCharacter = OTHER;
+      verified = true;
+      access = { isAdmin: false, isOfficer: true };
+      await controller.update(req, 'g', 'c1', { roles: ['HEALER'], mainSpec: 'HEALER' });
+      assert.deepEqual([updated, mainSpecs], [['c1'], [['g', 'c1', 'HEALER']]]);
+      // Asked for with anything of the character's own, it is its player's edit again.
+      await assert.rejects(
+        controller.update(req, 'g', 'c1', { roles: ['HEALER'], level: 60 }),
+        /verified/,
+      );
+      assert.deepEqual(updated, ['c1']);
+    });
+
     it('lets the player change their own verified character', async () => {
       verified = true;
       await controller.update(req, 'g', 'c1', { level: 60 });

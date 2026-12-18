@@ -9,6 +9,7 @@ import {
   fetchRanks,
   fetchUnclaimedCharacters,
   refreshPlayerNames,
+  updateCharacter,
 } from './api';
 import { CharacterForm } from './CharacterForm';
 import { DiscordName } from './DiscordName';
@@ -256,6 +257,30 @@ export function RosterPage({ guild, currentUser }: Props) {
           const next = new Set(prev);
           next.delete(characterId);
           return next;
+        }),
+      );
+  };
+
+  /**
+   * Clicking a role on a row makes it that character's main spec in this guild; clicking the one
+   * that is ringed clears it. While it saves only the icons dim, so the row keeps its place, and
+   * what happened is said afterwards — on a phone a tap has no tooltip to read first.
+   */
+  const [savingSpecIds, setSavingSpecIds] = useState<Set<string>>(new Set());
+  const pickMainSpec = (character: Character, name: string, role: Role) => {
+    const next = character.mainSpec === role ? null : role;
+    setSavingSpecIds((prev) => new Set(prev).add(character.id));
+    updateCharacter(guild.id, character.id, { mainSpec: next })
+      .then(() =>
+        showToast(next ? `${name}: main spec ${ROLE_LABELS[next]}` : `${name}: no main spec`),
+      )
+      .then(load)
+      .catch(failed)
+      .finally(() =>
+        setSavingSpecIds((prev) => {
+          const left = new Set(prev);
+          left.delete(character.id);
+          return left;
         }),
       );
   };
@@ -508,6 +533,49 @@ export function RosterPage({ guild, currentUser }: Props) {
       {name}
     </Link>
   );
+  /**
+   * A character's roles as icons, the one it mains in this guild first and ringed. Whoever may
+   * edit the row clicks one to make it the main spec; a character that plays a single role has
+   * nothing to choose, so its icon stays a plain icon.
+   */
+  const roleMarks = (player: Player | null, character: Character, name: string) => {
+    const mayPick = canEditRow(player) && character.roles.length > 1;
+    const saving = savingSpecIds.has(character.id);
+    return (
+      <span className={saving ? 'role-marks role-marks-saving' : 'role-marks'}>
+        {rolesMainFirst(character).map((role) => {
+          const main = role === character.mainSpec;
+          const mark = (
+            <RoleMark
+              gameVersion={guild.gameVersion}
+              role={role}
+              label={
+                mayPick
+                  ? main
+                    ? `${ROLE_LABELS[role]} (main spec) — click to clear`
+                    : `Make ${ROLE_LABELS[role]} the main spec`
+                  : main
+                    ? `${ROLE_LABELS[role]} (main spec)`
+                    : ROLE_LABELS[role]
+              }
+              tip
+              onClick={mayPick ? () => pickMainSpec(character, name, role) : undefined}
+              disabled={saving}
+            />
+          );
+          // The main spec is ringed, not moved or resized: the row keeps its height whether a
+          // character has one or not.
+          return main ? (
+            <span key={role} className="role-main">
+              {mark}
+            </span>
+          ) : (
+            <Fragment key={role}>{mark}</Fragment>
+          );
+        })}
+      </span>
+    );
+  };
   const attributesBadge = (characterId: string, name: string) => (
     <AttributesBadge
       attributes={attributesOf(characterId)}
@@ -730,10 +798,18 @@ export function RosterPage({ guild, currentUser }: Props) {
                         </span>
                         {rowMenu(player, character, name)}
                       </div>
-                      <div className="roster-item-meta">
-                        {[character.class, rolesOf(character), `Lv ${character.level}`]
-                          .filter(Boolean)
-                          .join(' · ')}
+                      {/* The same role icons as the table, so the main spec shows here too and a
+                          tap changes it. */}
+                      <div className="roster-item-meta roster-item-roles">
+                        <span>{character.class}</span>
+                        {character.roles.length > 0 && (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            {roleMarks(player, character, name)}
+                          </>
+                        )}
+                        <span aria-hidden="true">·</span>
+                        <span>Lv {character.level}</span>
                       </div>
                       <div className="roster-item-meta">
                         {playerCell(player, character, name)}
@@ -786,31 +862,7 @@ export function RosterPage({ guild, currentUser }: Props) {
                             </td>
                             {/* Icons, the role on hover: several roles as words widened the table. */}
                             <td data-label="Roles" className="cell-compact cell-roles">
-                              <span className="role-marks">
-                                {rolesMainFirst(character).map((role) => {
-                                  const mark = (
-                                    <RoleMark
-                                      gameVersion={guild.gameVersion}
-                                      role={role}
-                                      label={
-                                        role === character.mainSpec
-                                          ? `${ROLE_LABELS[role]} (main spec)`
-                                          : ROLE_LABELS[role]
-                                      }
-                                      tip
-                                    />
-                                  );
-                                  // The main spec is ringed, not moved or resized: the row keeps
-                                  // its height whether a character has one or not.
-                                  return role === character.mainSpec ? (
-                                    <span key={role} className="role-main">
-                                      {mark}
-                                    </span>
-                                  ) : (
-                                    <Fragment key={role}>{mark}</Fragment>
-                                  );
-                                })}
-                              </span>
+                              {roleMarks(player, character, name)}
                             </td>
                             <td data-label="Level" className="cell-compact cell-level">
                               {character.level}

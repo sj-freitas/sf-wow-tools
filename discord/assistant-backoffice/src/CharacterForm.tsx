@@ -20,6 +20,7 @@ import {
   useArmory,
   useGames,
 } from './game';
+import { LockIcon } from './Icons';
 import { InlineSpinner, Spinner } from './Loading';
 import { FormStatus, OneLine } from './OneLine';
 import { PlayerPicker } from './PlayerPicker';
@@ -74,6 +75,14 @@ export function CharacterForm({ guild, currentUser, editing, onSaved, onCancel }
       : allClasses;
   // Only versions that say so have last names; for the others the field is not there.
   const showLastName = lastNameRequired;
+
+  /**
+   * A character its player verified on Battle.net is theirs to describe: its name, class, race and
+   * level, and who plays it. What the guild makes of it — the roles it plays here, its main spec
+   * and its attributes — stays the guild's, so an Officer editing someone else's verified
+   * character changes those and sees the rest as its player left it (the API draws the same line).
+   */
+  const lockedToPlayer = Boolean(initial?.verified) && editing?.playerId !== currentUser.discordId;
 
   // Who plays it: the logged-in user for a new character, the current owner when editing.
   const [discordUserId, setDiscordUserId] = useState(editing?.playerId ?? currentUser.discordId);
@@ -311,7 +320,9 @@ export function CharacterForm({ guild, currentUser, editing, onSaved, onCancel }
         : undefined;
     (initial
       ? updateCharacter(guild.id, initial.id, {
-          ...fields,
+          // Verified: only what the guild owns is sent. The rest is its player's, so it isn't
+          // editable above and the API would refuse the edit for naming it at all.
+          ...(lockedToPlayer ? { roles } : fields),
           // This guild's own: '' clears it. Sent after the roles, which the API checks it against.
           mainSpec: mainSpec === '' ? null : mainSpec,
           ...(moved ? { discordUserId: moved } : {}),
@@ -346,11 +357,22 @@ export function CharacterForm({ guild, currentUser, editing, onSaved, onCancel }
 
   return (
     <form className="card-body" onSubmit={handleSubmit}>
+      {/* At the top of the form, where it pushes none of the fields. */}
+      {lockedToPlayer && (
+        <p className="form-locked-note">
+          <LockIcon />
+          <span>
+            Its player verified it on Battle.net, so what it is — its name, class, race and level —
+            is theirs to change. The roles it plays in {guild.name}, its main spec and its
+            attributes are yours.
+          </span>
+        </p>
+      )}
       <div className="form-grid form-grid-3">
         {(editing || guild.isOfficer) && (
           <div className="field field-wide">
             Discord user
-            {editing && !guild.isOfficer ? (
+            {editing && (!guild.isOfficer || lockedToPlayer) ? (
               <div className="picked-player">
                 <DiscordName label={editing.playerLabel} id={editing.playerId} />
               </div>
@@ -377,6 +399,7 @@ export function CharacterForm({ guild, currentUser, editing, onSaved, onCancel }
             minLength={2}
             maxLength={12}
             title={NAME_HINT}
+            disabled={lockedToPlayer}
             required
           />
         </label>
@@ -391,6 +414,7 @@ export function CharacterForm({ guild, currentUser, editing, onSaved, onCancel }
               minLength={2}
               maxLength={12}
               title={NAME_HINT}
+              disabled={lockedToPlayer}
               required={lastNameRequired}
             />
           </label>
@@ -403,7 +427,7 @@ export function CharacterForm({ guild, currentUser, editing, onSaved, onCancel }
               <button
                 type="button"
                 className="btn"
-                disabled={armoryBusy || !nameTyped}
+                disabled={armoryBusy || !nameTyped || lockedToPlayer}
                 title="Fills race, class and level from the armory, using the name above"
                 onClick={() => loadFromArmory()}
               >
@@ -424,6 +448,7 @@ export function CharacterForm({ guild, currentUser, editing, onSaved, onCancel }
                 setHandPicked(true);
                 changeRace(v);
               }}
+              disabled={lockedToPlayer}
               required
             >
               <option value="" disabled>
@@ -443,7 +468,7 @@ export function CharacterForm({ guild, currentUser, editing, onSaved, onCancel }
               setHandPicked(true);
               applyClass(v);
             }}
-            disabled={classLocked}
+            disabled={classLocked || lockedToPlayer}
             required
             title={classLocked ? 'Choose a race first' : undefined}
           >
@@ -495,6 +520,7 @@ export function CharacterForm({ guild, currentUser, editing, onSaved, onCancel }
             min={1}
             max={100}
             value={level}
+            disabled={lockedToPlayer}
             onChange={(e) => {
               setHandPicked(true);
               setLevel(e.target.value);

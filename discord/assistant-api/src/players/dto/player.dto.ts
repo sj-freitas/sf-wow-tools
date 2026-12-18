@@ -11,6 +11,12 @@ export class CharacterDto {
    * guild: this is the guild whose roster was asked for.
    */
   mainSpec!: Role | null;
+  /**
+   * Its player proved on Battle.net that it is theirs: from then on only they change what it is
+   * (name, class, race, level). Its roles and main spec stay the guild's (the roster's form and
+   * the roster itself go by this).
+   */
+  verified!: boolean;
   firstName!: string;
   lastName!: string;
   level!: number;
