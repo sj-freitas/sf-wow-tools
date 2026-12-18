@@ -364,7 +364,10 @@ describe('LootService (the Loot System plugin’s work)', () => {
 
     await service.tick(at('18:56'));
     assert.equal(sheets[0].closedShown, true);
-    assert.match(edited[2].content, /are closed\.\*\* Everyone reserved/);
+    assert.match(
+      edited[2].content,
+      /^## Soft-reserves for Hyjal Summit\n\[Main raid\]\(.*\) · closed\nEveryone reserved/,
+    );
     assert.equal(events[0].lootReminderFinal, true);
     assert.ok(runs.some((run) => /Closed the Hyjal Summit soft-reserves/.test(String(run.result))));
 

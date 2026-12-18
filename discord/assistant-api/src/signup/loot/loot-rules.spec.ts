@@ -112,30 +112,48 @@ describe('loot rules', () => {
     const view = {
       raidName: 'Hyjal Summit',
       url: 'https://softres.it/raid/abc',
+      linkText: 'Main raid',
       softReserves: 3,
       closesAt: new Date('2026-12-23T18:55:00Z'),
       closed: false,
       missing: ['1', '2'],
     };
 
-    it('mentions who still has to reserve, with the link and when it closes', () => {
-      const text = renderReminder(view);
-      assert.match(text, /Soft-reserves for Hyjal Summit/);
-      assert.match(text, /3 per character on \[softres\.it\]\(https:\/\/softres\.it\/raid\/abc\)/);
-      assert.match(text, /closes <t:1798052100:R>/);
-      assert.match(text, /Still to reserve \(2\): <@1> <@2>$/);
+    it('mentions who still has to reserve, under a heading, with the link and when it closes', () => {
+      assert.equal(
+        renderReminder(view),
+        [
+          '## Soft-reserves for Hyjal Summit',
+          '[Main raid](https://softres.it/raid/abc) · 3 per character · closes <t:1798052100:R>',
+          'Still to reserve (2): <@1> <@2>',
+        ].join('\n'),
+      );
     });
 
     it('says so when everyone has', () => {
-      assert.match(renderReminder({ ...view, missing: [] }), /All soft-reserves are in/);
+      assert.match(
+        renderReminder({ ...view, missing: [] }),
+        /closes <t:1798052100:R>\nAll soft-reserves are in, thank you! ✅$/,
+      );
     });
 
     it('says it closed, and who did not make it', () => {
-      assert.match(
+      assert.equal(
         renderReminder({ ...view, closed: true }),
-        /are closed\.\*\* Didn't reserve \(2\): <@1> <@2>/,
+        [
+          '## Soft-reserves for Hyjal Summit',
+          '[Main raid](https://softres.it/raid/abc) · closed',
+          "Didn't reserve (2): <@1> <@2>",
+        ].join('\n'),
       );
-      assert.match(renderReminder({ ...view, closed: true, missing: [] }), /Everyone reserved/);
+      assert.match(
+        renderReminder({ ...view, closed: true, missing: [] }),
+        /· closed\nEveryone reserved\. ✅$/,
+      );
+    });
+
+    it('names the link after the Loot System, without brackets that would break it', () => {
+      assert.match(renderReminder({ ...view, linkText: 'Alt [raid]' }), /^\[Alt raid\]\(/m);
     });
 
     it('stays within Discord’s limit for a big raid', () => {

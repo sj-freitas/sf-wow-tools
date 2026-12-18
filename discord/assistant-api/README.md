@@ -1384,12 +1384,14 @@ own form, everyone's list), **Raid setup**, **Assignments**, and **Not signed up
   Each sheet keeps the link text (`signup_loot_sheets.link_text`), and the worker redraws the
   posts when the plugin's name or link text changes. What it does is logged as the plugin's runs.
 - **The reminder:** its Loot System's `remindMinutes` before each event, while its sheet is open,
-  the bot replies to the sign-up post mentioning who still has to reserve: everyone signed up, the bench too, and the
-  late and tentative once they are in a team's groups, never the absent. Someone has reserved when
-  softres.it has their Discord id or the full name of one of their characters in the guild (never
-  the first name alone). The reply is edited as people reserve ("All soft-reserves are in, thank
-  you!") and once more when the sheet closes; it goes with the event's other messages when it is
-  archived (`signup_events.loot_reminder_*`).
+  the bot replies to the sign-up post mentioning who still has to reserve: everyone signed up, the
+  bench too, and the late and tentative once they are in a team's groups, never the absent.
+  Someone has reserved when softres.it has their Discord id or the full name of one of their
+  characters in the guild (never the first name alone). It has a heading ("## Soft-reserves for
+  Hyjal Summit"), then the sheet's link named after the Loot System, as on the post, with the
+  soft-reserves per character and when it closes (`renderReminder`). The reply is edited as people
+  reserve ("All soft-reserves are in, thank you!") and once more when the sheet closes; it goes
+  with the event's other messages when it is archived (`signup_events.loot_reminder_*`).
 - **softres.it** has no documented API (its old `/api/raid/create` and `/update` went in July
   2026); `softres-client.ts` uses what its own pages use, checked by hand on 2026-12-18: `POST
   /api/raid` makes a sheet with no account (protected by the bot's Discord application id, set to

@@ -123,6 +123,10 @@ export const DEFAULT_LOOT_GROUP: LootGroupConfig = {
 export const linkTextOf = (config: Pick<LootGroupConfig, 'linkText'>, name: string): string =>
   config.linkText.trim() || name;
 
+/** A link's text for Discord markdown: square brackets would end it early; empty: `fallback`. */
+export const linkLabel = (text: string, fallback: string): string =>
+  text.replace(/[[\]]/g, '').trim() || fallback;
+
 /** A stored config read back (already checked when saved): anything missing is the default's. */
 export function lootGroupConfigOf(config: unknown): LootGroupConfig {
   const value = (config ?? {}) as Partial<Record<keyof LootGroupConfig, unknown>>;
@@ -212,6 +216,8 @@ export function hasReserved(
 export interface ReminderView {
   raidName: string;
   url: string;
+  /** The link's text: its Loot System's link text, or its name. */
+  linkText: string;
   softReserves: number;
   closesAt: Date;
   closed: boolean;
@@ -225,11 +231,16 @@ const MAX_CONTENT = 2000;
 /**
  * The reminder: who still has to soft-reserve, as Discord mentions (they are pinged when it is
  * first posted; edits never ping), or that everyone has. Once the sheet closes, the last version
- * says so and who didn't make it.
+ * says so and who didn't make it. Its title is a heading, and the sheet's link is named after its
+ * Loot System, as on the post (Sérgio, 2026-12-18):
+ *
+ *   ## Soft-reserves for Hyjal Summit
+ *   [Main raid](…) · 3 per character · closes in 55 minutes
+ *   Still to reserve (2): @Tearyn @Merric
  */
 export function renderReminder(view: ReminderView): string {
-  const link = `[softres.it](${view.url})`;
-  const perCharacter = `${view.softReserves} per character`;
+  const title = `## Soft-reserves for ${view.raidName}`;
+  const link = `[${linkLabel(view.linkText, 'Soft-reserve')}](${view.url})`;
   const mentions = (ids: readonly string[]) => {
     const parts: string[] = [];
     let length = 0;
@@ -246,11 +257,13 @@ export function renderReminder(view: ReminderView): string {
     return parts.join(' ');
   };
   if (view.closed) {
-    return view.missing.length === 0
-      ? `**Soft-reserves for ${view.raidName} are closed.** Everyone reserved. ✅`
-      : `**Soft-reserves for ${view.raidName} are closed.** Didn't reserve (${view.missing.length}): ${mentions(view.missing)}`;
+    const result =
+      view.missing.length === 0
+        ? 'Everyone reserved. ✅'
+        : `Didn't reserve (${view.missing.length}): ${mentions(view.missing)}`;
+    return `${title}\n${link} · closed\n${result}`;
   }
-  const header = `**Soft-reserves for ${view.raidName}** · ${perCharacter} on ${link} · closes ${discordTimestamp(view.closesAt, 'R')}`;
+  const header = `${title}\n${link} · ${view.softReserves} per character · closes ${discordTimestamp(view.closesAt, 'R')}`;
   return view.missing.length === 0
     ? `${header}\nAll soft-reserves are in, thank you! ✅`
     : `${header}\nStill to reserve (${view.missing.length}): ${mentions(view.missing)}`;

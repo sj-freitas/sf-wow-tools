@@ -550,6 +550,7 @@ export class LootService {
       const content = renderReminder({
         raidName: sheet.raidName,
         url: softresUrl(externalId),
+        linkText: sheet.linkText || group?.name || '',
         softReserves: sheet.softReserves,
         closesAt: sheet.closesAt,
         closed,

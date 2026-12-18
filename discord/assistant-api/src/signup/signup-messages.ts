@@ -7,6 +7,7 @@ import { groupLabel, type EventKindConfig } from './event-kinds';
 import { ROLE_CATEGORIES, ROLE_EMOJI, STATUS_CATEGORIES } from './signup-rules';
 import { discordTimestamp } from './signup-time';
 import { DateTime } from 'luxon';
+import { linkLabel } from './loot/loot-rules';
 import type { EventLoot } from './loot/loot-view';
 import { teamLabel } from './teams';
 
@@ -274,7 +275,7 @@ export function renderEventMessage(
  * not when the reminder goes out. Square brackets would end the link's text early.
  */
 function lootLine(loot: PostLoot, look: Look): string {
-  const text = loot.linkText.replace(/[[\]]/g, '').trim() || 'Soft-reserve';
+  const text = linkLabel(loot.linkText, 'Soft-reserve');
   const when = DateTime.fromJSDate(loot.closesAt, { zone: loot.zone }).toFormat('ccc d LLL, HH:mm');
   const hover = `Soft-reserves ${loot.closed ? 'locked' : 'lock'} ${when} server time`;
   const icon = `[${look.masterLooter || '💰'}](${loot.url} "${hover}")`;
