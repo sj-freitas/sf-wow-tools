@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { beforeEach, describe, it } from 'node:test';
 import { DiscordAPIError } from '@discordjs/rest';
+import type { ConfigService } from '@nestjs/config';
 import type { PrismaService } from '../database/prisma.service';
 import type { DiscordBotService } from '../discord/discord-bot.service';
 import { hashReactors, parseDynamicTokens, parseLinkTokens } from './dynamic-content';
@@ -27,6 +28,8 @@ const character = (
   race: '',
   roles: ['TANK'],
   level: 60,
+  // Its number for short links to its page.
+  shortId: 42,
   // The guild attributes it has, as the roster query returns them.
   attributes: [] as { attribute: { name: string } }[],
   // The guild's membership, as the roster query returns it: the roles and main spec it plays
@@ -231,7 +234,10 @@ describe('TrackingService', () => {
           role === 'Tank' ? { name: 'r_tank_1', id: '12' } : null,
         ),
     } as unknown as ClassEmojiService;
-    service = new TrackingService(prisma, bot, emojis);
+    const config = {
+      get: (key: string) => (key === 'SITE_URL' ? 'https://guildassistant.app' : undefined),
+    } as unknown as ConfigService;
+    service = new TrackingService(prisma, bot, emojis, config);
   });
 
   const trackingRow = (over: Record<string, unknown> = {}) => ({
@@ -745,6 +751,12 @@ describe('TrackingService', () => {
         entry.armoryLink,
         'https://worldofwarcraft.blizzard.com/forever/eu/armory/character/merric-stone',
       );
+    });
+
+    it('gives every character a short link to its page on the site', async () => {
+      roster = { '10': [character('Merric', 'Stone')] };
+      const [entry] = await service.loadRoster('g1');
+      assert.equal(entry.shortLink, 'https://guildassistant.app/short?c=42');
     });
 
     it('gives every character its class and role icons, ready to post', async () => {

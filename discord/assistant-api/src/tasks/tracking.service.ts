@@ -1,8 +1,11 @@
 import { BadRequestException, Injectable, Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import type { Prisma, Role, ScheduledTask } from '@prisma/client';
 import { ClassEmojiService, emojiText } from '../discord/class-emojis.service';
 import { armoryLinkFor } from '../game/games';
 import { formatCharacterName } from '../characters/character-name';
+import { characterShortLink } from '../characters/character-short-links.service';
+import { siteOrigin } from '../config/site-origin';
 import { playableMainSpec, ROLE_LABELS, rolesInGuild } from '../characters/role-labels';
 import { PrismaService } from '../database/prisma.service';
 import { DiscordBotService, type GuildMemberInfo } from '../discord/discord-bot.service';
@@ -80,6 +83,7 @@ export class TrackingService {
     private readonly prisma: PrismaService,
     private readonly bot: DiscordBotService,
     private readonly emojis: ClassEmojiService,
+    private readonly config: ConfigService,
   ) {}
 
   /**
@@ -439,11 +443,13 @@ export class TrackingService {
             race: true,
             roles: true,
             level: true,
+            shortId: true,
           },
         },
       },
     });
     const withCharacters = players.filter((player) => player.characters.length > 0);
+    const origin = siteOrigin(this.config);
     const icons = await this.iconsFor(guildId);
     const members = await this.memberInfo(
       guildId,
@@ -463,6 +469,7 @@ export class TrackingService {
                 server: guild.realm,
               })
             : null,
+          shortLink: characterShortLink(origin, character.shortId),
           discordUser: {
             id: player.discordUserId,
             tag: `<@${player.discordUserId}>`,

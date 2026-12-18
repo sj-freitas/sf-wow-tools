@@ -7,6 +7,7 @@ import { CharacterBioController } from './character-bio.controller';
 import { CharacterBioService } from './character-bio.service';
 import { CharacterNotesController } from './character-notes.controller';
 import { CharacterNotesService } from './character-notes.service';
+import { CharacterShortLinksService } from './character-short-links.service';
 import { GuildAttributesController } from './guild-attributes.controller';
 import { GuildAttributesService } from './guild-attributes.service';
 import { CharactersAdminController } from './characters-admin.controller';
@@ -29,10 +30,12 @@ import { CharactersService } from './characters.service';
     CharactersCommand,
     CharacterBioService,
     CharacterNotesService,
+    CharacterShortLinksService,
     GuildAttributesService,
   ],
   // CharactersService for "Verify with Battle.net" (src/battlenet), which marks a character
-  // verified, and both for Discord's "Add a character" when signing up (src/signup).
-  exports: [CharactersService, GuildAttributesService],
+  // verified, and both for Discord's "Add a character" when signing up (src/signup). Short links
+  // for main.ts, which redirects them before the website's pages.
+  exports: [CharactersService, CharacterShortLinksService, GuildAttributesService],
 })
 export class CharactersModule {}

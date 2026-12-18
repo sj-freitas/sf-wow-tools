@@ -293,11 +293,12 @@ function LiveTagsText() {
         is an object with the character fields above (<code>name</code>, <code>firstName</code>,{' '}
         <code>lastName</code>, <code>attributes</code>, <code>class</code>, <code>race</code>,{' '}
         <code>roles</code>, <code>mainSpec</code>, <code>level</code>), <code>armoryLink</code> (the
-        link to its armory page, or <code>null</code>) and <code>discordUser</code>: the Discord
-        user who plays it, with <code>id</code>, <code>tag</code> (a mention), <code>name</code>{' '}
-        (their Discord name), <code>displayName</code> (their nickname in the guild's main server,
-        else the Discord name) and <code>roles</code> (the names of their Discord roles there, a
-        list of text).
+        link to its armory page, or <code>null</code>), <code>shortLink</code> (a short link to its
+        page on this site, ending in <code>/short?c=42</code>) and <code>discordUser</code>: the
+        Discord user who plays it, with <code>id</code>, <code>tag</code> (a mention),{' '}
+        <code>name</code> (their Discord name), <code>displayName</code> (their nickname in the
+        guild's main server, else the Discord name) and <code>roles</code> (the names of their
+        Discord roles there, a list of text).
       </p>
       <table className="syntax-table">
         <tbody>

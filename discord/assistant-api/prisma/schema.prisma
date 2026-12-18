@@ -186,6 +186,9 @@ model Player {
 // creation — moving a character to another realm is not supported.
 model Character {
   id                 String                     @id @default(uuid()) @db.Uuid
+  // A small number for a short link to its page (`/short?c=<shortId>`,
+  // src/characters/character-short-links.service.ts): given in order, never reused.
+  shortId            Int                        @unique @default(autoincrement()) @map("short_id")
   // Who plays it; null for an unclaimed character: one an Officer added (from the armory) without
   // knowing its Discord user. It is on rosters (as Social) but never in sign-ups, assignments or
   // roster posts, which go by Discord user; a member claims it, or an Officer gives it to someone.

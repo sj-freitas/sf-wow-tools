@@ -5,6 +5,7 @@ import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { mcpAuthRouter } from '@modelcontextprotocol/sdk/server/auth/router.js';
 import { AppModule } from './app.module';
+import { CharacterShortLinksService } from './characters/character-short-links.service';
 import { GuildRedirectsService } from './guilds/guild-redirects.service';
 import { McpOAuthProvider } from './mcp/mcp-oauth.provider';
 import { WorkerService } from './worker/worker.service';
@@ -24,6 +25,8 @@ async function bootstrap(): Promise<void> {
   // Old guild addresses (before a rename) redirect to the current one; registered before the
   // backoffice's static files, which are only set up when the app starts listening.
   app.use(app.get(GuildRedirectsService).middleware);
+  // Short links to characters' pages (`/short?c=<n>`), the same way.
+  app.use(app.get(CharacterShortLinksService).middleware);
   // Render puts one proxy in front: client addresses (for the OAuth rate limits) come from it.
   app.set('trust proxy', 1);
   // OAuth for MCP clients (src/mcp): metadata under /.well-known and /authorize, /token,
