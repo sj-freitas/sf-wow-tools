@@ -156,9 +156,9 @@ const ALREADY_POSTED =
 
 /**
  * When the worker should post next. A post goes out once: never while it is complete or paused,
- * and after it was deleted only at a new future date. One that never went out and whose time has
- * passed goes out now, late rather than never; so does one that stopped halfway (some messages
- * sent), which continues with the rest.
+ * and after it was deleted only at a new future date or when asked to post it now (`postNow`).
+ * One that never went out and whose time has passed goes out now, late rather than never; so does
+ * one that stopped halfway (some messages sent), which continues with the rest.
  */
 function nextRunFor(
   config: PostConfig,
@@ -166,11 +166,12 @@ function nextRunFor(
   runAt: Date,
   enabled: boolean,
   now: Date,
+  postNow = false,
 ): Date | null {
   if (!enabled || isComplete(config, state)) return null;
   const future = runAt.getTime() > now.getTime();
   if (isLive(state)) return future ? runAt : now; // halfway: finish the rest
-  if (wasDeleted(state)) return future ? runAt : null;
+  if (wasDeleted(state)) return future || postNow ? runAt : null;
   return future ? runAt : now;
 }
 
@@ -388,7 +389,7 @@ export class TasksService {
         ...(typeof input.tracked === 'boolean' ? { tracked: input.tracked } : {}),
         runAt,
         ...(rescheduled || enabled !== task.enabled
-          ? { nextRunAt: nextRunFor(config, newState, runAt, enabled, now) }
+          ? { nextRunAt: nextRunFor(config, newState, runAt, enabled, now, input.postNow === true) }
           : {}),
         config: config as unknown as Prisma.InputJsonValue,
         state: newState as unknown as Prisma.InputJsonValue,

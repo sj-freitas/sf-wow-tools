@@ -59,6 +59,12 @@ const PAST = new Date('2020-01-01T18:00:00Z');
 const FUTURE_LOCAL = '2099-11-05T21:00';
 const FUTURE_UTC = '2099-11-05T20:00:00.000Z'; // Paris is UTC+1 in November
 
+/** Due now: a date that has come. (`null <= new Date()` is true too, so check it is a date.) */
+const assertDueNow = (value: unknown) => {
+  assert.ok(value instanceof Date, `expected a date, got ${String(value)}`);
+  assert.ok(value.getTime() <= Date.now());
+};
+
 describe('TasksService', () => {
   let task: any;
   let created: any;
@@ -722,7 +728,7 @@ describe('TasksService', () => {
 
     it('can be posted right away', async () => {
       await service.update('t1', { postNow: true });
-      assert.ok(updated.nextRunAt <= new Date());
+      assertDueNow(updated.nextRunAt);
     });
 
     it('keeps its schedule when only the text changes, and does not touch Discord', async () => {
@@ -811,11 +817,14 @@ describe('TasksService', () => {
       assert.equal(updated.nextRunAt.toISOString(), FUTURE_UTC);
     });
 
-    it('can be posted again right away', async () => {
+    it('can be posted again right away when saved with postNow', async () => {
       await service.update('t1', { postNow: true });
-      assert.ok(updated.nextRunAt <= new Date());
+      assertDueNow(updated.nextRunAt);
+    });
+
+    it('can be posted again right away with post now', async () => {
       await service.runNow('t1');
-      assert.ok(updated.nextRunAt <= new Date());
+      assertDueNow(updated.nextRunAt);
     });
 
     it('is not posted again on its own when resumed with a date in the past', async () => {
