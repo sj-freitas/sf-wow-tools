@@ -117,6 +117,14 @@ export interface RosterCharacter extends CharacterSummary {
 
 export type ClaimResult = 'claimed' | 'not-found' | 'already-claimed';
 
+export type MergeResult = 'merged' | 'not-found' | 'wrong-server' | 'wrong-faction';
+
+/** Another character with a name on the same server (`findNamesake`). */
+export interface Namesake {
+  id: string;
+  player: { discordUserId: string } | null;
+}
+
 const CHARACTER_SELECT = {
   id: true,
   firstName: true,
@@ -396,6 +404,197 @@ export class CharactersService {
     }
     await this.removeIfNoCharacters(previousPlayerId);
     await this.publishToItsGuilds(characterId);
+  }
+
+  /**
+   * The other character that has `name` on this character's server, if any: renaming it to that
+   * name is that character (`mergeInto`), since a name is unique on its server.
+   */
+  async findNamesake(characterId: string, name: CharacterName): Promise<Namesake | null> {
+    const character = await this.prisma.character.findUnique({
+      where: { id: characterId },
+      select: { gameVersion: true, region: true, realm: true },
+    });
+    if (!character) return null;
+    return this.prisma.character.findFirst({
+      where: {
+        gameVersion: character.gameVersion,
+        region: character.region,
+        realm: character.realm,
+        firstName: name.firstName,
+        lastName: name.lastName,
+        id: { not: characterId },
+      },
+      select: { id: true, player: { select: { discordUserId: true } } },
+    });
+  }
+
+  /**
+   * Makes `fromId` the character `intoId` is: what renaming one to the other's name means, since a
+   * name is unique on its server (a character added with a misspelt name, then corrected). Whatever
+   * points at `fromId` moves to `intoId` — its places on rosters (with its main spec there, when
+   * `intoId` plays it and has none), its attributes, Officer notes (added to `intoId`'s), sign-ups,
+   * and the professions and attunements `intoId` has no record of — and its name is rewritten where
+   * people wrote it, as a rename would. `intoId` keeps its own fields (name, class, race, roles,
+   * level, verification) and player, taking `fromId`'s player only when it has none, and its bio
+   * only when it has none. Then `fromId` is deleted, and its player too when left with no
+   * characters. Who may do it is the caller's check.
+   */
+  async mergeInto(fromId: string, intoId: string): Promise<MergeResult> {
+    const select = {
+      id: true,
+      gameVersion: true,
+      region: true,
+      realm: true,
+      faction: true,
+      firstName: true,
+      lastName: true,
+      roles: true,
+      playerId: true,
+      bio: true,
+      guilds: { select: { guildId: true, mainSpec: true } },
+    } as const;
+    const [from, into] = await Promise.all([
+      this.prisma.character.findUnique({ where: { id: fromId }, select }),
+      this.prisma.character.findUnique({ where: { id: intoId }, select }),
+    ]);
+    if (!from || !into || from.id === into.id) return 'not-found';
+    if (
+      from.gameVersion !== into.gameVersion ||
+      from.region !== into.region ||
+      from.realm !== into.realm
+    ) {
+      return 'wrong-server';
+    }
+    if (from.faction !== into.faction) return 'wrong-faction';
+    const playable = (spec: Role | null) =>
+      spec !== null && into.roles.includes(spec) ? spec : null;
+
+    await this.prisma.$transaction(
+      async (tx) => {
+        // Its name in what people wrote (bios included, its own too) becomes the other's.
+        await rewriteMentions(
+          tx,
+          from.id,
+          from.guilds.map(({ guildId }) => guildId),
+          from,
+          into,
+        );
+        for (const { guildId, mainSpec } of from.guilds) {
+          const there = into.guilds.find((membership) => membership.guildId === guildId);
+          if (!there) {
+            await tx.characterGuildMembership.create({
+              data: { characterId: into.id, guildId, mainSpec: playable(mainSpec) },
+            });
+          } else if (there.mainSpec === null && playable(mainSpec) !== null) {
+            await tx.characterGuildMembership.updateMany({
+              where: { characterId: into.id, guildId },
+              data: { mainSpec: playable(mainSpec) },
+            });
+          }
+        }
+        const attributes = await tx.characterAttribute.findMany({
+          where: { characterId: from.id },
+          select: { attributeId: true },
+        });
+        if (attributes.length > 0) {
+          await tx.characterAttribute.createMany({
+            data: attributes.map(({ attributeId }) => ({ attributeId, characterId: into.id })),
+            skipDuplicates: true,
+          });
+        }
+        const notes = await tx.characterOfficerNote.findMany({
+          where: { characterId: from.id },
+          select: { id: true, guildId: true, markdown: true },
+        });
+        for (const note of notes) {
+          const theirs = await tx.characterOfficerNote.findFirst({
+            where: { guildId: note.guildId, characterId: into.id },
+            select: { id: true, markdown: true },
+          });
+          if (!theirs) {
+            await tx.characterOfficerNote.update({
+              where: { id: note.id },
+              data: { characterId: into.id },
+            });
+          } else {
+            await tx.characterOfficerNote.update({
+              where: { id: theirs.id },
+              data: {
+                markdown: [theirs.markdown, note.markdown]
+                  .filter((text) => text.trim() !== '')
+                  .join('\n\n'),
+              },
+            });
+            await tx.characterOfficerNoteImage.updateMany({
+              where: { noteId: note.id },
+              data: { noteId: theirs.id },
+            });
+          }
+        }
+        await tx.signupEntry.updateMany({
+          where: { characterId: from.id },
+          data: { characterId: into.id },
+        });
+        const professions = await tx.characterProfession.findMany({
+          where: { characterId: into.id },
+          select: { name: true },
+        });
+        await tx.characterProfession.updateMany({
+          where: { characterId: from.id, name: { notIn: professions.map(({ name }) => name) } },
+          data: { characterId: into.id },
+        });
+        const drops = await tx.professionDrop.findMany({
+          where: { characterId: into.id },
+          select: { name: true },
+        });
+        await tx.professionDrop.updateMany({
+          where: { characterId: from.id, name: { notIn: drops.map(({ name }) => name) } },
+          data: { characterId: into.id },
+        });
+        if (!(await tx.professionSnapshot.findUnique({ where: { characterId: into.id } }))) {
+          await tx.professionSnapshot.updateMany({
+            where: { characterId: from.id },
+            data: { characterId: into.id },
+          });
+        }
+        const attunements = await tx.characterAttunement.findMany({
+          where: { characterId: into.id },
+          select: { key: true },
+        });
+        await tx.characterAttunement.updateMany({
+          where: { characterId: from.id, key: { notIn: attunements.map(({ key }) => key) } },
+          data: { characterId: into.id },
+        });
+        // Its bio (as rewritten above) and the bio's images, when the other has none.
+        const fromBio = await tx.character.findUnique({
+          where: { id: from.id },
+          select: { bio: true, bioVisible: true },
+        });
+        const takesBio = into.bio === '' && fromBio !== null && fromBio.bio !== '';
+        if (takesBio) {
+          await tx.characterImage.updateMany({
+            where: { characterId: from.id },
+            data: { characterId: into.id },
+          });
+        }
+        if (takesBio || (into.playerId === null && from.playerId !== null)) {
+          await tx.character.update({
+            where: { id: into.id },
+            data: {
+              ...(takesBio ? { bio: fromBio.bio, bioVisible: fromBio.bioVisible } : {}),
+              ...(into.playerId === null ? { playerId: from.playerId } : {}),
+            },
+            select: { id: true },
+          });
+        }
+        await tx.character.delete({ where: { id: from.id }, select: { id: true } });
+      },
+      { timeout: 30_000 },
+    );
+    await this.removeIfNoCharacters(from.playerId);
+    await this.publishToItsGuilds(into.id);
+    return 'merged';
   }
 
   /**

@@ -810,3 +810,259 @@ describe('CharactersService main spec', () => {
     assert.deepEqual(updates, []);
   });
 });
+
+describe('CharactersService, renaming a character to the name another one has', () => {
+  type Row = {
+    id: string;
+    gameVersion: string;
+    region: string;
+    realm: string;
+    faction: string;
+    firstName: string;
+    lastName: string;
+    roles: string[];
+    playerId: string | null;
+    bio: string;
+    bioVisible: boolean;
+  };
+  const character = (id: string, lastName: string, more: Partial<Row> = {}): Row => ({
+    id,
+    gameVersion: 'Forever',
+    region: 'EU',
+    realm: 'RP',
+    faction: 'ALLIANCE',
+    firstName: 'Envi',
+    lastName,
+    roles: ['RANGED_DPS'],
+    playerId: 'p1',
+    bio: '',
+    bioVisible: false,
+    ...more,
+  });
+  let characters: Record<string, Row>;
+  let memberships: { characterId: string; guildId: string; mainSpec: string | null }[];
+  let attributes: { attributeId: string; characterId: string }[];
+  let notes: { id: string; guildId: string; characterId: string; markdown: string }[];
+  let noteImages: { id: string; noteId: string }[];
+  let signups: { id: string; characterId: string }[];
+  let professions: { characterId: string; name: string }[];
+  let images: { id: string; characterId: string }[];
+  let removedPlayers: string[];
+  let published: string[];
+  let namesakeQueries: unknown[];
+  let service: CharactersService;
+
+  /** `updateMany` over rows by `where` (characterId and an optional `name`/`key` notIn), as Prisma. */
+  const moveRows =
+    <T extends { characterId: string }>(rows: () => T[], field?: 'name' | 'key') =>
+    async (args: any) => {
+      let count = 0;
+      for (const row of rows()) {
+        if (row.characterId !== args.where.characterId) continue;
+        if (field && args.where[field]?.notIn?.includes((row as any)[field])) continue;
+        Object.assign(row, args.data);
+        count++;
+      }
+      return { count };
+    };
+
+  beforeEach(() => {
+    characters = {
+      a: character('a', 'Fluxsproket'),
+      b: character('b', 'Fluxsprocket'),
+    };
+    memberships = [{ characterId: 'a', guildId: 'g', mainSpec: 'RANGED_DPS' }];
+    attributes = [{ attributeId: 'main', characterId: 'a' }];
+    notes = [{ id: 'n-a', guildId: 'g', characterId: 'a', markdown: 'Swaps to tank' }];
+    noteImages = [{ id: 'i1', noteId: 'n-a' }];
+    signups = [{ id: 's1', characterId: 'a' }];
+    professions = [
+      { characterId: 'a', name: 'Tailoring' },
+      { characterId: 'a', name: 'Enchanting' },
+      { characterId: 'b', name: 'Enchanting' },
+    ];
+    images = [];
+    removedPlayers = [];
+    published = [];
+    namesakeQueries = [];
+    const empty = { findMany: async () => [], update: async () => undefined };
+    const prisma: any = {
+      character: {
+        findUnique: async (args: any) => {
+          const row = characters[args.where.id];
+          return row && { ...row, guilds: memberships.filter((m) => m.characterId === row.id) };
+        },
+        findFirst: async (args: any) => {
+          namesakeQueries.push(args.where);
+          return { id: 'b', player: null };
+        },
+        // The bios rewriteMentions reads: none mention the name here.
+        findMany: async () => [],
+        update: async (args: any) => void Object.assign(characters[args.where.id], args.data),
+        delete: async (args: any) => {
+          const { id } = args.where;
+          delete characters[id];
+          // The cascade: whatever still points at it goes.
+          memberships = memberships.filter((m) => m.characterId !== id);
+          attributes = attributes.filter((a) => a.characterId !== id);
+          notes = notes.filter((n) => n.characterId !== id);
+          signups = signups.filter((s) => s.characterId !== id);
+          professions = professions.filter((p) => p.characterId !== id);
+          return { id };
+        },
+        count: async (args: any) =>
+          Object.values(characters).filter((c) => c.playerId === args.where.playerId).length,
+      },
+      characterGuildMembership: {
+        create: async (args: any) => void memberships.push({ mainSpec: null, ...args.data }),
+        updateMany: async (args: any) => {
+          for (const m of memberships) {
+            if (m.characterId === args.where.characterId && m.guildId === args.where.guildId) {
+              Object.assign(m, args.data);
+            }
+          }
+        },
+        findMany: async (args: any) =>
+          memberships.filter((m) => m.characterId === args.where.characterId),
+      },
+      characterAttribute: {
+        findMany: async (args: any) =>
+          attributes.filter((a) => a.characterId === args.where.characterId),
+        createMany: async (args: any) => {
+          for (const row of args.data) {
+            const has = attributes.some(
+              (a) => a.attributeId === row.attributeId && a.characterId === row.characterId,
+            );
+            if (!has) attributes.push(row);
+          }
+        },
+      },
+      characterOfficerNote: {
+        // rewriteMentions looks for the name in the guilds' notes (none here) by guild, not character.
+        findMany: async (args: any) =>
+          args.where.characterId
+            ? notes.filter((n) => n.characterId === args.where.characterId)
+            : [],
+        findFirst: async (args: any) =>
+          notes.find(
+            (n) => n.guildId === args.where.guildId && n.characterId === args.where.characterId,
+          ) ?? null,
+        update: async (args: any) =>
+          void Object.assign(
+            notes.find((n) => n.id === args.where.id)!,
+            args.data,
+          ),
+      },
+      characterOfficerNoteImage: {
+        updateMany: async (args: any) => {
+          for (const image of noteImages) {
+            if (image.noteId === args.where.noteId) image.noteId = args.data.noteId;
+          }
+        },
+      },
+      signupEntry: { ...empty, updateMany: moveRows(() => signups) },
+      characterProfession: {
+        findMany: async (args: any) =>
+          professions.filter((p) => p.characterId === args.where.characterId),
+        updateMany: moveRows(() => professions, 'name'),
+      },
+      professionDrop: { findMany: async () => [], updateMany: async () => ({ count: 0 }) },
+      professionSnapshot: {
+        findUnique: async () => null,
+        updateMany: async () => ({ count: 0 }),
+      },
+      characterAttunement: { findMany: async () => [], updateMany: async () => ({ count: 0 }) },
+      characterImage: { updateMany: moveRows(() => images) },
+      player: { deleteMany: async (args: any) => void removedPlayers.push(args.where.id) },
+      guild: empty,
+      scheduledTask: empty,
+      guildPlugin: empty,
+      signupEvent: empty,
+      signupAssignment: empty,
+      $transaction(fn: (tx: unknown) => Promise<unknown>) {
+        return fn(this);
+      },
+    };
+    service = new CharactersService(
+      prisma as PrismaService,
+      { publish: (guildId: string) => void published.push(guildId) } as unknown as RealtimeService,
+      {} as DiscordOAuthService,
+    );
+  });
+
+  it('finds the other character with that name on the same server, not itself', async () => {
+    const found = await service.findNamesake('a', { firstName: 'Envi', lastName: 'Fluxsprocket' });
+    assert.deepEqual(found, { id: 'b', player: null });
+    assert.deepEqual(namesakeQueries, [
+      {
+        gameVersion: 'Forever',
+        region: 'EU',
+        realm: 'RP',
+        firstName: 'Envi',
+        lastName: 'Fluxsprocket',
+        id: { not: 'a' },
+      },
+    ]);
+  });
+
+  it('moves everything of the misspelt one to it, then deletes the misspelt one', async () => {
+    assert.equal(await service.mergeInto('a', 'b'), 'merged');
+    assert.deepEqual(Object.keys(characters), ['b']);
+    // Its place on the roster, with the main spec it had there (one of the other's roles).
+    assert.deepEqual(memberships, [{ characterId: 'b', guildId: 'g', mainSpec: 'RANGED_DPS' }]);
+    assert.deepEqual(attributes, [{ attributeId: 'main', characterId: 'b' }]);
+    assert.deepEqual(notes, [
+      { id: 'n-a', guildId: 'g', characterId: 'b', markdown: 'Swaps to tank' },
+    ]);
+    assert.deepEqual(signups, [{ id: 's1', characterId: 'b' }]);
+    // The professions the other has no record of; its own Enchanting stays as it was.
+    assert.deepEqual(professions, [
+      { characterId: 'b', name: 'Tailoring' },
+      { characterId: 'b', name: 'Enchanting' },
+    ]);
+    // The same player still has a character: kept.
+    assert.deepEqual(removedPlayers, []);
+    assert.deepEqual(published, ['g']);
+  });
+
+  it('keeps the other’s own place, fields and note, adding to them', async () => {
+    characters.b = character('b', 'Fluxsprocket', { roles: ['HEALER'], playerId: null });
+    memberships.push({ characterId: 'b', guildId: 'g', mainSpec: null });
+    attributes.push({ attributeId: 'main', characterId: 'b' });
+    notes.push({ id: 'n-b', guildId: 'g', characterId: 'b', markdown: 'Raids on Fridays' });
+    characters.a.bio = 'A gnome.';
+    images.push({ id: 'bio-1', characterId: 'a' });
+    assert.equal(await service.mergeInto('a', 'b'), 'merged');
+    // It does not play the misspelt one's main spec: none.
+    assert.deepEqual(memberships, [{ characterId: 'b', guildId: 'g', mainSpec: null }]);
+    assert.deepEqual(attributes, [{ attributeId: 'main', characterId: 'b' }]);
+    assert.deepEqual(notes, [
+      { id: 'n-b', guildId: 'g', characterId: 'b', markdown: 'Raids on Fridays\n\nSwaps to tank' },
+    ]);
+    assert.deepEqual(noteImages, [{ id: 'i1', noteId: 'n-b' }]);
+    // Unclaimed, it takes the misspelt one's player; with no bio, its bio and the bio's images.
+    assert.equal(characters.b.playerId, 'p1');
+    assert.deepEqual(characters.b.roles, ['HEALER']);
+    assert.equal(characters.b.bio, 'A gnome.');
+    assert.deepEqual(images, [{ id: 'bio-1', characterId: 'b' }]);
+  });
+
+  it('removes the misspelt one’s player when it was their only character', async () => {
+    characters.b.playerId = 'p2';
+    assert.equal(await service.mergeInto('a', 'b'), 'merged');
+    assert.equal(characters.b.playerId, 'p2');
+    assert.deepEqual(removedPlayers, ['p1']);
+  });
+
+  it('refuses the other faction’s or another server’s, and leaves both as they were', async () => {
+    characters.b.faction = 'HORDE';
+    assert.equal(await service.mergeInto('a', 'b'), 'wrong-faction');
+    characters.b.faction = 'ALLIANCE';
+    characters.b.realm = 'PvP';
+    assert.equal(await service.mergeInto('a', 'b'), 'wrong-server');
+    assert.equal(await service.mergeInto('a', 'a'), 'not-found');
+    assert.equal(await service.mergeInto('a', 'nope'), 'not-found');
+    assert.deepEqual(Object.keys(characters), ['a', 'b']);
+    assert.deepEqual(signups, [{ id: 's1', characterId: 'a' }]);
+  });
+});

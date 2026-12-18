@@ -19,6 +19,7 @@ import {
   CharactersService,
   type CharacterSummary,
   type CharacterUpdate,
+  type Namesake,
 } from './characters.service';
 
 const ROLES: readonly Role[] = ['TANK', 'HEALER', 'MELEE_DPS', 'RANGED_DPS'];
@@ -174,6 +175,9 @@ export class CharacterActionsService {
    * An edit that only asks for the fields the guild owns (its roles and main spec) is the guild's
    * business, so Officers may make it even on a character verified on Battle.net; what the
    * character is (name, class, race, level, who plays it) stays its player's alone from then on.
+   *
+   * A name another character has on the server (names are unique there) says this one is that
+   * character: the two become one (`merge`), and the rest of the edit is not applied.
    */
   async update(
     user: SessionUser,
@@ -193,6 +197,11 @@ export class CharacterActionsService {
         );
       }
       Object.assign(patch, name);
+      const namesake = await this.charactersService.findNamesake(id, name);
+      if (namesake) {
+        await this.merge(user, guildId, id, namesake);
+        return;
+      }
     }
     // Read before the roles change, so `mainSpec: null` and "no mainSpec in the body" stay apart.
     const mainSpec = parseMainSpec(body);
@@ -212,6 +221,39 @@ export class CharacterActionsService {
       if (result === 'not-a-role') {
         throw new BadRequestException("mainSpec must be one of the character's roles");
       }
+    }
+  }
+
+  /**
+   * Renaming a character to the name `namesake` has on the server: it becomes that one, which keeps
+   * its own fields and player (see `CharactersService.mergeInto`). The user can already edit the
+   * renamed one; the other must be theirs or no one's, or the user an Officer, as for adding it.
+   */
+  private async merge(
+    user: SessionUser,
+    guildId: string,
+    id: string,
+    namesake: Namesake,
+  ): Promise<void> {
+    const access = await this.guildAccess.find(user.id, guildId);
+    if (
+      namesake.player !== null &&
+      namesake.player.discordUserId !== user.discordId &&
+      !(access && canManageAllCharacters(access))
+    ) {
+      throw new ConflictException(
+        "That name on this server is someone else's character: only an Officer can make this one that character",
+      );
+    }
+    const result = await this.charactersService.mergeInto(id, namesake.id);
+    if (result === 'not-found') throw new NotFoundException('Character not found');
+    if (result === 'wrong-server') {
+      throw new ConflictException('The character with that name is on another server');
+    }
+    if (result === 'wrong-faction') {
+      throw new ConflictException(
+        'The character with that name on this server is of the other faction',
+      );
     }
   }
 

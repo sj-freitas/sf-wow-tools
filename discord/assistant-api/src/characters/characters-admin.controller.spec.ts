@@ -19,6 +19,9 @@ describe('CharactersAdminController permissions', () => {
   let added: { discordUserId: string; names: unknown }[];
   let anyOwner: boolean[];
   let addResult: string;
+  let namesake: { id: string; player: { discordUserId: string } | null } | null;
+  let merges: string[][];
+  let mergeResult: string;
   let updated: string[];
   let owners: unknown[];
   let removed: string[];
@@ -35,6 +38,9 @@ describe('CharactersAdminController permissions', () => {
     added = [];
     anyOwner = [];
     addResult = 'created';
+    namesake = null;
+    merges = [];
+    mergeResult = 'merged';
     updated = [];
     owners = [];
     removed = [];
@@ -62,6 +68,11 @@ describe('CharactersAdminController permissions', () => {
       },
       findGuildMemberNames: async () =>
         isServerMember ? { username: 'them', displayName: null } : null,
+      findNamesake: async () => namesake,
+      mergeInto: async (from: string, into: string) => {
+        merges.push([from, into]);
+        return mergeResult;
+      },
       findOwnership: async () => ({ discordUserId: ownerOfCharacter, verified }),
       update: async (id: string, _patch: unknown, owner: unknown) => {
         updated.push(id);
@@ -200,6 +211,46 @@ describe('CharactersAdminController permissions', () => {
       const noRace: Record<string, unknown> = { ...body };
       delete noRace.race;
       await assert.rejects(controller.create(req, 'g', noRace), BadRequestException);
+    });
+  });
+
+  describe('renaming to the name another character has on the server', () => {
+    const renamed = { ...body, name: 'Envi-Fluxsprocket' };
+
+    it('makes it that character when it is the user’s own or no one’s, changing nothing else', async () => {
+      namesake = { id: 'c2', player: { discordUserId: ME } };
+      await controller.update(req, 'g', 'c1', renamed);
+      namesake = { id: 'c3', player: null };
+      await controller.update(req, 'g', 'c1', { ...renamed, mainSpec: 'TANK' });
+      assert.deepEqual(merges, [
+        ['c1', 'c2'],
+        ['c1', 'c3'],
+      ]);
+      assert.deepEqual(updated, []);
+      assert.deepEqual(mainSpecs, []);
+    });
+
+    it('lets only an Officer make it someone else’s character', async () => {
+      namesake = { id: 'c2', player: { discordUserId: OTHER } };
+      await assert.rejects(controller.update(req, 'g', 'c1', renamed), /someone else's character/);
+      assert.deepEqual(merges, []);
+      access = { isAdmin: false, isOfficer: true };
+      await controller.update(req, 'g', 'c1', renamed);
+      assert.deepEqual(merges, [['c1', 'c2']]);
+    });
+
+    it('still needs the right to edit the renamed one', async () => {
+      namesake = { id: 'c2', player: { discordUserId: ME } };
+      ownerOfCharacter = OTHER;
+      await assert.rejects(controller.update(req, 'g', 'c1', renamed), ForbiddenException);
+      assert.deepEqual(merges, []);
+    });
+
+    it('says why it could not', async () => {
+      namesake = { id: 'c2', player: { discordUserId: ME } };
+      mergeResult = 'wrong-faction';
+      await assert.rejects(controller.update(req, 'g', 'c1', renamed), ConflictException);
+      await assert.rejects(controller.update(req, 'g', 'c1', renamed), /other faction/);
     });
   });
 

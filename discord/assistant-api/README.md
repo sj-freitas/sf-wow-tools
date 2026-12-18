@@ -930,8 +930,16 @@ and because the same character might raid with more than one guild.
   High Order Skyborne for the Alliance and Windshaper Skyborne for the Horde.) `faction` is set from the guild's when a character is created, and changes only on a
   deliberate edit (a "faction change": `CharacterUpdate.faction`). Its name is unique **per server**
   (`characters_unique_per_server`: version, region, server, name and last name), whoever plays it, as in
-  the game; in Forever a server is a rule set. Renaming to a name already taken there is refused
-  ("There is already a character with this name on this server"). **Adding** a name already taken there
+  the game; in Forever a server is a rule set. **Renaming** to a name another character has there
+  says this one is that one (one added with a misspelt name, then corrected): the two merge
+  (`CharactersService.mergeInto`). Everything that points at the renamed one moves to the other —
+  its places on rosters (with its main spec there, when the other plays it and has none), attributes,
+  Officer notes (added to the other's), sign-ups, and the professions and attunements the other has
+  no record of — and its name is rewritten where people wrote it, as a rename would. The other keeps
+  its own fields, player and bio (taking the renamed one's player or bio only when it has none), and
+  the rest of the edit is not applied; then the renamed one is deleted. The other must be the user's
+  own or no one's, unless an Officer renames, and of the same faction. The backoffice's form saves
+  its attributes before the rename, so they come along. **Adding** a name already taken there
   is that same character, so it joins the guild's roster instead (`CharactersService.joinExisting`):
   one taken off this roster and added again, or one from another guild on the same server. It joins as
   it is (its fields and its player stay; the form's class, race and roles are not applied), except that

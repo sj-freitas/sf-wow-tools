@@ -216,7 +216,7 @@ export class CharactersMcpTools implements OnModuleInit {
       {
         title: 'Update character',
         description:
-          "Changes a character of the guild's roster; fields left out stay as they are. The same character is in every guild it is on, so this changes it there too — except mainSpec, which is this guild's own (one of its roles, or null for none). faction: a deliberate faction change (the race must exist on the new side; pass the new race too when it doesn't). discordUserId moves it to another member, or null makes it unclaimed (Officers only). Yours, or anyone's for an Officer, unless its player verified it on Battle.net; an unclaimed one, Officers only (members claim it first).",
+          "Changes a character of the guild's roster; fields left out stay as they are. A name another character already has on the server makes the two one: this one (its roster places, attributes, notes and sign-ups) merges into that one, which keeps its own fields, and the rest of the change is not applied. The same character is in every guild it is on, so this changes it there too — except mainSpec, which is this guild's own (one of its roles, or null for none). faction: a deliberate faction change (the race must exist on the new side; pass the new race too when it doesn't). discordUserId moves it to another member, or null makes it unclaimed (Officers only). Yours, or anyone's for an Officer, unless its player verified it on Battle.net; an unclaimed one, Officers only (members claim it first).",
         inputSchema: {
           guildId,
           characterId,
@@ -238,10 +238,14 @@ export class CharactersMcpTools implements OnModuleInit {
       ({ guildId: id, characterId: character, ...input }) =>
         toolResult(async () => {
           await this.actions.update(user, id, character, input);
+          // Renamed to another character's name: it is that one now.
+          const name = input.name === undefined ? null : parseCharacterName(input.name);
+          const roster = await this.characters.findRoster(id);
           return (
-            (await this.characters.findRoster(id)).find((row) => row.id === character) ?? {
-              ok: true,
-            }
+            roster.find((row) => row.id === character) ??
+            roster.find(
+              (row) => row.firstName === name?.firstName && row.lastName === name.lastName,
+            ) ?? { ok: true }
           );
         }),
     );

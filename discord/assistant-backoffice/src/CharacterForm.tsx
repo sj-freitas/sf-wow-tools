@@ -319,18 +319,21 @@ export function CharacterForm({ guild, currentUser, editing, onSaved, onCancel }
         ? discordUserId
         : undefined;
     (initial
-      ? updateCharacter(guild.id, initial.id, {
-          // Verified: only what the guild owns is sent. The rest is its player's, so it isn't
-          // editable above and the API would refuse the edit for naming it at all.
-          ...(lockedToPlayer ? { roles } : fields),
-          // This guild's own: '' clears it. Sent after the roles, which the API checks it against.
-          mainSpec: mainSpec === '' ? null : mainSpec,
-          ...(moved ? { discordUserId: moved } : {}),
-        }).then(() =>
-          // Officers: its attributes too.
+      ? // Officers: its attributes first. A new name another character already has on the server
+        // merges this one into that one, which takes them along (and this id is gone after).
+        Promise.resolve(
           guild.isOfficer && picked
             ? setCharacterAttributes(guild.id, initial.id, [...picked])
             : undefined,
+        ).then(() =>
+          updateCharacter(guild.id, initial.id, {
+            // Verified: only what the guild owns is sent. The rest is its player's, so it isn't
+            // editable above and the API would refuse the edit for naming it at all.
+            ...(lockedToPlayer ? { roles } : fields),
+            // This guild's own: '' clears it. Sent after the roles, which the API checks it against.
+            mainSpec: mainSpec === '' ? null : mainSpec,
+            ...(moved ? { discordUserId: moved } : {}),
+          }),
         )
       : createCharacter(guild.id, { ...fields, discordUserId: discordUserId || undefined })
     )
