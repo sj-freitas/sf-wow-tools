@@ -1379,7 +1379,8 @@ own form, everyone's list), **Raid setup**, **Assignments**, and **Not signed up
   their sheet, makes the sheets on softres.it (retried every 5 minutes, the reason shown with the
   Loot System's sheets), marks them closed, and keeps each event's post up to date: a line in its
   header, the Master Looter icon and the Loot System's link to the sheet ("💰 [Main
-  raid](https://softres.it/raid/…)", "· closed" once it is), and a **Soft-reserve** link button.
+  raid](https://softres.it/raid/…)", "· closed" once it is; the icon links to the sheet too, its
+  hover text saying when the sheet locks, in server time), and a **Soft-reserve** link button.
   Each sheet keeps the link text (`signup_loot_sheets.link_text`), and the worker redraws the
   posts when the plugin's name or link text changes. What it does is logged as the plugin's runs.
 - **The reminder:** its Loot System's `remindMinutes` before each event, while its sheet is open,

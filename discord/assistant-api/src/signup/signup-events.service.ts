@@ -29,6 +29,10 @@ const ROLE_ICON_NAME: Record<Role, string> = {
   MELEE_DPS: 'Melee',
   RANGED_DPS: 'Ranged',
 };
+
+/** The sheet as the post shows it: with the server time its lock time is written in. */
+const lootOf = (loot: EventLoot | null, zone: string): PostLoot | null => loot && { ...loot, zone };
+import { timezoneOfRegion } from '../config/regions';
 import { siteOrigin } from '../config/site-origin';
 import { DEFAULT_RAID_SIZE, type RaidSize } from './raid-size';
 import { addCharacterUrl, eventPageUrl } from './signup-links';
@@ -38,6 +42,7 @@ import {
   type Look,
   type EntryView,
   type EventView,
+  type PostLoot,
   type SetupPost,
 } from './signup-messages';
 import {
@@ -47,7 +52,7 @@ import {
   isClosed,
 } from './signup-rules';
 import { MAX_TEAMS, teamCount, teamLabel, teamsOf, type TeamSetup } from './teams';
-import { eventLootView } from './loot/loot-view';
+import { eventLootView, type EventLoot } from './loot/loot-view';
 
 /** What every sign-up feature needs to know about the guild. */
 export const GUILD_SELECT = {
@@ -351,8 +356,9 @@ export class SignupEventsService {
       kind: layoutOf(event),
       eventUrl: eventPageUrl(this.origin, guild, event.id),
       addCharacterUrl: addCharacterUrl(this.origin, guild),
-      // Its raid's soft-reserve sheet, once made (shown under the date, and as a link button).
-      loot: eventLootView(event),
+      // Its raid's soft-reserve sheet, once made (shown under the date, and as a link button),
+      // with the server time its lock time is shown in.
+      loot: lootOf(eventLootView(event), timezoneOfRegion(guild.region)),
     };
   }
 

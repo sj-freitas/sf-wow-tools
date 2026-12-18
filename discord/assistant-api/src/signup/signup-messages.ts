@@ -6,6 +6,7 @@ import { PREFIX, compactId, customId } from './signup-ids';
 import { groupLabel, type EventKindConfig } from './event-kinds';
 import { ROLE_CATEGORIES, ROLE_EMOJI, STATUS_CATEGORIES } from './signup-rules';
 import { discordTimestamp } from './signup-time';
+import { DateTime } from 'luxon';
 import type { EventLoot } from './loot/loot-view';
 import { teamLabel } from './teams';
 
@@ -42,7 +43,13 @@ export interface EventView {
   eventUrl: string;
   addCharacterUrl: string;
   /** Its raid's soft-reserve sheet (the Loot System plugin), once made; missing or null: none. */
-  loot?: EventLoot | null;
+  loot?: PostLoot | null;
+}
+
+/** The sheet as the post shows it, with the guild's server time for when it locks. */
+export interface PostLoot extends EventLoot {
+  /** The guild's server time (`regions.ts`): the lock time in the icon's hover text. */
+  zone: string;
 }
 
 export interface EntryView {
@@ -262,11 +269,16 @@ export function renderEventMessage(
 /**
  * The loot line under the date: the Master Looter icon and its Loot System's link to the sheet,
  * "💰 [Main raid](https://softres.it/raid/…)" (Sérgio, 2026-12-18), and "· closed" once it is (the
- * sheet still opens, to see who reserved what). Square brackets would end the link's text early.
+ * sheet still opens, to see who reserved what). The icon links to the sheet too, its hover text
+ * saying when the sheet locks, in server time (a hover text is plain text: no Discord timestamp);
+ * not when the reminder goes out. Square brackets would end the link's text early.
  */
-function lootLine(loot: EventLoot, look: Look): string {
+function lootLine(loot: PostLoot, look: Look): string {
   const text = loot.linkText.replace(/[[\]]/g, '').trim() || 'Soft-reserve';
-  return `${look.masterLooter || '💰'} [${text}](${loot.url})${loot.closed ? ' · closed' : ''}`;
+  const when = DateTime.fromJSDate(loot.closesAt, { zone: loot.zone }).toFormat('ccc d LLL, HH:mm');
+  const hover = `Soft-reserves ${loot.closed ? 'locked' : 'lock'} ${when} server time`;
+  const icon = `[${look.masterLooter || '💰'}](${loot.url} "${hover}")`;
+  return `${icon} [${text}](${loot.url})${loot.closed ? ' · closed' : ''}`;
 }
 
 /**

@@ -131,19 +131,24 @@ describe('renderEventMessage', () => {
       softReserves: 3,
       closesAt: new Date('2026-10-21T18:55:00Z'),
       closed: false,
+      zone: 'Europe/Paris',
     };
     const header = (closed: boolean, look = {}) =>
       (
         renderEventMessage({ ...EVENT, loot: { ...loot, closed } }, [], look).embeds?.[0]
           .description ?? ''
       ).split('\n')[1];
-    // The brackets would end the link's text early.
+    // The icon's hover text says when it locks, in server time; the brackets would end the
+    // link's text early.
     assert.equal(
       header(false, { masterLooter: '<:ml:3>' }),
-      '<:ml:3> [Main raid](https://softres.it/raid/abc123)',
+      '[<:ml:3>](https://softres.it/raid/abc123 "Soft-reserves lock Wed 21 Oct, 20:55 server time") [Main raid](https://softres.it/raid/abc123)',
     );
     // Without the bot's icon, the plain emoji; and it says once it closed.
-    assert.equal(header(true), '💰 [Main raid](https://softres.it/raid/abc123) · closed');
+    assert.equal(
+      header(true),
+      '[💰](https://softres.it/raid/abc123 "Soft-reserves locked Wed 21 Oct, 20:55 server time") [Main raid](https://softres.it/raid/abc123) · closed',
+    );
   });
 
   it('disables the answer buttons once closed, but not the links', () => {
