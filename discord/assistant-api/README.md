@@ -930,8 +930,16 @@ and because the same character might raid with more than one guild.
   High Order Skyborne for the Alliance and Windshaper Skyborne for the Horde.) `faction` is set from the guild's when a character is created, and changes only on a
   deliberate edit (a "faction change": `CharacterUpdate.faction`). Its name is unique **per server**
   (`characters_unique_per_server`: version, region, server, name and last name), whoever plays it, as in
-  the game; in Forever a server is a rule set. Adding or renaming to a name already taken there is refused
-  ("There is already a character called … on this server").
+  the game; in Forever a server is a rule set. Renaming to a name already taken there is refused
+  ("There is already a character with this name on this server"). **Adding** a name already taken there
+  is that same character, so it joins the guild's roster instead (`CharactersService.joinExisting`):
+  one taken off this roster and added again, or one from another guild on the same server. It joins as
+  it is (its fields and its player stay; the form's class, race and roles are not applied), except that
+  an unclaimed one is claimed for whoever it is added for (see Unclaimed characters). Another player's
+  character joins only when an Officer adds it; a member adding someone else's name is refused
+  (`duplicate`), and so is the other faction's character (`wrong-faction`) or one already on the
+  roster (`already-member`). The backoffice, the MCP's `add_character` and `/character-add` all go
+  through it (`/character-add` as the member themselves).
 - **`CharacterGuildMembership`** (`character_id`, `guild_id`) is the roster entry. **Removing a character
   from a guild's roster deletes this row, not the character** — `CharactersService.removeFromGuild`. The
   character (and its bio, and its other memberships, if any) are untouched. It also carries

@@ -52,6 +52,13 @@ export type AddResult =
   | 'created'
   /** The name was an unclaimed character's: it is the player's now (and on the guild's roster). */
   | 'claimed'
+  /** The character of that name already existed on the server: it is on the roster now, as it was. */
+  | 'joined'
+  /** The character of that name is already on this guild's roster. */
+  | 'already-member'
+  /** The character of that name on the server is of the other faction. */
+  | 'wrong-faction'
+  /** Another player's character has the name, and the one adding may not add others' characters. */
   | 'duplicate'
   | 'no-guild'
   | 'last-name-required'
@@ -144,12 +151,15 @@ export class CharactersService {
   /**
    * Same as `add`, addressed by guild id (used by the backoffice). `discordUserId` null adds it
    * unclaimed: no one's until a member claims it (Officers only; the caller checks).
+   * `allowAnyOwner` (Officers): a name another player's character has on the server puts that
+   * character on the roster, still theirs, instead of being refused.
    */
   async addToGuild(
     guildId: string,
     discordUserId: string | null,
     character: NewCharacter,
     names?: DiscordNames,
+    allowAnyOwner = false,
   ): Promise<AddResult> {
     const guild = await this.prisma.guild.findUnique({
       where: { id: guildId },
@@ -158,7 +168,7 @@ export class CharactersService {
     if (!guild) {
       return 'no-guild';
     }
-    return this.createForPlayer(guild, discordUserId, character, names);
+    return this.createForPlayer(guild, discordUserId, character, names, allowAnyOwner);
   }
 
   /**
@@ -572,12 +582,16 @@ export class CharactersService {
     return character?.player?.discordUserId ?? null;
   }
 
-  /** `discordUserId` null: added unclaimed. */
+  /**
+   * `discordUserId` null: added unclaimed. A name a character already has on the server is that
+   * character, not a new one (see `joinExisting`).
+   */
   private async createForPlayer(
     guild: GuildServer,
     discordUserId: string | null,
     character: NewCharacter,
     names?: DiscordNames,
+    allowAnyOwner = false,
   ): Promise<Exclude<AddResult, 'no-guild'>> {
     if (requiresLastName(guild.gameVersion) && character.lastName === '') {
       return 'last-name-required';
@@ -605,14 +619,10 @@ export class CharactersService {
         firstName: character.firstName,
         lastName: character.lastName,
       },
-      select: { id: true, playerId: true, faction: true },
+      select: { id: true, faction: true, player: { select: { discordUserId: true } } },
     });
     if (taken) {
-      // An unclaimed character of that name (added from the armory): whoever adds it now plays it.
-      if (taken.playerId !== null || discordUserId === null || taken.faction !== guild.faction) {
-        return 'duplicate';
-      }
-      return this.claimByAdding(guild, taken.id, discordUserId, character, names);
+      return this.joinExisting(guild, taken, discordUserId, character, names, allowAnyOwner);
     }
 
     const player = discordUserId === null ? null : await this.upsertPlayer(discordUserId, names);
@@ -644,6 +654,38 @@ export class CharactersService {
       }
       throw error;
     }
+  }
+
+  /**
+   * Adding a name a character already has on the server (names are unique there, as in the game):
+   * it is that character, so it joins the guild's roster rather than being refused — one taken off
+   * the roster and added again, or one from another guild on the same server. It joins as it is
+   * (its fields and its player stay), except that an unclaimed one becomes the player's it is added
+   * for (`claimByAdding`). Another player's character joins only when an Officer adds it
+   * (`allowAnyOwner`); a member adding someone else's name is refused, as is the other faction's.
+   */
+  private async joinExisting(
+    guild: GuildServer,
+    taken: { id: string; faction: Faction; player: { discordUserId: string } | null },
+    discordUserId: string | null,
+    character: NewCharacter,
+    names: DiscordNames | undefined,
+    allowAnyOwner: boolean,
+  ): Promise<'claimed' | 'joined' | 'already-member' | 'wrong-faction' | 'duplicate'> {
+    if (taken.faction !== guild.faction) return 'wrong-faction';
+    if (taken.player === null && discordUserId !== null) {
+      return this.claimByAdding(guild, taken.id, discordUserId, character, names);
+    }
+    if (taken.player !== null && taken.player.discordUserId !== discordUserId && !allowAnyOwner) {
+      return 'duplicate';
+    }
+    const { count } = await this.prisma.characterGuildMembership.createMany({
+      data: [{ characterId: taken.id, guildId: guild.id }],
+      skipDuplicates: true,
+    });
+    if (count === 0) return 'already-member';
+    this.realtime.publish(guild.id, 'characters');
+    return 'joined';
   }
 
   /**

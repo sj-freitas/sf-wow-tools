@@ -175,7 +175,7 @@ export class CharactersMcpTools implements OnModuleInit {
       {
         title: 'Add character',
         description:
-          "Adds a new character to the guild's roster: yours, (Officers) another member's by discordUserId (from find_people), or (Officers, unclaimed: true) no one's yet, for a guild member whose Discord user isn't known; members claim those with claim_character. name, race, class and roles are required (see get_character_options). A name is unique on its server: if an unclaimed character has it, adding it claims that one for whoever it is added for. If that player already has the character on the guild's server, use list_migratable_characters and add_existing_character instead. Returns the new character.",
+          "Adds a new character to the guild's roster: yours, (Officers) another member's by discordUserId (from find_people), or (Officers, unclaimed: true) no one's yet, for a guild member whose Discord user isn't known; members claim those with claim_character. name, race, class and roles are required (see get_character_options). A name is unique on its server: if a character already has it (taken off this roster, or from another guild on the same server), adding it puts that same character on the roster as it is (its fields stay); an unclaimed one is claimed for whoever it is added for, and another player's stays theirs (Officers only). Returns the character.",
         inputSchema: {
           guildId,
           ...characterFields,
@@ -200,14 +200,12 @@ export class CharactersMcpTools implements OnModuleInit {
       ({ guildId: id, ...input }) =>
         toolResult(async () => {
           await this.actions.create(user, id, input);
-          // The new character, found by its player and its name as stored (create checked it).
-          const owner = input.unclaimed ? null : (input.discordUserId ?? user.discordId);
+          // The character, found by its name as stored (create checked it): a name is unique on the
+          // guild's server, and one that already existed keeps its own player.
           const name = parseCharacterName(input.name);
           const added = (await this.characters.findRoster(id)).find(
             (character) =>
-              (character.player?.discordUserId ?? null) === owner &&
-              character.firstName === name?.firstName &&
-              character.lastName === name.lastName,
+              character.firstName === name?.firstName && character.lastName === name.lastName,
           );
           return added ?? { ok: true };
         }),

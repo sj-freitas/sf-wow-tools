@@ -64,7 +64,9 @@ describe('CharactersService last name rule', () => {
         // Whether the name is taken on the server (by anyone).
         findFirst: async (args: any) => {
           nameQueries.push(args.where);
-          return nameTaken ? { id: 'someone-elses' } : null;
+          return nameTaken
+            ? { id: 'someone-elses', faction: 'ALLIANCE', player: { discordUserId: 'another' } }
+            : null;
         },
         create: async (args: any) => {
           created.push(args.data);
@@ -122,7 +124,7 @@ describe('CharactersService last name rule', () => {
       assert.equal(created[0].lastName, 'Menethil');
     });
 
-    it('refuses a name already on the server, whoever plays it, before registering the player', async () => {
+    it('refuses a name another player’s character has on the server, before registering the player', async () => {
       nameTaken = true;
       assert.equal(await service.addToGuild('g', 'someone-else', newCharacter), 'duplicate');
       assert.deepEqual(nameQueries, [
@@ -575,8 +577,9 @@ describe('CharactersService, unclaimed characters', () => {
     roles: ['TANK' as const],
     level: 20,
   };
-  let taken: { id: string; playerId: string | null; faction: string } | null;
+  let taken: { id: string; faction: string; player: { discordUserId: string } | null } | null;
   let stillUnclaimed: boolean;
+  let alreadyOnRoster: boolean;
   let created: any[];
   let upserts: any[];
   let updates: any[];
@@ -587,6 +590,7 @@ describe('CharactersService, unclaimed characters', () => {
   beforeEach(() => {
     taken = null;
     stillUnclaimed = true;
+    alreadyOnRoster = false;
     created = [];
     upserts = [];
     updates = [];
@@ -614,7 +618,11 @@ describe('CharactersService, unclaimed characters', () => {
       },
       characterGuildMembership: {
         create: async (args: any) => void joined.push(args.data),
-        createMany: async (args: any) => void joined.push(...args.data),
+        createMany: async (args: any) => {
+          if (alreadyOnRoster) return { count: 0 };
+          joined.push(...args.data);
+          return { count: args.data.length };
+        },
         findMany: async () => [{ guildId: 'g' }],
       },
     } as unknown as PrismaService;
@@ -633,7 +641,7 @@ describe('CharactersService, unclaimed characters', () => {
   });
 
   it('adding a name an unclaimed character has claims that one, with what was filled in', async () => {
-    taken = { id: 'c-unclaimed', playerId: null, faction: 'ALLIANCE' };
+    taken = { id: 'c-unclaimed', faction: 'ALLIANCE', player: null };
     assert.equal(await service.addToGuild('g', 'u1', { ...arthas, level: 25 }), 'claimed');
     assert.deepEqual(created, []);
     assert.deepEqual(upserts, ['u1']);
@@ -648,17 +656,53 @@ describe('CharactersService, unclaimed characters', () => {
     assert.deepEqual(joined, [{ characterId: 'c-unclaimed', guildId: 'g' }]);
   });
 
-  it('refuses a name someone plays, another faction’s unclaimed one, or one claimed meanwhile', async () => {
-    taken = { id: 'c', playerId: 'someone', faction: 'ALLIANCE' };
+  it('puts the player’s own character of that name back on the roster, as it is', async () => {
+    // Taken off this roster (or on another guild's, on the same server) and added again.
+    taken = { id: 'c-own', faction: 'ALLIANCE', player: { discordUserId: 'u1' } };
+    assert.equal(await service.addToGuild('g', 'u1', { ...arthas, class: 'Warrior' }), 'joined');
+    assert.deepEqual(created, []);
+    assert.deepEqual(upserts, []);
+    assert.deepEqual(updates, []);
+    assert.deepEqual(joined, [{ characterId: 'c-own', guildId: 'g' }]);
+  });
+
+  it('lets an Officer put another player’s character on the roster, still theirs', async () => {
+    taken = { id: 'c-theirs', faction: 'ALLIANCE', player: { discordUserId: 'someone' } };
+    assert.equal(await service.addToGuild('g', 'u1', arthas, undefined, true), 'joined');
+    assert.equal(await service.addToGuild('g', null, arthas, undefined, true), 'joined');
+    assert.deepEqual(upserts, []);
+    assert.deepEqual(updates, []);
+    assert.deepEqual(joined, [
+      { characterId: 'c-theirs', guildId: 'g' },
+      { characterId: 'c-theirs', guildId: 'g' },
+    ]);
+  });
+
+  it('puts an unclaimed one added unclaimed again on the roster, still no one’s', async () => {
+    taken = { id: 'c', faction: 'ALLIANCE', player: null };
+    assert.equal(await service.addToGuild('g', null, arthas, undefined, true), 'joined');
+    assert.deepEqual(updates, []);
+    assert.deepEqual(joined, [{ characterId: 'c', guildId: 'g' }]);
+  });
+
+  it('says when the character of that name is already on the roster', async () => {
+    taken = { id: 'c', faction: 'ALLIANCE', player: { discordUserId: 'u1' } };
+    alreadyOnRoster = true;
+    assert.equal(await service.addToGuild('g', 'u1', arthas), 'already-member');
+  });
+
+  it('refuses another player’s name for a member, the other faction’s, or one claimed meanwhile', async () => {
+    taken = { id: 'c', faction: 'ALLIANCE', player: { discordUserId: 'someone' } };
     assert.equal(await service.addToGuild('g', 'u1', arthas), 'duplicate');
-    taken = { id: 'c', playerId: null, faction: 'HORDE' };
-    assert.equal(await service.addToGuild('g', 'u1', arthas), 'duplicate');
-    // Adding it unclaimed again is not a claim.
-    taken = { id: 'c', playerId: null, faction: 'ALLIANCE' };
-    assert.equal(await service.addToGuild('g', null, arthas), 'duplicate');
+    taken = { id: 'c', faction: 'HORDE', player: null };
+    assert.equal(await service.addToGuild('g', 'u1', arthas), 'wrong-faction');
+    taken = { id: 'c', faction: 'HORDE', player: { discordUserId: 'u1' } };
+    assert.equal(await service.addToGuild('g', 'u1', arthas, undefined, true), 'wrong-faction');
+    taken = { id: 'c', faction: 'ALLIANCE', player: null };
     stillUnclaimed = false;
     assert.equal(await service.addToGuild('g', 'u1', arthas), 'duplicate');
     assert.deepEqual(created, []);
+    assert.deepEqual(joined, []);
   });
 
   it('claims an unclaimed character of the guild’s roster for the member', async () => {

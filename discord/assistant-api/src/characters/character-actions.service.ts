@@ -46,8 +46,9 @@ export class CharacterActionsService {
 
   /**
    * Adds a new character: the user's, (for an Officer) another member's by `discordUserId`, or (for
-   * an Officer, `unclaimed: true`) no one's yet. A name an unclaimed character has on the server
-   * claims that one instead, for whoever it is being added for.
+   * an Officer, `unclaimed: true`) no one's yet. A name a character already has on the server puts
+   * that character on the roster instead, as it is: an unclaimed one is claimed for whoever it is
+   * being added for; another player's stays theirs, and only an Officer can add it.
    */
   async create(user: SessionUser, guildId: string, body: Record<string, unknown>): Promise<void> {
     const access = await this.guildAccess.find(user.id, guildId);
@@ -82,10 +83,19 @@ export class CharacterActionsService {
         level: fields.level,
       },
       target?.names,
+      canManageAllCharacters(access),
     );
     if (result === 'duplicate') {
       throw new ConflictException(
-        `There is already a character called ${formatCharacterName(name)} on this server`,
+        `${formatCharacterName(name)} on this server is someone else's character: only an Officer can add it to the roster`,
+      );
+    }
+    if (result === 'already-member') {
+      throw new ConflictException(`${formatCharacterName(name)} is already on this guild's roster`);
+    }
+    if (result === 'wrong-faction') {
+      throw new ConflictException(
+        `${formatCharacterName(name)} on this server is of the other faction than this guild's`,
       );
     }
     if (result === 'no-guild') {

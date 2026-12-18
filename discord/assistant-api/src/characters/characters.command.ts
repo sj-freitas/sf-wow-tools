@@ -65,8 +65,16 @@ export class CharactersCommand {
     if (result === 'unknown-race') return `${race} is not a race of this guild's faction.`;
     if (result === 'race-not-for-class')
       return `A ${race} in this guild's game version cannot be a ${characterClass}.`;
-    if (result === 'duplicate')
-      return `There is already a character named ${label} on this server.`;
+    if (result === 'duplicate') {
+      return `${label} on this server is someone else's character: only an Officer can add it to the roster.`;
+    }
+    if (result === 'already-member') return `${label} is already on this guild's roster.`;
+    if (result === 'wrong-faction') {
+      return `${label} on this server is of the other faction than this guild's.`;
+    }
+    if (result === 'joined') {
+      return `${label} was already on this server: it is on this guild's roster now, as it was.`;
+    }
     if (result === 'claimed') {
       return `${label} was on the roster with no player: it is yours now (${race} ${characterClass}, ${ROLE_LABELS[role]}).`;
     }

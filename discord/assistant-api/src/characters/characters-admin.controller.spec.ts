@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { beforeEach, describe, it } from 'node:test';
-import { BadRequestException, ForbiddenException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException } from '@nestjs/common';
 import type { AuthenticatedRequest } from '../auth/auth.types';
 import type { GuildAccessService } from '../auth/guild-access.service';
 import { CharacterActionsService } from './character-actions.service';
@@ -17,6 +17,8 @@ const body = { name: 'Arthas', class: 'Paladin', race: 'Human', roles: ['TANK'] 
 describe('CharactersAdminController permissions', () => {
   let access: Access;
   let added: { discordUserId: string; names: unknown }[];
+  let anyOwner: boolean[];
+  let addResult: string;
   let updated: string[];
   let owners: unknown[];
   let removed: string[];
@@ -31,6 +33,8 @@ describe('CharactersAdminController permissions', () => {
   beforeEach(() => {
     access = { isAdmin: false, isOfficer: false };
     added = [];
+    anyOwner = [];
+    addResult = 'created';
     updated = [];
     owners = [];
     removed = [];
@@ -45,9 +49,16 @@ describe('CharactersAdminController permissions', () => {
         claims.push(args);
         return 'claimed';
       },
-      addToGuild: async (_guild: string, discordUserId: string, _c: unknown, names: unknown) => {
+      addToGuild: async (
+        _guild: string,
+        discordUserId: string,
+        _c: unknown,
+        names: unknown,
+        allowAnyOwner: boolean,
+      ) => {
         added.push({ discordUserId, names });
-        return 'created';
+        anyOwner.push(allowAnyOwner);
+        return addResult;
       },
       findGuildMemberNames: async () =>
         isServerMember ? { username: 'them', displayName: null } : null,
@@ -162,6 +173,26 @@ describe('CharactersAdminController permissions', () => {
         controller.create(req, 'g', { ...body, name: 'Ar7has' }),
         BadRequestException,
       );
+    });
+
+    it('lets only an Officer put another player’s character of that name on the roster', async () => {
+      await controller.create(req, 'g', body);
+      access = { isAdmin: false, isOfficer: true };
+      await controller.create(req, 'g', body);
+      assert.deepEqual(anyOwner, [false, true]);
+    });
+
+    it('says why a name already on the server could not join the roster', async () => {
+      addResult = 'duplicate';
+      await assert.rejects(controller.create(req, 'g', body), /someone else's character/);
+      addResult = 'already-member';
+      await assert.rejects(controller.create(req, 'g', body), ConflictException);
+      await assert.rejects(controller.create(req, 'g', body), /already on this guild's roster/);
+      addResult = 'wrong-faction';
+      await assert.rejects(controller.create(req, 'g', body), /other faction/);
+      // One that joined is no error.
+      addResult = 'joined';
+      await controller.create(req, 'g', body);
     });
 
     it('requires a race, and rejects an empty one', async () => {
