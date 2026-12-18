@@ -11,6 +11,7 @@ import type { Role, SignupStatus } from '@prisma/client';
  *   su-pick:<event>:<status>                the menu of your characters in each role; each
  *                                           option's value is <character>.<role>
  *   su-add:<event>:<status>                 Add a character (button, then the name form)
+ *   su-roles:<event>:<status>:<character>   the roles a character just added plays (multi-select)
  *   su-note:<event>:<status>[:<character>:<role>]   the Late / Tentative note form
  */
 export const PREFIX = {
@@ -21,6 +22,7 @@ export const PREFIX = {
   pick: 'su-pick',
   note: 'su-note',
   add: 'su-add',
+  roles: 'su-roles',
 } as const;
 
 const STATUS_CODES: Record<SignupStatus, string> = {

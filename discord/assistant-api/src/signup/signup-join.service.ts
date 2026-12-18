@@ -23,8 +23,19 @@ export interface JoiningPerson {
   displayName?: string | null;
 }
 
+/** The character that was added, so the flow can go on to ask which roles it plays. */
+export interface AddedCharacter {
+  id: string;
+  /** The roles it plays now: what its talents say, or every role its class can play. */
+  roles: Role[];
+  /** Every role its class can play in this version: what there is to choose from. */
+  canPlay: Role[];
+}
+
 /** Either the character is on the roster now, or nothing happened and `problem` says why. */
-export type JoinResult = { added: true; summary: string } | { added: false; problem: string };
+export type JoinResult =
+  | { added: true; summary: string; character: AddedCharacter | null }
+  | { added: false; problem: string };
 
 /**
  * "Add a character" in Discord: someone signing up who has no character yet types its name, and
@@ -124,17 +135,40 @@ export class SignupJoinService {
         firstName: name.firstName,
         lastName: name.lastName,
       },
-      select: { id: true },
+      select: { id: true, class: true, roles: true },
     });
     const labels = character ? await this.attributes.giveOnJoin(guild.id, character.id) : [];
     const described = `${found.race} ${found.class}, level ${found.level}`;
     return {
       added: true,
+      character: character && {
+        id: character.id,
+        roles: character.roles,
+        canPlay: classRoles(guild, character.class),
+      },
       summary:
         `**${written}** is on ${guild.name}'s roster: ${described}` +
         (labels.length > 0 ? ` · ${labels.join(', ')}` : '') +
         '.',
     };
+  }
+
+  /**
+   * The roles they said they play, for a character of this guild's roster: written to the
+   * membership and to the character itself, which is the same guild-addressed edit the website
+   * makes (`CharacterActionsService.update`), so another guild's roster keeps what it said. Only
+   * roles the class can play are ever offered, so a refusal means something moved underneath;
+   * it comes back as the sentence to show, null when it was saved.
+   */
+  async setRoles(guild: SignupGuild, characterId: string, roles: Role[]): Promise<string | null> {
+    try {
+      await this.characters.update(characterId, { roles });
+    } catch (error) {
+      if (error instanceof HttpException) return error.message;
+      throw error;
+    }
+    const result = await this.characters.setGuildRoles(guild.id, characterId, roles);
+    return result === 'not-found' ? `That character is not on ${guild.name}'s roster.` : null;
   }
 }
 

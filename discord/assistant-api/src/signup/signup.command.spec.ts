@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { beforeEach, describe, it } from 'node:test';
 import { BadRequestException } from '@nestjs/common';
+import type { Role } from '@prisma/client';
 import { DateTime } from 'luxon';
 import type { DiscordInteraction, ReplyMessage } from '../bot/discord-interaction.types';
 import type { ClassEmojiService } from '../discord/class-emojis.service';
@@ -163,6 +164,8 @@ describe('SignupCommand', () => {
   let criteria: Criteria;
   let canAddCharacters: boolean;
   let added: { firstName: string; lastName: string }[];
+  let rolesSet: { characterId: string; roles: Role[] }[];
+  let rolesProblem: string | null;
   let joinResult: JoinResult;
   let command: SignupCommand;
 
@@ -173,9 +176,13 @@ describe('SignupCommand', () => {
     viewer = { discordId: 'user-1', isOfficer: false, isEventCreator: false };
     canAddCharacters = true;
     added = [];
+    rolesSet = [];
+    rolesProblem = null;
     joinResult = {
       added: true,
       summary: '**Tearyn** is on Relic Hunters’s roster: Human Priest, level 60.',
+      // A Priest plays one role in this guild's version, so there is nothing to ask.
+      character: { id: HEALER_ID, roles: ['HEALER'], canPlay: ['HEALER'] },
     };
     settings = { channelServerId: 'server-1', channelId: 'events' };
     created = null;
@@ -228,6 +235,10 @@ describe('SignupCommand', () => {
       addFromArmory: (_g: unknown, _p: unknown, typed: { firstName: string; lastName: string }) => {
         added.push(typed);
         return Promise.resolve(joinResult);
+      },
+      setRoles: (_g: unknown, characterId: string, roles: Role[]) => {
+        rolesSet.push({ characterId, roles });
+        return Promise.resolve(rolesProblem);
       },
     } as unknown as SignupJoinService;
     command = new SignupCommand(events, entries, access, classEmojis, joining);
@@ -401,9 +412,10 @@ describe('SignupCommand', () => {
       const message = (await reply.work()) as ReplyMessage;
       assert.match(message.content ?? '', /Press \*\*Add a character\*\*/);
       const buttons = buttonsOf(message);
+      // Nothing points at the website: adding it here is the whole way in.
       assert.deepEqual(
         buttons.map((button) => button.label),
-        ['Add a character', 'Add on the website', 'Edit characters'],
+        ['Add a character'],
       );
       assert.equal(buttons[0].custom_id, customId(PREFIX.add, ID, statusCode('AVAILABLE')));
       const form = await command.addCharacter(interaction(buttons[0].custom_id ?? ''));
@@ -424,7 +436,7 @@ describe('SignupCommand', () => {
       assert.match(message.content ?? '', /Add one on the website/);
       assert.deepEqual(
         buttonsOf(message).map((button) => button.label),
-        ['Add on the website', 'Edit characters'],
+        ['Add on the website'],
       );
     });
 
@@ -447,6 +459,99 @@ describe('SignupCommand', () => {
       assert.match(answer as string, /is on Relic Hunters’s roster/);
       assert.match(answer as string, /signed up for \*\*Naxxramas\*\* as \*\*Tearyn\*\*/);
       assert.deepEqual(signUps, [{ characterId: HEALER_ID, role: 'HEALER', status: 'AVAILABLE' }]);
+    });
+
+    it('asks which roles a character plays when its class can play several', async () => {
+      characters = [];
+      joinResult = {
+        added: true,
+        summary: '**Darkshivan** is on Relic Hunters’s roster: Night Elf Druid, level 60 · PuG.',
+        character: { id: HYBRID_ID, roles: ['HEALER'], canPlay: ['TANK', 'HEALER'] },
+      };
+      const submitted = command.addCharacterName(
+        interaction(customId(PREFIX.add, ID, statusCode('AVAILABLE')), {
+          components: [
+            { components: [{ custom_id: 'first_name', value: 'Darkshivan' }] },
+            { components: [{ custom_id: 'last_name', value: 'Moonfall' }] },
+          ],
+        }),
+      );
+      assert.ok(typeof submitted === 'object' && 'defer' in submitted);
+      const asked = (await submitted.work()) as ReplyMessage;
+      assert.match(asked.content ?? '', /Which roles do you play\?/);
+      // Nobody is signed up until they have said what they play.
+      assert.deepEqual(signUps, []);
+      const menu = menuOf(asked);
+      assert.equal(
+        menu.custom_id,
+        customId(PREFIX.roles, ID, statusCode('AVAILABLE'), compactId(HYBRID_ID)),
+      );
+      assert.deepEqual(
+        menu.options.map((option) => [option.value, option.default ?? false]),
+        [
+          [roleCode('TANK'), false],
+          // What the armory's talents say, ticked.
+          [roleCode('HEALER'), true],
+        ],
+      );
+
+      // They play both: the roles are saved and the menu follows, to pick which to sign up as.
+      characters = [CHARACTERS[1]];
+      const picked = command.pickRoles(
+        interaction(menu.custom_id, { values: [roleCode('TANK'), roleCode('HEALER')] }),
+      );
+      assert.ok(typeof picked === 'object' && 'defer' in picked);
+      assert.equal(picked.defer, 'update');
+      const answer = (await picked.work()) as ReplyMessage;
+      assert.deepEqual(rolesSet, [{ characterId: HYBRID_ID, roles: ['TANK', 'HEALER'] }]);
+      assert.match(answer.content ?? '', /You play Tank and Healer\./);
+      assert.equal(menuOf(answer).custom_id, customId(PREFIX.pick, ID, statusCode('AVAILABLE')));
+      assert.deepEqual(signUps, []);
+    });
+
+    it('signs them up with the one role they ticked, without another menu', async () => {
+      characters = [];
+      joinResult = {
+        added: true,
+        summary: '**Darkshivan** is on Relic Hunters’s roster: Night Elf Druid, level 60 · PuG.',
+        character: { id: HYBRID_ID, roles: ['TANK', 'HEALER'], canPlay: ['TANK', 'HEALER'] },
+      };
+      const submitted = command.addCharacterName(
+        interaction(customId(PREFIX.add, ID, statusCode('AVAILABLE')), {
+          components: [
+            { components: [{ custom_id: 'first_name', value: 'Darkshivan' }] },
+            { components: [{ custom_id: 'last_name', value: 'Moonfall' }] },
+          ],
+        }),
+      );
+      assert.ok(typeof submitted === 'object' && 'defer' in submitted);
+      const asked = (await submitted.work()) as ReplyMessage;
+      // Only Tank: the character plays one role from now on, so it is its main spec too.
+      characters = [{ ...CHARACTERS[1], roles: ['TANK'], mainSpec: 'TANK' }];
+      const picked = command.pickRoles(
+        interaction(menuOf(asked).custom_id, { values: [roleCode('TANK')] }),
+      );
+      assert.ok(typeof picked === 'object' && 'defer' in picked);
+      const answer = (await picked.work()) as ReplyMessage;
+      assert.deepEqual(rolesSet, [{ characterId: HYBRID_ID, roles: ['TANK'] }]);
+      assert.deepEqual(signUps, [{ characterId: HYBRID_ID, role: 'TANK', status: 'AVAILABLE' }]);
+      assert.match(answer.content ?? '', /signed up for \*\*Naxxramas\*\* as \*\*Darkshivan\*\*/);
+      // The menu it replaces goes with it.
+      assert.deepEqual(answer.components, []);
+    });
+
+    it('says why roles were not saved, and signs nobody up', async () => {
+      characters = [];
+      rolesProblem = 'That character is not on Relic Hunters’s roster.';
+      const picked = command.pickRoles(
+        interaction(customId(PREFIX.roles, ID, statusCode('AVAILABLE'), compactId(HYBRID_ID)), {
+          values: [roleCode('TANK')],
+        }),
+      );
+      assert.ok(typeof picked === 'object' && 'defer' in picked);
+      const answer = (await picked.work()) as ReplyMessage;
+      assert.equal(answer.content, 'That character is not on Relic Hunters’s roster.');
+      assert.deepEqual(signUps, []);
     });
 
     it('says why a name was not added, and signs nobody up', async () => {

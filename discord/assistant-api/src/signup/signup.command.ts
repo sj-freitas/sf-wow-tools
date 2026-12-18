@@ -16,7 +16,7 @@ import { ClassEmojiService } from '../discord/class-emojis.service';
 import { EVENT_KINDS, isEventKind } from './event-kinds';
 import { SignupAccessService } from './signup-access.service';
 import { SignupEntriesService, type CharacterOption, type Person } from './signup-entries.service';
-import { SignupJoinService } from './signup-join.service';
+import { SignupJoinService, type AddedCharacter } from './signup-join.service';
 import { SignupEventsService, type EventRow, type SignupGuild } from './signup-events.service';
 import {
   PREFIX,
@@ -253,8 +253,9 @@ export class SignupCommand {
   }
 
   /**
-   * The name they typed: the armory fills the character in and it joins the roster, then the same
-   * menu as always — which signs them up at once when there is nothing left to pick.
+   * The name they typed: the armory fills the character in and it joins the roster, then they say
+   * which roles it plays (when its class can play more than one), and then the same menu as
+   * always — which signs them up at once when there is nothing left to pick.
    */
   @Modal(PREFIX.add)
   addCharacterName(interaction: DiscordInteraction): ComponentReply {
@@ -276,7 +277,38 @@ export class SignupCommand {
               components: [{ type: 1, components: this.characterLinks(guild, event, status) }],
             };
           }
+          const added = result.character;
+          if (added && added.canPlay.length > 1) {
+            return rolesForm(event, status, added, result.summary);
+          }
           return this.characterMenu(event, guild, invoker, status, result.summary);
+        }),
+    };
+  }
+
+  /**
+   * The roles they ticked for the character they just added: saved as this guild's (its own
+   * roster's), then the usual menu — which signs them up at once when one role is left to pick.
+   */
+  @Select(PREFIX.roles)
+  pickRoles(interaction: DiscordInteraction): ComponentReply {
+    const parsed = parseCustomId(interaction.data?.custom_id);
+    const roles = (interaction.data?.values ?? [])
+      .map((value) => roleOfCode(value))
+      .filter((role): role is Role => role !== null);
+    const characterId = parsed?.characterId;
+    if (!characterId || roles.length === 0)
+      return { update: { content: NO_EVENT, components: [] } };
+    return {
+      // Their own private menu, which can be replaced.
+      defer: 'update',
+      work: () =>
+        this.withEvent(interaction, async (event, guild, invoker, id) => {
+          const status = id.status ?? 'AVAILABLE';
+          const problem = await this.joining.setRoles(guild, characterId, roles);
+          if (problem) return { content: problem, components: [] };
+          const plays = `You play ${andList(roles.map((role) => ROLE_NAMES[role]))}.`;
+          return cleared(await this.characterMenu(event, guild, invoker, status, plays));
         }),
     };
   }
@@ -401,7 +433,10 @@ export class SignupCommand {
       this.classEmojis.forGame(guild.gameVersion),
     ]);
     const options = all.filter((option) => option.criteriaReason === null);
-    const links = { type: 1, components: this.characterLinks(guild, event, status) };
+    const links = {
+      type: 1,
+      components: this.characterLinks(guild, event, status, all.length > 0),
+    };
     if (options.length === 0) {
       const none = this.joining.canAdd(guild)
         ? `You have no characters on ${guild.realm} (${faction(guild)}) yet. Press **Add a character** and type its name: the armory fills in the rest.`
@@ -477,10 +512,20 @@ export class SignupCommand {
     };
   }
 
-  /** Add a character here (where the armory can be asked), or on the website. */
-  private characterLinks(guild: SignupGuild, event: EventRow, status: SignupStatus) {
+  /**
+   * Add a character here, where the armory can be asked; the website is offered only where it
+   * cannot, so signing up for the first time never means leaving Discord. Someone who has no
+   * character yet gets that one button and nothing else to read.
+   */
+  private characterLinks(
+    guild: SignupGuild,
+    event: EventRow,
+    status: SignupStatus,
+    hasCharacters = true,
+  ) {
+    const here = this.joining.canAdd(guild);
     return [
-      ...(this.joining.canAdd(guild)
+      ...(here
         ? [
             {
               type: 2,
@@ -489,19 +534,24 @@ export class SignupCommand {
               custom_id: customId(PREFIX.add, compactId(event.id), statusCode(status)),
             },
           ]
+        : [
+            {
+              type: 2,
+              style: 5,
+              label: 'Add on the website',
+              url: addCharacterUrl(this.events.origin, guild),
+            },
+          ]),
+      ...(hasCharacters
+        ? [
+            {
+              type: 2,
+              style: 5,
+              label: 'Edit characters',
+              url: `${this.events.origin}/${guildPath(guild)}/roster`,
+            },
+          ]
         : []),
-      {
-        type: 2,
-        style: 5,
-        label: 'Add on the website',
-        url: addCharacterUrl(this.events.origin, guild),
-      },
-      {
-        type: 2,
-        style: 5,
-        label: 'Edit characters',
-        url: `${this.events.origin}/${guildPath(guild)}/roster`,
-      },
     ];
   }
 }
@@ -517,6 +567,56 @@ function parseChoice(value: string | undefined): { characterId: string; role: Ro
 /** What to say first, when something happened before the answer. */
 const opening = (intro: string | undefined, text: string): string =>
   intro === undefined ? text : `${intro}\n${text}`;
+
+/**
+ * "Which roles do you play?": the roles its class can play, with the ones its talents say ticked.
+ * Only asked when there is a choice; the sign-up menu follows whatever they tick.
+ */
+function rolesForm(
+  event: EventRow,
+  status: SignupStatus,
+  character: AddedCharacter,
+  intro: string,
+): ReplyMessage {
+  const plays = new Set(character.roles);
+  return {
+    content: `${intro}\nWhich roles do you play? Tick every one you want to be asked for.`,
+    components: [
+      {
+        type: 1,
+        components: [
+          {
+            type: 3,
+            custom_id: customId(
+              PREFIX.roles,
+              compactId(event.id),
+              statusCode(status),
+              compactId(character.id),
+            ),
+            placeholder: 'Pick the roles you play',
+            min_values: 1,
+            max_values: character.canPlay.length,
+            options: character.canPlay.map((role) => ({
+              label: `${ROLE_EMOJI[role]} ${ROLE_NAMES[role]}`,
+              value: roleCode(role),
+              default: plays.has(role),
+            })),
+          },
+        ],
+      },
+    ],
+  };
+}
+
+/** "Tank", "Tank and Healer", "Tank, Healer and Melee DPS". */
+const andList = (names: string[]): string =>
+  names.length <= 1
+    ? (names[0] ?? '')
+    : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+
+/** An answer that replaces a menu of theirs: whatever it says, the menu goes. */
+const cleared = (reply: string | ReplyMessage): ReplyMessage =>
+  typeof reply === 'string' ? { content: reply, components: [] } : reply;
 
 /** "Add a character": its name, in the parts the guild's game version has. */
 function nameForm(id: string, guild: SignupGuild): ComponentReply {

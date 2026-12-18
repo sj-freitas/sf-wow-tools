@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { beforeEach, describe, it } from 'node:test';
-import { NotFoundException } from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
+import type { Role } from '@prisma/client';
 import type { ArmoryCharacterDto, ArmoryLookupService } from '../armory/armory-lookup.service';
 import type { CharactersService, NewCharacter } from '../characters/characters.service';
 import type { GuildAttributesService } from '../characters/guild-attributes.service';
@@ -40,6 +41,9 @@ describe('SignupJoinService', () => {
   let added: { discordUserId: string | null; character: NewCharacter; names?: unknown }[];
   let labelled: string[];
   let lookedUp: { name: string; lastName: string }[];
+  let onRoster: boolean;
+  let updateFails: Error | null;
+  let written: { characterId: string; roles: Role[]; guildId?: string }[];
   let service: SignupJoinService;
 
   beforeEach(() => {
@@ -49,8 +53,14 @@ describe('SignupJoinService', () => {
     added = [];
     labelled = [];
     lookedUp = [];
+    onRoster = true;
+    updateFails = null;
+    written = [];
     const prisma = {
-      character: { findFirst: () => Promise.resolve({ id: 'char-1' }) },
+      character: {
+        findFirst: () =>
+          Promise.resolve({ id: 'char-1', class: 'Druid', roles: ['TANK'] as Role[] }),
+      },
     } as unknown as PrismaService;
     const characters = {
       addToGuild: (
@@ -61,6 +71,15 @@ describe('SignupJoinService', () => {
       ) => {
         added.push({ discordUserId, character, names });
         return Promise.resolve(addResult);
+      },
+      update: (characterId: string, patch: { roles?: Role[] }) => {
+        if (updateFails) return Promise.reject(updateFails);
+        written.push({ characterId, roles: patch.roles ?? [] });
+        return Promise.resolve();
+      },
+      setGuildRoles: (guildId: string, characterId: string, roles: Role[]) => {
+        written.push({ guildId, characterId, roles });
+        return Promise.resolve(onRoster ? 'set' : 'not-found');
       },
     } as unknown as CharactersService;
     const armory = {
@@ -108,6 +127,12 @@ describe('SignupJoinService', () => {
       result.summary,
       "**Shivan Darkwhisp** is on Relic Hunters's roster: Night Elf Druid, level 60 · PuG.",
     );
+    // What it plays now, and what a Druid can play: the roles question is asked from these.
+    assert.deepEqual(result.character, {
+      id: 'char-1',
+      roles: ['TANK'],
+      canPlay: ['TANK', 'HEALER', 'MELEE_DPS', 'RANGED_DPS'],
+    });
   });
 
   it('gives it every role its class can play when the talents say nothing', async () => {
@@ -150,6 +175,33 @@ describe('SignupJoinService', () => {
     assert.equal(result.added, false);
     assert.match(result.added ? '' : result.problem, /No Shivan Darkwhisp in the armory\./);
     assert.deepEqual(added, []);
+  });
+
+  it('writes the roles they picked to the guild and to the character itself', async () => {
+    const problem = await service.setRoles(GUILD, 'char-1', ['TANK', 'HEALER']);
+    assert.equal(problem, null);
+    assert.deepEqual(written, [
+      // The character's own, which is what a guild that has said nothing plays it as…
+      { characterId: 'char-1', roles: ['TANK', 'HEALER'] },
+      // …and this guild's, which is what its roster reads.
+      { guildId: 'guild-1', characterId: 'char-1', roles: ['TANK', 'HEALER'] },
+    ]);
+  });
+
+  it('says so when the roles do not fit, or the character left the roster', async () => {
+    updateFails = new BadRequestException('A Priest in Forever can be Healer, not Tank.');
+    assert.equal(
+      await service.setRoles(GUILD, 'char-1', ['TANK']),
+      'A Priest in Forever can be Healer, not Tank.',
+    );
+    assert.deepEqual(written, []);
+
+    updateFails = null;
+    onRoster = false;
+    assert.match(
+      (await service.setRoles(GUILD, 'char-1', ['TANK'])) ?? '',
+      /not on Relic Hunters's roster/,
+    );
   });
 
   it('sends someone else’s character to an Officer, and labels nothing', async () => {

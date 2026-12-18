@@ -1208,12 +1208,17 @@ then ⏰ Late, ❔ Tentative and ❌ Absent. Its buttons:
   **armory fills the rest in** (race, class, level, and the roles of its talents, or every role its
   class can play when the talents say nothing). It goes on the guild's roster as the person who
   pressed the button, whose Discord name becomes their player, with every label the guild gives on
-  join ("PuG", see Guild attributes), and then the usual menu follows — so their first sign-up and
-  their first character are the same click or two, without the website.
-  `SignupJoinService` does it, through the same `CharactersService.addToGuild` the website uses, so
-  a name that is someone else's character, of the other faction, or on another server of the armory
-  is refused with the same words. **Add on the website** and **Edit characters** link to the
-  website.
+  join ("PuG", see Guild attributes). Then, where its class can play more than one role, **which
+  roles do you play?** — a menu of its class's roles with the talents' answer ticked, saved as this
+  guild's (`setRoles`, the same two writes a guild's edit makes on the website: the membership and
+  the character itself). Then the usual sign-up menu, which with one role left to play signs them
+  up at once. So their first character, the roles they play and their first sign-up are three
+  picks in Discord, and **the website is never offered where the armory can be asked**: someone
+  who has no character sees that one button and nothing else. `SignupJoinService` does it, through
+  the same `CharactersService.addToGuild` the website uses, so a name that is someone else's
+  character, of the other faction, or on another server of the armory is refused with the same
+  words. **Edit characters** links to the roster for people who have characters already; a version
+  with no armory to ask has **Add on the website** in place of the button.
 - **Late** / **Tentative** → a form for an optional note to the organisers (after the same
   character steps if you hadn't signed up yet). Notes show only to organisers, on the website.
 - **Absent** → no character needed.
