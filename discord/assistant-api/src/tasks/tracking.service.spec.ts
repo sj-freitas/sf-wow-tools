@@ -756,7 +756,7 @@ describe('TrackingService', () => {
     it('gives every character a short link to its page on the site', async () => {
       roster = { '10': [character('Merric', 'Stone')] };
       const [entry] = await service.loadRoster('g1');
-      assert.equal(entry.shortLink, 'https://guildassistant.app/short?c=42');
+      assert.equal(entry.shortLink, 'https://guildassistant.app/short?c=xGty8');
     });
 
     it('gives every character its class and role icons, ready to post', async () => {

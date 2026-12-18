@@ -25,7 +25,7 @@ const character = (
   classIcon: '',
   roleIcons: [],
   armoryLink: null,
-  shortLink: 'https://guildassistant.app/short?c=1',
+  shortLink: 'https://guildassistant.app/short?c=blDEf',
   discordUser,
 });
 

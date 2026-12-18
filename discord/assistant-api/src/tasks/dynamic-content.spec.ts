@@ -325,7 +325,7 @@ describe('{{roster …}} tags', () => {
         classIcon: '',
         roleIcons: [],
         armoryLink: null,
-        shortLink: 'https://guildassistant.app/short?c=1',
+        shortLink: 'https://guildassistant.app/short?c=blDEf',
         attributes: [],
         discordUser: { id: '1', tag: '<@1>', name: 'Ana', displayName: 'Ana', roles: [] },
       },
@@ -350,7 +350,7 @@ describe('{{roster …}} tags', () => {
       classIcon: '',
       roleIcons: [],
       armoryLink: null,
-      shortLink: 'https://guildassistant.app/short?c=1',
+      shortLink: 'https://guildassistant.app/short?c=blDEf',
       attributes: [],
       discordUser: { id: '1', tag: '<@1>', name: 'Ana', displayName: 'Ana', roles: [] },
     };

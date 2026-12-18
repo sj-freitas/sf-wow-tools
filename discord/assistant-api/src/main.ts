@@ -25,7 +25,7 @@ async function bootstrap(): Promise<void> {
   // Old guild addresses (before a rename) redirect to the current one; registered before the
   // backoffice's static files, which are only set up when the app starts listening.
   app.use(app.get(GuildRedirectsService).middleware);
-  // Short links to characters' pages (`/short?c=<n>`), the same way.
+  // Short links to characters' pages (`/short?c=<code>`), the same way.
   app.use(app.get(CharacterShortLinksService).middleware);
   // Render puts one proxy in front: client addresses (for the OAuth rate limits) come from it.
   app.set('trust proxy', 1);

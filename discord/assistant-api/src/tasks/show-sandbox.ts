@@ -60,7 +60,7 @@ export interface ShowRosterEntry extends ShowCharacter {
   discordUser: ShowDiscordUser;
   /** The character's page in the armory (the version's `armoryLink`); null when it has none. */
   armoryLink: string | null;
-  /** The character's page on this site, as a short link: `https://guildassistant.app/short?c=42`. */
+  /** The character's page on this site, as a short link: `https://guildassistant.app/short?c=3Ac3b`. */
   shortLink: string;
 }
 
@@ -268,7 +268,7 @@ const SAMPLE_ROSTER: ShowRosterEntry[] = [
   {
     ...SAMPLE_REACTORS[0].characters[0],
     armoryLink: 'https://armory.example/character/eu/pve/merric',
-    shortLink: 'https://guildassistant.app/short?c=1',
+    shortLink: 'https://guildassistant.app/short?c=blDEf',
     discordUser: {
       id: SAMPLE_REACTORS[0].id,
       tag: SAMPLE_REACTORS[0].tag,
@@ -290,7 +290,7 @@ const SAMPLE_ROSTER: ShowRosterEntry[] = [
     classIcon: '<:i_priest_6f827548:100000000000000103>',
     roleIcons: ['<:r_healer_4c342222:100000000000000104>'],
     armoryLink: 'https://armory.example/character/eu/pve/olga',
-    shortLink: 'https://guildassistant.app/short?c=2',
+    shortLink: 'https://guildassistant.app/short?c=yUf99',
     discordUser: {
       id: SAMPLE_REACTORS[1].id,
       tag: SAMPLE_REACTORS[1].tag,
