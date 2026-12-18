@@ -17,9 +17,10 @@ import { RealtimeService } from '../../realtime/realtime.service';
 import { LootService, type RaidConfigsDto } from './loot.service';
 
 /**
- * The Raid Instance Config tab: each raid's loot system and lockout reset, under
- * `/api/guilds/:guildId/signup/raid-configs`. Anyone in the guild reads them (the event forms
- * offer "Soft-reserve" from them); Officers change them and see the sheets' manager links.
+ * The Raid Instance Config tab: each raid's lockout reset and newest sheets, and the guild's Loot
+ * Systems, under `/api/guilds/:guildId/signup/raid-configs`. Anyone in the guild reads them (the
+ * event form offers the Loot Systems); Officers change the resets and see the sheets' manager
+ * links.
  */
 @Controller('guilds/:guildId/signup/raid-configs')
 @UseGuards(AuthGuard)

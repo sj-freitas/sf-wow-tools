@@ -92,7 +92,7 @@ function makeEvent(over: Partial<EventRow> = {}): EventRow {
     minLevel: null,
     allowedAttributeIds: [],
     raidSize: 40,
-    lootEnabled: false,
+    lootPluginId: null,
     lootSheetId: null,
     lootSheet: null,
     lootReminderMessageId: null,

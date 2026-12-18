@@ -850,13 +850,10 @@
   min-width: 0;
 }
 
-/* "Soft-reserve": the tick box, and one line under it whatever it says, so nothing moves. */
+/* "Soft-reserve": the Loot System picked, and one line under it whatever it says, so nothing moves. */
 .signup-loot {
   display: grid;
   gap: 0.4rem;
-}
-.signup-loot > .field-toggle {
-  justify-self: start;
 }
 .signup-loot-note {
   display: flex;

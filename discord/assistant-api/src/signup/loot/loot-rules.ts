@@ -33,7 +33,7 @@ export function softresRaidOf(
   return version && instanceId !== undefined ? { edition: version.edition, instanceId } : null;
 }
 
-/** Limits of a raid's settings on the Raid Instance Config tab. */
+/** Limits of a Loot System plugin's settings. */
 export const LOOT_LIMITS = {
   softReserves: { min: 1, max: 10 },
   /** Minutes before the raid; a day at most. */
@@ -41,19 +41,55 @@ export const LOOT_LIMITS = {
   remindMinutes: { min: 1, max: 24 * 60 },
 } as const;
 
-/** A raid with no settings saved: no loot system, resetting on Wednesday at 05:00 (EU's). */
-export const DEFAULT_RAID_CONFIG = {
-  lootSystem: 'NONE' as const,
+/** A raid with no settings saved: its lockout resets on Wednesday at 05:00 (EU's). */
+export const DEFAULT_RESET = { resetWeekday: 3, resetTime: '05:00' };
+
+/**
+ * A Loot System plugin's config: a group of soft-reserves with its own settings and the Recurring
+ * Event plugins whose events it covers (Sérgio, 2026-12-18: a main raid on Wednesday and Sunday,
+ * an alt raid on Tuesday in the same instance, each with its own sheet).
+ */
+export interface LootGroupConfig {
+  /** Only softres.it so far. */
+  lootSystem: 'SOFTRES';
+  /** Per character. */
+  softReserves: number;
+  /** The sheet closes this many minutes before the first of its raids in the lockout. */
+  closeMinutes: number;
+  /** This many minutes before each raid, a reply to its post mentions who hasn't reserved. */
+  remindMinutes: number;
+  /** Recurring Event plugins (ids): the events they post use this group. */
+  recurringEventIds: string[];
+}
+
+/** What a new Loot System starts with. */
+export const DEFAULT_LOOT_GROUP: LootGroupConfig = {
+  lootSystem: 'SOFTRES',
   softReserves: 1,
   closeMinutes: 5,
   remindMinutes: 60,
-  resetWeekday: 3,
-  resetTime: '05:00',
+  recurringEventIds: [],
 };
+
+/** A stored config read back (already checked when saved): anything missing is the default's. */
+export function lootGroupConfigOf(config: unknown): LootGroupConfig {
+  const value = (config ?? {}) as Partial<Record<keyof LootGroupConfig, unknown>>;
+  const whole = (raw: unknown, fallback: number) =>
+    typeof raw === 'number' && Number.isInteger(raw) ? raw : fallback;
+  return {
+    lootSystem: 'SOFTRES',
+    softReserves: whole(value.softReserves, DEFAULT_LOOT_GROUP.softReserves),
+    closeMinutes: whole(value.closeMinutes, DEFAULT_LOOT_GROUP.closeMinutes),
+    remindMinutes: whole(value.remindMinutes, DEFAULT_LOOT_GROUP.remindMinutes),
+    recurringEventIds: Array.isArray(value.recurringEventIds)
+      ? value.recurringEventIds.filter((id): id is string => typeof id === 'string')
+      : [],
+  };
+}
 
 /**
  * When the lockout `at` falls in began: the last weekly reset (ISO `weekday` 1-7 at "HH:mm" in
- * `zone`) at or before it. Every event of a raid in one lockout shares its sheet.
+ * `zone`) at or before it. A Loot System's events of a raid in one lockout share its sheet.
  */
 export function lockoutStartOf(at: Date, weekday: number, time: string, zone: string): Date {
   const [hour, minute] = time.split(':').map(Number);

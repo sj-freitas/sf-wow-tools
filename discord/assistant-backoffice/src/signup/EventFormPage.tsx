@@ -72,8 +72,9 @@ export function EventFormPage({
   const [flags, setFlags] = useState<GuildAttribute[]>([]);
   // How many people it is for: what the setup's Autosort fills the groups up to.
   const [raidSize, setRaidSize] = useState<RaidSize>(40);
-  // "Soft-reserve" (on by default), the raids' loot systems, and the event's sheet when it has one.
-  const [lootEnabled, setLootEnabled] = useState(true);
+  // "Soft-reserve": its Loot System (none by default), the guild's Loot Systems and raids, and the
+  // event's sheet when it has one.
+  const [lootPluginId, setLootPluginId] = useState<string | null>(null);
   const raidConfigs = useRaidConfigs(guild.id);
   const [loot, setLoot] = useState<EventLoot | null>(null);
   const [date, setDate] = useState('');
@@ -95,7 +96,7 @@ export function EventFormPage({
     text,
     criteria,
     raidSize,
-    lootEnabled,
+    lootPluginId,
     date,
     time,
     inviteTime,
@@ -138,7 +139,7 @@ export function EventFormPage({
           allowedAttributeIds: event.criteria.allowedAttributeIds,
         });
         setRaidSize(event.raidSize);
-        setLootEnabled(event.lootEnabled);
+        setLootPluginId(event.lootPluginId);
         setLoot(event.loot);
         setDate(event.local.date);
         setTime(event.local.time);
@@ -186,7 +187,7 @@ export function EventFormPage({
             minLevel: criteria.minLevel === '' ? ('' as const) : Number(criteria.minLevel),
             allowedAttributeIds: criteria.allowedAttributeIds,
             raidSize,
-            lootEnabled,
+            lootPluginId,
           }
         : { minLevel: '' as const, allowedAttributeIds: [] }),
       ...(!editing && settings?.isOfficer && channel ? { channel: splitChannelKey(channel) } : {}),
@@ -235,8 +236,8 @@ export function EventFormPage({
         <LootField
           guild={guild}
           configs={raidConfigs}
-          checked={lootEnabled}
-          onChange={setLootEnabled}
+          value={lootPluginId}
+          onChange={setLootPluginId}
           usesCharacters={text.kind === 'CHARACTERS'}
           location={text.location}
           title={text.title}

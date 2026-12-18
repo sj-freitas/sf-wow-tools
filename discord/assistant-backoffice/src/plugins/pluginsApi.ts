@@ -58,8 +58,6 @@ export interface RecurringEventConfig {
   allowedAttributeIds: string[];
   /** How many people each event is for (5, 10, 20 or 40); missing on a plugin saved before sizes = 40. */
   raidSize?: 5 | 10 | 20 | 40;
-  /** "Soft-reserve": its events use their raid's loot system; missing = on. */
-  lootEnabled?: boolean;
 }
 
 /** Professions List (professions' kind, its form is in ../professions): where it posts. */
@@ -81,10 +79,20 @@ export interface ProfessionListenerConfig {
 }
 
 /**
- * Loot System (event sign-ups' kind, its form is in ../signup): nothing of its own, each raid's
- * loot system is set on the Raid Instance Config tab.
+ * Loot System (event sign-ups' kind, its form is in ../signup): a group of soft-reserves on
+ * softres.it, its settings and the Recurring Event plugins whose events use it.
  */
-export type LootSystemConfig = Record<string, never>;
+export interface LootSystemConfig {
+  lootSystem: 'SOFTRES';
+  /** Per character, 1-10. */
+  softReserves: number;
+  /** Minutes before the first of its raids in the lockout, 0-1440. */
+  closeMinutes: number;
+  /** Minutes before each raid, 1-1440. */
+  remindMinutes: number;
+  /** Recurring Event plugin ids. */
+  recurringEventIds: string[];
+}
 
 export interface PluginRun {
   id: string;

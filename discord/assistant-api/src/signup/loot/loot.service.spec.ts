@@ -61,6 +61,7 @@ describe('LootService (the Loot System plugin’s work)', () => {
   let events: Row[];
   let sheets: Row[];
   let configs: Row[];
+  let plugins: Row[];
   let runs: Row[];
   let sent: { channelId: string; message: RichMessage }[];
   let edited: { messageId: string; content: string }[];
@@ -80,7 +81,7 @@ describe('LootService (the Loot System plugin’s work)', () => {
     publishAt: null,
     channelId: 'channel-1',
     messageId: `post-${id}`,
-    lootEnabled: true,
+    lootPluginId: 'main',
     lootSheetId: null,
     lootReminderMessageId: null,
     lootReminderContent: null,
@@ -108,6 +109,16 @@ describe('LootService (the Loot System plugin’s work)', () => {
     character: firstName ? { firstName, lastName } : null,
   });
 
+  /** A Loot System plugin, on unless said otherwise. */
+  const lootSystem = (id: string, name: string, config: Row, enabled = true): Row => ({
+    id,
+    guildId: GUILD.id,
+    kind: 'LOOT_SYSTEM',
+    name,
+    enabled,
+    config: { lootSystem: 'SOFTRES', remindMinutes: 60, recurringEventIds: [], ...config },
+  });
+
   /** An event with its sheet joined, as Prisma's include gives it. */
   const joined = (row: Row): Row => ({
     ...row,
@@ -123,21 +134,16 @@ describe('LootService (the Loot System plugin’s work)', () => {
     refreshed = [];
     made = [];
     reserves = [];
+    // Hyjal resets on Wednesday at 05:00 (the default too).
     configs = [
-      {
-        guildId: GUILD.id,
-        raidName: 'Hyjal Summit',
-        lootSystem: 'SOFTRES',
-        softReserves: 3,
-        closeMinutes: 5,
-        remindMinutes: 60,
-        resetWeekday: 3,
-        resetTime: '05:00',
-      },
+      { guildId: GUILD.id, raidName: 'Hyjal Summit', resetWeekday: 3, resetTime: '05:00' },
     ];
+    // The guild's Loot Systems: the main raid's, with its own settings.
+    plugins = [lootSystem('main', 'Main raid', { softReserves: 3, closeMinutes: 5 })];
     const prisma = {
       guildPlugin: {
-        findMany: () => Promise.resolve([{ id: 'plugin-1', guildId: GUILD.id }]),
+        findMany: ({ where }: { where: Row }) =>
+          Promise.resolve(plugins.filter((p) => matches(p, where))),
         update: () => Promise.resolve({}),
       },
       pluginRun: {
@@ -172,10 +178,10 @@ describe('LootService (the Loot System plugin’s work)', () => {
           where,
           create,
         }: {
-          where: { guildId_raidName_lockoutStartsAt: Row };
+          where: { pluginId_raidName_lockoutStartsAt: Row };
           create: Row;
         }) => {
-          const key = where.guildId_raidName_lockoutStartsAt;
+          const key = where.pluginId_raidName_lockoutStartsAt;
           let sheet = sheets.find((s) => matches(s, key));
           if (!sheet) {
             sheet = {
@@ -264,13 +270,14 @@ describe('LootService (the Loot System plugin’s work)', () => {
         reserves: 3,
         closesAt: at('18:55'),
         ownerDiscordId: 'bot-app-id',
-        note: 'Relic Hunters · Hyjal Summit · lockout of Wed 23 Dec',
+        note: 'Relic Hunters · Main raid · Hyjal Summit · lockout of Wed 23 Dec',
       },
     ]);
     // Its post shows the link; no reminder yet (an hour before).
     assert.ok(refreshed.includes('wed'));
     assert.equal(sent.length, 0);
     assert.match(String(runs[0].result), /Made the Hyjal Summit soft-reserve sheet/);
+    assert.equal(runs[0].pluginId, 'main');
   });
 
   it('shares the sheet with the Sunday raid of the same lockout', async () => {
@@ -282,11 +289,35 @@ describe('LootService (the Loot System plugin’s work)', () => {
     assert.deepEqual(sheets[0].closesAt, at('18:55'));
   });
 
-  it('leaves alone an event of a raid without a loot system, or with Soft-reserve off', async () => {
-    events = [event('ony', { location: "Onyxia's Lair" }), event('off', { lootEnabled: false })];
+  it('keeps an alt raid’s sheet apart from the main raid’s, in the same instance and lockout', async () => {
+    plugins.push(lootSystem('alt', 'Alt raid', { softReserves: 2, closeMinutes: 10 }));
+    // Tuesday 29 Dec, the day before the next reset: the same lockout as Wednesday 23.
+    events.push(event('tue', { lootPluginId: 'alt', startsAt: new Date('2026-12-29T19:00:00Z') }));
+    await service.tick(at('12:00'));
+    assert.equal(sheets.length, 2);
+    const alt = sheets.find((sheet) => sheet.pluginId === 'alt')!;
+    assert.equal(events[1].lootSheetId, alt.id);
+    assert.notEqual(events[0].lootSheetId, alt.id);
+    assert.equal(alt.softReserves, 2);
+    assert.deepEqual(alt.closesAt, new Date('2026-12-29T18:50:00Z'));
+    assert.equal(made[1].note, 'Relic Hunters · Alt raid · Hyjal Summit · lockout of Wed 23 Dec');
+    // Each plugin logs its own sheet.
+    assert.deepEqual(
+      runs.map((run) => run.pluginId),
+      ['main', 'alt'],
+    );
+  });
+
+  it('leaves alone an event that isn’t a raid, uses no Loot System, or a paused one', async () => {
+    plugins.push(lootSystem('paused', 'Paused', { softReserves: 1, closeMinutes: 5 }, false));
+    events = [
+      event('meeting', { title: 'Guild meeting', location: 'Goldshire inn' }),
+      event('none', { lootPluginId: null }),
+      event('paused', { lootPluginId: 'paused' }),
+    ];
     await service.tick(at('12:00'));
     assert.deepEqual(sheets, []);
-    assert.equal(events[0].lootSheetId, null);
+    assert.ok(events.every((e) => e.lootSheetId === null));
   });
 
   it('reminds who hasn’t reserved, keeps it up to date, and closes it', async () => {

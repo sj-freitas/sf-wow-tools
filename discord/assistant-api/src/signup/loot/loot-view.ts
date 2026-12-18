@@ -12,14 +12,14 @@ export interface EventLoot {
 }
 
 /**
- * The sheet an event shows: with "Soft-reserve" ticked, once the worker linked it to its raid's
- * sheet for the lockout and softres.it made it. Null otherwise.
+ * The sheet an event shows: once it uses a Loot System, the worker linked it to that plugin's
+ * sheet for its raid's lockout, and softres.it made it. Null otherwise.
  */
 export const eventLootView = (
-  event: { lootEnabled: boolean; lootSheet: SignupLootSheet | null },
+  event: { lootPluginId: string | null; lootSheet: SignupLootSheet | null },
   now: Date = new Date(),
 ): EventLoot | null =>
-  event.lootEnabled && event.lootSheet?.externalId
+  event.lootPluginId && event.lootSheet?.externalId
     ? {
         raidName: event.lootSheet.raidName,
         url: softresUrl(event.lootSheet.externalId),

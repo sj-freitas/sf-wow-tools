@@ -276,8 +276,8 @@ export class SignupUserEventsService {
       },
       // How many people it is for (raid-size.ts): what the setup's Autosort fills the groups up to.
       raidSize: event.raidSize,
-      // "Soft-reserve" (loot/), and its raid's sheet for the lockout once the worker made it.
-      lootEnabled: event.lootEnabled,
+      // Its Loot System plugin (loot/), and that one's sheet for the lockout once the worker made it.
+      lootPluginId: event.lootPluginId,
       loot: lootDto(event),
       closed: isClosed(event),
       archivedAt: event.archivedAt?.toISOString() ?? null,
@@ -473,16 +473,22 @@ export class SignupUserEventsService {
     // `raidSize`: 5, 10, 20 or 40; left out, 40 when creating and unchanged when editing.
     const raidSize = parseRaidSize(body.raidSize);
     if (typeof raidSize === 'string') throw new BadRequestException(raidSize);
-    // `lootEnabled` ("Soft-reserve"): left out, on when creating and unchanged when editing.
-    if (body.lootEnabled !== undefined && typeof body.lootEnabled !== 'boolean') {
-      throw new BadRequestException('Soft-reserve is on or off.');
+    // `lootPluginId`: a Loot System plugin's id, or null for none; left out, none when creating
+    // and unchanged when editing. Checked against the guild's plugins when saved.
+    const lootPluginId = body.lootPluginId;
+    if (
+      lootPluginId !== undefined &&
+      lootPluginId !== null &&
+      (typeof lootPluginId !== 'string' || !UUID.test(lootPluginId))
+    ) {
+      throw new BadRequestException('Pick one of the guild’s Loot Systems, or none.');
     }
     return {
       publishAt,
       invitesAt,
       criteria,
       raidSize,
-      lootEnabled: body.lootEnabled,
+      lootPluginId,
       title: typeof body.title === 'string' ? body.title : '',
       description: typeof body.description === 'string' ? body.description : '',
       location: typeof body.location === 'string' ? body.location : '',

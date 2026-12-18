@@ -214,7 +214,10 @@ export class PluginsService {
     if (timezoneChanged) data.timezone = ownZone;
     if (input.name !== undefined) data.name = this.parseName(input.name, def.label);
     if (input.config !== undefined) {
-      const config = await def.parseConfig(input.config, await this.context(plugin.guildId));
+      const config = await def.parseConfig(input.config, {
+        ...(await this.context(plugin.guildId)),
+        pluginId: plugin.id,
+      });
       data.config = config as Prisma.InputJsonValue;
       // Somewhere else now: an unfinished clean-up's place means nothing there.
       data.state = {};

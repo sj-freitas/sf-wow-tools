@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import type { SignupLootSheet, SignupLootSystem, SignupRaidConfig } from '@prisma/client';
+import type { SignupLootSheet } from '@prisma/client';
 import { timezoneOfRegion } from '../../config/regions';
 import { PrismaService } from '../../database/prisma.service';
 import { DiscordBotService } from '../../discord/discord-bot.service';
@@ -10,14 +10,15 @@ import { raidOf } from '../../game/raid-scripts/raid-assignments';
 import { GUILD_SELECT, SignupEventsService, type SignupGuild } from '../signup-events.service';
 import { parseTimeOfDay } from '../signup-time';
 import {
-  DEFAULT_RAID_CONFIG,
+  DEFAULT_RESET,
   hasReserved,
   lockoutLabel,
   lockoutStartOf,
-  LOOT_LIMITS,
+  lootGroupConfigOf,
   mustReserve,
   renderReminder,
   softresRaidOf,
+  type LootGroupConfig,
 } from './loot-rules';
 import { SoftresClient, softresAdminUrl, softresUrl, type SoftresReserve } from './softres-client';
 
@@ -25,22 +26,28 @@ const MINUTE = 60_000;
 /** A sheet softres.it refused is tried again after this long. */
 const RETRY_MS = 5 * MINUTE;
 
-/** A raid's settings on the Raid Instance Config tab. */
+/** A Loot System plugin, as the event form offers it and the worker reads it. */
+export interface LootGroupDto extends Omit<LootGroupConfig, 'lootSystem'> {
+  id: string;
+  name: string;
+  /** Paused: it makes no sheets or reminders until resumed. */
+  enabled: boolean;
+}
+
+/** A raid's settings on the Raid Instance Config tab, and its newest sheets. */
 export interface RaidLootConfigDto {
   raidName: string;
   /** softres.it knows the raid, so it can have soft-reserves. */
   softresSupported: boolean;
-  lootSystem: SignupLootSystem;
-  softReserves: number;
-  closeMinutes: number;
-  remindMinutes: number;
   resetWeekday: number;
   resetTime: string;
-  /** Its newest sheet (the lockout of its latest raid), if one was made. */
-  latestSheet: LootSheetDto | null;
+  /** Each Loot System's newest sheet for it (the lockout of its latest raid). */
+  sheets: LootSheetDto[];
 }
 
 export interface LootSheetDto {
+  /** The Loot System's name. */
+  group: string;
   /** The lockout's first day, "Wed 23 Dec". */
   lockout: string;
   /** The sheet on softres.it; null until it is made. */
@@ -54,27 +61,34 @@ export interface LootSheetDto {
   error: string | null;
 }
 
-/** What the Raid Instance Config tab and the event forms read. */
+/** What the Raid Instance Config tab and the event form read. */
 export interface RaidConfigsDto {
-  /** The guild has the Loot System plugin on: nothing happens without it. */
-  pluginOn: boolean;
   canEdit: boolean;
+  /** The guild's Loot System plugins, oldest first: what an event can use. */
+  groups: LootGroupDto[];
   raids: RaidLootConfigDto[];
 }
 
+/** A Loot System plugin the worker works for. */
+interface LootGroup extends LootGroupConfig {
+  id: string;
+  name: string;
+}
+
 /**
- * The loot system (the Loot System plugin): each raid's settings (the Raid Instance Config tab),
- * and the worker's part, each minute for every guild with the plugin on:
+ * The loot system (Loot System plugins, each a group of soft-reserves with its own settings): the
+ * raids' lockout resets (the Raid Instance Config tab), and the worker's part, each minute for
+ * every guild with a Loot System on:
  *
- * 1. links each upcoming event with "Soft-reserve" ticked to its raid's sheet for the lockout
- *    (one per raid and lockout, shared by its events), which closes `closeMinutes` before the
- *    first of them;
+ * 1. links each upcoming event that uses a Loot System to that plugin's sheet for its raid's
+ *    lockout (one per plugin, raid and lockout, shared by its events), which closes
+ *    `closeMinutes` before the first of them;
  * 2. makes the sheets on softres.it that aren't made yet (it locks itself at the closing time);
  * 3. once a sheet closes, shows it on its events' posts;
  * 4. `remindMinutes` before each event, replies to its sign-up post mentioning who still has to
  *    reserve, and keeps that reply up to date as they do, until the sheet closes.
  *
- * What it does is logged as the plugin's runs.
+ * What it does is logged as the runs of the plugin it does it for.
  */
 @Injectable()
 export class LootService {
@@ -95,105 +109,100 @@ export class LootService {
 
   // ---- Raid Instance Config ----
 
-  async pluginOn(guildId: string): Promise<boolean> {
-    return (
-      (await this.prisma.guildPlugin.count({
-        where: { guildId, kind: 'LOOT_SYSTEM', enabled: true },
-      })) > 0
-    );
+  /** The guild's Loot System plugins, oldest first. */
+  async groups(guildId: string): Promise<LootGroupDto[]> {
+    const plugins = await this.prisma.guildPlugin.findMany({
+      where: { guildId, kind: 'LOOT_SYSTEM' },
+      select: { id: true, name: true, enabled: true, config: true },
+      orderBy: { createdAt: 'asc' },
+    });
+    return plugins.map((plugin) => {
+      const { softReserves, closeMinutes, remindMinutes, recurringEventIds } = lootGroupConfigOf(
+        plugin.config,
+      );
+      return {
+        id: plugin.id,
+        name: plugin.name,
+        enabled: plugin.enabled,
+        softReserves,
+        closeMinutes,
+        remindMinutes,
+        recurringEventIds,
+      };
+    });
   }
 
-  /** Every raid of the guild's game version, with its settings (or the defaults) and newest sheet. */
+  /**
+   * Every raid of the guild's game version, with its lockout reset (or the default) and each Loot
+   * System's newest sheet for it; and the Loot Systems, for the event form.
+   */
   async raidConfigs(guildId: string, officer: boolean): Promise<RaidConfigsDto> {
     const guild = await this.findGuild(guildId);
     const zone = timezoneOfRegion(guild.region);
     const raids = getGame(guild.gameVersion)?.raids ?? [];
-    const [rows, sheets, pluginOn] = await Promise.all([
+    const [rows, sheets, groups] = await Promise.all([
       this.prisma.signupRaidConfig.findMany({ where: { guildId } }),
       this.prisma.signupLootSheet.findMany({
         where: { guildId },
         orderBy: { lockoutStartsAt: 'desc' },
-        distinct: ['raidName'],
+        distinct: ['raidName', 'pluginId'],
       }),
-      this.pluginOn(guildId),
+      this.groups(guildId),
     ]);
     const now = new Date();
     return {
-      pluginOn,
       canEdit: officer,
+      groups,
       raids: raids.map((raid) => {
         const row = rows.find((r) => r.raidName === raid.name);
-        const sheet = sheets.find((s) => s.raidName === raid.name);
         return {
           raidName: raid.name,
           softresSupported: softresRaidOf(guild.gameVersion, raid.name) !== null,
-          lootSystem: row?.lootSystem ?? DEFAULT_RAID_CONFIG.lootSystem,
-          softReserves: row?.softReserves ?? DEFAULT_RAID_CONFIG.softReserves,
-          closeMinutes: row?.closeMinutes ?? DEFAULT_RAID_CONFIG.closeMinutes,
-          remindMinutes: row?.remindMinutes ?? DEFAULT_RAID_CONFIG.remindMinutes,
-          resetWeekday: row?.resetWeekday ?? DEFAULT_RAID_CONFIG.resetWeekday,
-          resetTime: row?.resetTime ?? DEFAULT_RAID_CONFIG.resetTime,
-          latestSheet: sheet
-            ? {
-                lockout: lockoutLabel(sheet.lockoutStartsAt, zone),
-                url: sheet.externalId ? softresUrl(sheet.externalId) : null,
-                adminUrl:
-                  officer && sheet.externalId && sheet.adminToken
-                    ? softresAdminUrl(sheet.externalId, sheet.adminToken)
-                    : null,
-                softReserves: sheet.softReserves,
-                closesAt: sheet.closesAt.toISOString(),
-                closed: sheet.closedShown || sheet.closesAt <= now,
-                error: sheet.error,
-              }
-            : null,
+          resetWeekday: row?.resetWeekday ?? DEFAULT_RESET.resetWeekday,
+          resetTime: row?.resetTime ?? DEFAULT_RESET.resetTime,
+          // A removed Loot System's sheets stay in the table, unshown.
+          sheets: groups.flatMap((group) => {
+            const sheet = sheets.find((s) => s.raidName === raid.name && s.pluginId === group.id);
+            return sheet
+              ? [
+                  {
+                    group: group.name,
+                    lockout: lockoutLabel(sheet.lockoutStartsAt, zone),
+                    url: sheet.externalId ? softresUrl(sheet.externalId) : null,
+                    adminUrl:
+                      officer && sheet.externalId && sheet.adminToken
+                        ? softresAdminUrl(sheet.externalId, sheet.adminToken)
+                        : null,
+                    softReserves: sheet.softReserves,
+                    closesAt: sheet.closesAt.toISOString(),
+                    closed: sheet.closedShown || sheet.closesAt <= now,
+                    error: sheet.error,
+                  },
+                ]
+              : [];
+          }),
         };
       }),
     };
   }
 
   /**
-   * Saves a raid's settings (Officers). They apply to the sheets made from then on; a sheet
-   * already made keeps its soft-reserves and closing time.
+   * Saves when a raid's lockout resets (Officers). It applies to the sheets made from then on; a
+   * sheet already made keeps its lockout.
    */
   async saveRaidConfig(guildId: string, raidName: string, body: Record<string, unknown>) {
     const guild = await this.findGuild(guildId);
     const raid = (getGame(guild.gameVersion)?.raids ?? []).find((r) => r.name === raidName);
     if (!raid) throw new BadRequestException('That raid is not one of the game version’s.');
-    const lootSystem = body.lootSystem;
-    if (lootSystem !== 'NONE' && lootSystem !== 'SOFTRES') {
-      throw new BadRequestException('Pick a loot system.');
+    const weekday =
+      typeof body.resetWeekday === 'string' ? Number(body.resetWeekday) : body.resetWeekday;
+    if (typeof weekday !== 'number' || !Number.isInteger(weekday) || weekday < 1 || weekday > 7) {
+      throw new BadRequestException('Pick the day the lockout resets.');
     }
-    if (lootSystem === 'SOFTRES' && !softresRaidOf(guild.gameVersion, raid.name)) {
-      throw new BadRequestException(`softres.it doesn’t have ${raid.name}.`);
-    }
-    const whole = (value: unknown, label: string, limits: { min: number; max: number }) => {
-      const number = typeof value === 'string' ? Number(value) : value;
-      if (
-        typeof number !== 'number' ||
-        !Number.isInteger(number) ||
-        number < limits.min ||
-        number > limits.max
-      ) {
-        throw new BadRequestException(`${label} goes from ${limits.min} to ${limits.max}.`);
-      }
-      return number;
-    };
-    const softReserves = whole(body.softReserves, 'Soft-reserves', LOOT_LIMITS.softReserves);
-    const closeMinutes = whole(body.closeMinutes, 'Closing', LOOT_LIMITS.closeMinutes);
-    const remindMinutes = whole(body.remindMinutes, 'The reminder', LOOT_LIMITS.remindMinutes);
-    const resetWeekday = whole(body.resetWeekday, 'The reset day', { min: 1, max: 7 });
     const time = typeof body.resetTime === 'string' ? parseTimeOfDay(body.resetTime) : null;
     if (!time) throw new BadRequestException('Write the reset time as HH:mm, for example 05:00.');
     const resetTime = `${String(time.hour).padStart(2, '0')}:${String(time.minute).padStart(2, '0')}`;
-    const data = {
-      lootSystem,
-      softReserves,
-      closeMinutes,
-      remindMinutes,
-      resetWeekday,
-      resetTime,
-    } satisfies Partial<SignupRaidConfig>;
+    const data = { resetWeekday: weekday, resetTime };
     await this.prisma.signupRaidConfig.upsert({
       where: { guildId_raidName: { guildId, raidName: raid.name } },
       create: { guildId, raidName: raid.name, ...data },
@@ -203,77 +212,95 @@ export class LootService {
 
   // ---- the worker ----
 
-  /** One pass over every guild with the Loot System plugin on. Never throws. */
+  /** One pass over every guild with a Loot System on. Never throws. */
   async tick(now: Date = new Date()): Promise<void> {
-    let plugins: { id: string; guildId: string }[];
+    let plugins: { id: string; guildId: string; name: string; config: unknown }[];
     try {
       plugins = await this.prisma.guildPlugin.findMany({
         where: { kind: 'LOOT_SYSTEM', enabled: true },
-        select: { id: true, guildId: true },
+        select: { id: true, guildId: true, name: true, config: true },
         orderBy: { createdAt: 'asc' },
       });
     } catch (error) {
       this.logger.warn(`Loot tick failed: ${String(error)}`);
       return;
     }
-    // One plugin per guild does the work (and gets the log), should there be two.
-    const byGuild = new Map<string, string>();
-    for (const plugin of plugins)
-      if (!byGuild.has(plugin.guildId)) byGuild.set(plugin.guildId, plugin.id);
-    for (const [guildId, pluginId] of byGuild) {
+    const byGuild = new Map<string, Map<string, LootGroup>>();
+    for (const plugin of plugins) {
+      const groups = byGuild.get(plugin.guildId) ?? new Map<string, LootGroup>();
+      groups.set(plugin.id, {
+        id: plugin.id,
+        name: plugin.name,
+        ...lootGroupConfigOf(plugin.config),
+      });
+      byGuild.set(plugin.guildId, groups);
+    }
+    for (const [guildId, groups] of byGuild) {
       try {
-        await this.tickGuild(guildId, pluginId, now);
+        await this.tickGuild(guildId, groups, now);
       } catch (error) {
         this.logger.warn(`Loot tick of guild ${guildId} failed: ${String(error)}`);
       }
     }
   }
 
-  async tickGuild(guildId: string, pluginId: string, now: Date): Promise<void> {
+  /** One guild's pass, for its Loot Systems that are on (by plugin id). */
+  async tickGuild(guildId: string, groups: Map<string, LootGroup>, now: Date): Promise<void> {
     const guild = await this.findGuild(guildId);
     const zone = timezoneOfRegion(guild.region);
-    const configs = new Map(
-      (
-        await this.prisma.signupRaidConfig.findMany({ where: { guildId, lootSystem: 'SOFTRES' } })
-      ).map((config) => [config.raidName, config]),
+    const resets = new Map(
+      (await this.prisma.signupRaidConfig.findMany({ where: { guildId } })).map((config) => [
+        config.raidName,
+        config,
+      ]),
     );
     // Events whose sign-up posts need drawing again (a link appeared, it closed).
     const touched = new Set<string>();
-    await this.linkEvents(guild, zone, configs, now, touched, pluginId);
-    await this.makeSheets(guild, zone, now, touched, pluginId);
-    await this.closeSheets(guildId, zone, now, touched, pluginId);
-    await this.remind(guildId, configs, now, pluginId);
+    await this.linkEvents(guild, zone, groups, resets, now, touched);
+    await this.makeSheets(guild, zone, groups, now, touched);
+    await this.closeSheets(guildId, zone, groups, now, touched);
+    await this.remind(guildId, groups, now);
     for (const eventId of touched) this.events.refresh(eventId);
     await Promise.all([...touched].map((eventId) => this.events.settled(eventId)));
   }
 
-  /** Step 1: each upcoming event with "Soft-reserve" ticked gets its raid's sheet for the lockout. */
+  /**
+   * Step 1: each upcoming event that uses a Loot System gets that plugin's sheet for its raid's
+   * lockout.
+   */
   private async linkEvents(
     guild: SignupGuild,
     zone: string,
-    configs: Map<string, SignupRaidConfig>,
+    groups: Map<string, LootGroup>,
+    resets: Map<string, { resetWeekday: number; resetTime: string }>,
     now: Date,
     touched: Set<string>,
-    pluginId: string,
   ): Promise<void> {
     const raids = getGame(guild.gameVersion)?.raids;
     const events = await this.prisma.signupEvent.findMany({
       where: {
         guildId: guild.id,
-        lootEnabled: true,
+        lootPluginId: { in: [...groups.keys()] },
         kind: 'CHARACTERS',
         archivedAt: null,
         publishAt: null,
         startsAt: { gt: now },
       },
-      select: { id: true, title: true, location: true, startsAt: true, lootSheet: true },
+      select: {
+        id: true,
+        title: true,
+        location: true,
+        startsAt: true,
+        lootPluginId: true,
+        lootSheet: true,
+      },
       orderBy: { startsAt: 'asc' },
     });
     for (const event of events) {
+      const group = groups.get(event.lootPluginId!)!;
       const raid = raidOf(raids, event.location, event.title);
-      const config = raid ? configs.get(raid.name) : undefined;
-      if (!raid || !config || !softresRaidOf(guild.gameVersion, raid.name)) {
-        // Its raid has no loot system (any more): a sheet still open stops showing on it.
+      if (!raid || !softresRaidOf(guild.gameVersion, raid.name)) {
+        // Not a raid softres.it has (any more): a sheet still open stops showing on it.
         if (event.lootSheet && !event.lootSheet.closedShown) {
           await this.prisma.signupEvent.update({
             where: { id: event.id },
@@ -283,33 +310,36 @@ export class LootService {
         }
         continue;
       }
+      const reset = resets.get(raid.name) ?? DEFAULT_RESET;
       const lockoutStartsAt = lockoutStartOf(
         event.startsAt,
-        config.resetWeekday,
-        config.resetTime,
+        reset.resetWeekday,
+        reset.resetTime,
         zone,
       );
-      const closesAt = new Date(event.startsAt.getTime() - config.closeMinutes * MINUTE);
+      const closesAt = new Date(event.startsAt.getTime() - group.closeMinutes * MINUTE);
       let sheet = event.lootSheet;
       if (
         !sheet ||
+        sheet.pluginId !== group.id ||
         sheet.raidName !== raid.name ||
         sheet.lockoutStartsAt.getTime() !== lockoutStartsAt.getTime()
       ) {
         sheet = await this.prisma.signupLootSheet.upsert({
           where: {
-            guildId_raidName_lockoutStartsAt: {
-              guildId: guild.id,
+            pluginId_raidName_lockoutStartsAt: {
+              pluginId: group.id,
               raidName: raid.name,
               lockoutStartsAt,
             },
           },
           create: {
             guildId: guild.id,
+            pluginId: group.id,
             raidName: raid.name,
             lockoutStartsAt,
             system: 'SOFTRES',
-            softReserves: config.softReserves,
+            softReserves: group.softReserves,
             closesAt,
           },
           update: {},
@@ -322,7 +352,7 @@ export class LootService {
       }
       // A raid of the lockout earlier than the sheet's closing time: it closes before that one.
       if (!sheet.closedShown && sheet.closesAt > now && closesAt < sheet.closesAt) {
-        await this.moveClosing(sheet, closesAt, zone, touched, pluginId);
+        await this.moveClosing(sheet, closesAt, zone, touched);
       }
     }
   }
@@ -332,7 +362,6 @@ export class LootService {
     closesAt: Date,
     zone: string,
     touched: Set<string>,
-    pluginId: string,
   ): Promise<void> {
     const started = Date.now();
     await this.prisma.signupLootSheet.update({ where: { id: sheet.id }, data: { closesAt } });
@@ -348,7 +377,7 @@ export class LootService {
     } catch (error) {
       // The posts and the reminder still close on time; only softres.it locks it later.
       await this.log(
-        pluginId,
+        sheet.pluginId,
         started,
         `Could not move the ${sheet.raidName} sheet’s closing time (lockout of ${lockoutLabel(sheet.lockoutStartsAt, zone)}) on softres.it.`,
         error instanceof Error ? error.message : String(error),
@@ -360,18 +389,24 @@ export class LootService {
   private async makeSheets(
     guild: SignupGuild,
     zone: string,
+    groups: Map<string, LootGroup>,
     now: Date,
     touched: Set<string>,
-    pluginId: string,
   ): Promise<void> {
     const pending = await this.prisma.signupLootSheet.findMany({
-      where: { guildId: guild.id, externalId: null, closesAt: { gt: now } },
+      where: {
+        guildId: guild.id,
+        pluginId: { in: [...groups.keys()] },
+        externalId: null,
+        closesAt: { gt: now },
+      },
       include: { events: { select: { id: true } } },
     });
     for (const sheet of pending) {
       if (sheet.error && sheet.updatedAt.getTime() > now.getTime() - RETRY_MS) continue;
       const softres = softresRaidOf(guild.gameVersion, sheet.raidName);
       if (!softres) continue;
+      const group = groups.get(sheet.pluginId)!;
       const lockout = lockoutLabel(sheet.lockoutStartsAt, zone);
       const started = Date.now();
       try {
@@ -381,7 +416,7 @@ export class LootService {
           reserves: sheet.softReserves,
           closesAt: sheet.closesAt,
           ownerDiscordId: this.ownerDiscordId,
-          note: `${guild.name} · ${sheet.raidName} · lockout of ${lockout}`,
+          note: `${guild.name} · ${group.name} · ${sheet.raidName} · lockout of ${lockout}`,
         });
         const { count } = await this.prisma.signupLootSheet.updateMany({
           where: { id: sheet.id, externalId: null },
@@ -390,7 +425,7 @@ export class LootService {
         if (count === 0) continue;
         for (const event of sheet.events) touched.add(event.id);
         await this.log(
-          pluginId,
+          sheet.pluginId,
           started,
           `Made the ${sheet.raidName} soft-reserve sheet for the lockout of ${lockout}: ${softresUrl(made.id)}`,
         );
@@ -403,7 +438,7 @@ export class LootService {
         });
         if (reason !== sheet.error) {
           await this.log(
-            pluginId,
+            sheet.pluginId,
             started,
             `Could not make the ${sheet.raidName} soft-reserve sheet (lockout of ${lockout}); trying again in 5 minutes.`,
             reason,
@@ -417,12 +452,17 @@ export class LootService {
   private async closeSheets(
     guildId: string,
     zone: string,
+    groups: Map<string, LootGroup>,
     now: Date,
     touched: Set<string>,
-    pluginId: string,
   ): Promise<void> {
     const closing = await this.prisma.signupLootSheet.findMany({
-      where: { guildId, closedShown: false, closesAt: { lte: now } },
+      where: {
+        guildId,
+        pluginId: { in: [...groups.keys()] },
+        closedShown: false,
+        closesAt: { lte: now },
+      },
       include: { events: { select: { id: true } } },
     });
     for (const sheet of closing) {
@@ -434,7 +474,7 @@ export class LootService {
       if (count === 0 || !sheet.externalId) continue;
       for (const event of sheet.events) touched.add(event.id);
       await this.log(
-        pluginId,
+        sheet.pluginId,
         Date.now(),
         `Closed the ${sheet.raidName} soft-reserves (lockout of ${lockoutLabel(sheet.lockoutStartsAt, zone)}).`,
       );
@@ -446,16 +486,11 @@ export class LootService {
    * until its sheet closes: posted once (mentioning who hasn't reserved), then edited as people
    * reserve (edits never ping), and a last time when the sheet closes.
    */
-  private async remind(
-    guildId: string,
-    configs: Map<string, SignupRaidConfig>,
-    now: Date,
-    pluginId: string,
-  ): Promise<void> {
+  private async remind(guildId: string, groups: Map<string, LootGroup>, now: Date): Promise<void> {
     const events = await this.prisma.signupEvent.findMany({
       where: {
         guildId,
-        lootEnabled: true,
+        lootPluginId: { in: [...groups.keys()] },
         archivedAt: null,
         messageId: { not: null },
         lootReminderFinal: false,
@@ -480,10 +515,10 @@ export class LootService {
     for (const event of events) {
       const sheet = event.lootSheet!;
       const closed = sheet.closedShown || sheet.closesAt <= now;
+      const group = groups.get(sheet.pluginId);
       if (!event.lootReminderMessageId) {
-        const config = configs.get(sheet.raidName);
-        if (closed || !config) continue;
-        if (now.getTime() < event.startsAt.getTime() - config.remindMinutes * MINUTE) continue;
+        if (closed || !group) continue;
+        if (now.getTime() < event.startsAt.getTime() - group.remindMinutes * MINUTE) continue;
       }
       const externalId = sheet.externalId!;
       if (!reserves.has(externalId)) {
@@ -536,7 +571,7 @@ export class LootService {
         missing,
       });
       if (!event.lootReminderMessageId) {
-        await this.postReminder(event, content, missing.length, pluginId);
+        await this.postReminder(event, content, missing.length, sheet.pluginId);
       } else if (content !== event.lootReminderContent) {
         try {
           await this.discord.editRichMessage(event.channelId, event.lootReminderMessageId, {

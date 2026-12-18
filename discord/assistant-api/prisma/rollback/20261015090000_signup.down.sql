@@ -4,10 +4,11 @@
 -- 20261019090000_signup_raid_roles, 20261202120000_signup_criteria,
 -- 20261214120000_signup_blessings, 20261214170000_signup_raid_size,
 -- 20261215170000_signup_setup_bench, 20261215190000_signup_assignment_notes,
--- 20261216120000_signup_assignment_marker, 20261217120000_signup_teams and
--- 20261218160000_signup_loot. Outside the signup_* tables it only removes the guilds' Recurring
--- Event and Loot System plugins (sign-ups' plugin kinds); the RECURRING_EVENT and LOOT_SYSTEM
--- values of plugin_kind stay, unused (Postgres can't drop an enum value).
+-- 20261216120000_signup_assignment_marker, 20261217120000_signup_teams,
+-- 20261218160000_signup_loot and 20261218180000_signup_loot_groups. Outside the signup_* tables
+-- it only removes the guilds' Recurring Event and Loot System plugins (sign-ups' plugin kinds);
+-- the RECURRING_EVENT and LOOT_SYSTEM values of plugin_kind stay, unused (Postgres can't drop an
+-- enum value).
 --
 -- Run it (with DATABASE_URL set) from discord/assistant-api:
 --   npx prisma db execute --file prisma/rollback/20261015090000_signup.down.sql
@@ -50,7 +51,8 @@ DELETE FROM "_prisma_migrations"
     '20261215190000_signup_assignment_notes',
     '20261216120000_signup_assignment_marker',
     '20261217120000_signup_teams',
-    '20261218160000_signup_loot'
+    '20261218160000_signup_loot',
+    '20261218180000_signup_loot_groups'
   );
 
 COMMIT;

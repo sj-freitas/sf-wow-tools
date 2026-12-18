@@ -13,23 +13,16 @@ import { errorText } from './labels';
 import {
   fetchRaidConfigs,
   saveRaidConfig,
+  type LootSheet,
   type RaidConfigs,
   type RaidLootConfig,
   type RaidLootConfigInput,
 } from './signupApi';
 
-/** What the API takes (its loot-rules.ts `LOOT_LIMITS`). */
-const LIMITS = {
-  softReserves: { min: 1, max: 10 },
-  closeMinutes: { min: 0, max: 1440 },
-  remindMinutes: { min: 1, max: 1440 },
-};
-
 /**
- * `/signup/raids`, the Raid Instance Config tab (Officers): each raid of the guild's game version
- * and its loot system, for now none or soft-reserves on softres.it, with how many per character,
- * when the sheet closes and the reminder goes out, and when the raid's lockout resets (its events
- * in one lockout share a sheet). Nothing here is used while the Loot System plugin is off.
+ * `/signup/raids`, the Raid Instance Config tab (Officers): each raid of the guild's game version,
+ * when its lockout resets (a Loot System's events in one lockout share a sheet), and each Loot
+ * System's newest sheet for it. The soft-reserve settings are on each Loot System plugin.
  */
 export function RaidConfigPage({ guild, timezone }: { guild: Guild; timezone: string }) {
   const [configs, setConfigs] = useState<RaidConfigs | null>(null);
@@ -49,7 +42,7 @@ export function RaidConfigPage({ guild, timezone }: { guild: Guild; timezone: st
           <h3 className="field-label">
             Raid Instance Config
             <Help>
-              Each raid’s settings, used by its events. Events pick their raid from their location,
+              Each raid’s lockout, used by its events. Events pick their raid from their location,
               then their name.
             </Help>
           </h3>
@@ -63,12 +56,19 @@ export function RaidConfigPage({ guild, timezone }: { guild: Guild; timezone: st
         )
       ) : (
         <>
-          {!configs.pluginOn && (
-            <p className="muted">
-              The Loot System plugin is off: nothing here is used until it is added on the{' '}
-              <Link to={guildPath(guild, 'plugins')}>Plugins</Link> tab.
-            </p>
-          )}
+          <p className="muted">
+            {configs.groups.length === 0 ? (
+              <>
+                No Loot System yet: add one on the{' '}
+                <Link to={guildPath(guild, 'plugins')}>Plugins</Link> tab for soft-reserves.
+              </>
+            ) : (
+              <>
+                Soft-reserves, their closing and reminder are set on each Loot System on the{' '}
+                <Link to={guildPath(guild, 'plugins')}>Plugins</Link> tab.
+              </>
+            )}
+          </p>
           {configs.raids.length === 0 && (
             <p className="empty">This game version has no raids the Guild Assistant knows yet.</p>
           )}
@@ -88,7 +88,7 @@ export function RaidConfigPage({ guild, timezone }: { guild: Guild; timezone: st
   );
 }
 
-/** A raid's settings, saved on their own. */
+/** A raid's lockout reset, saved on its own, and its Loot Systems' newest sheets. */
 function RaidCard({
   guild,
   raid,
@@ -103,10 +103,6 @@ function RaidCard({
   onSaved: () => void;
 }) {
   const saved: RaidLootConfigInput = {
-    lootSystem: raid.lootSystem,
-    softReserves: raid.softReserves,
-    closeMinutes: raid.closeMinutes,
-    remindMinutes: raid.remindMinutes,
     resetWeekday: raid.resetWeekday,
     resetTime: raid.resetTime,
   };
@@ -116,8 +112,6 @@ function RaidCard({
   const [error, setError] = useState<string | null>(null);
   const set = (patch: Partial<RaidLootConfigInput>) => setValue({ ...value, ...patch });
   const changed = JSON.stringify(value) !== savedValue;
-  // The soft-reserve fields, locked (not hidden) while the raid has no loot system: nothing moves.
-  const locked = !canEdit || value.lootSystem === 'NONE';
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -133,84 +127,25 @@ function RaidCard({
       .finally(() => setSaving(false));
   };
 
-  const number = (key: keyof typeof LIMITS) => (
-    <input
-      type="number"
-      inputMode="numeric"
-      min={LIMITS[key].min}
-      max={LIMITS[key].max}
-      step={1}
-      value={value[key]}
-      disabled={locked}
-      required
-      onChange={(e) => set({ [key]: Number(e.target.value) })}
-    />
-  );
-
-  const sheet = raid.latestSheet;
   return (
     <form className="task-card" onSubmit={submit}>
       <div className="card-head">
         <strong className="card-name">{raid.raidName}</strong>
       </div>
       <div className="raid-config-fields">
-        <label className="field">
-          Loot system
-          <Select
-            value={value.lootSystem}
-            onChange={(v) => set({ lootSystem: v as RaidLootConfigInput['lootSystem'] })}
-            disabled={!canEdit}
-          >
-            <option value="NONE">None</option>
-            <option value="SOFTRES" disabled={!raid.softresSupported}>
-              Soft-reserve on softres.it
-            </option>
-          </Select>
-          <small>
-            {raid.softresSupported ? 'Only softres.it so far.' : 'softres.it doesn’t have it yet.'}
-          </small>
-        </label>
-        <label className="field">
-          Soft-reserves
-          {number('softReserves')}
-          <small>Per character.</small>
-        </label>
-        <label className="field">
-          <span className="field-label">
-            Closes
-            <Help>
-              Minutes before the raid’s first event of the lockout. softres.it locks the sheet then;
-              the post says it closed.
-            </Help>
-          </span>
-          {number('closeMinutes')}
-          <small>Minutes before the raid.</small>
-        </label>
-        <label className="field">
-          <span className="field-label">
-            Reminder
-            <Help>
-              Minutes before each event, the bot replies to its post mentioning who signed up and
-              hasn’t reserved (the bench too, and the late or tentative once they are in the raid
-              setup), and updates that reply as they do, until the sheet closes.
-            </Help>
-          </span>
-          {number('remindMinutes')}
-          <small>Minutes before the raid.</small>
-        </label>
         <div className="field">
           <span className="field-label">
             Lockout resets
             <Help>
-              In server time. The raid’s events between two resets share one sheet, so a raid that
-              carries on another day keeps its reserves.
+              In server time. A Loot System’s events of this raid between two resets share one
+              sheet, so a raid that carries on another day keeps its reserves.
             </Help>
           </span>
           <div className="raid-config-reset">
             <Select
               value={value.resetWeekday}
               onChange={(v) => set({ resetWeekday: Number(v) })}
-              disabled={locked}
+              disabled={!canEdit}
               aria-label="Reset day"
             >
               {WEEKDAYS.map((day, index) => (
@@ -223,38 +158,28 @@ function RaidCard({
               type="time"
               aria-label="Reset time"
               value={value.resetTime}
-              disabled={locked}
+              disabled={!canEdit}
               required
               onChange={(e) => set({ resetTime: e.target.value })}
             />
           </div>
-          <small>Server time.</small>
+          <small>
+            {raid.softresSupported
+              ? 'Server time. softres.it has this raid.'
+              : 'Server time. softres.it doesn’t have this raid yet.'}
+          </small>
         </div>
       </div>
-      {/* Its latest sheet: changes only when the bot makes or closes one, never as you type. */}
+      {/* Each Loot System's newest sheet: changes only when the bot makes or closes one, never
+          as you type. */}
       <div className="muted card-meta raid-config-sheet">
-        {sheet?.url ? (
-          <>
-            Lockout of {sheet.lockout}:{' '}
-            <a href={sheet.url} target="_blank" rel="noreferrer">
-              sheet
-            </a>
-            {sheet.adminUrl && (
-              <>
-                {' · '}
-                <a href={sheet.adminUrl} target="_blank" rel="noreferrer">
-                  manage it
-                </a>
-              </>
-            )}
-            {' · '}
-            {sheet.closed
-              ? 'closed'
-              : `${sheet.softReserves} per character, closes ${formatWhen(sheet.closesAt, timezone)}`}
-          </>
-        ) : (
-          sheetText(sheet)
-        )}
+        {raid.sheets.length === 0
+          ? 'No sheet yet: one is made once an event of this raid uses a Loot System.'
+          : raid.sheets.map((sheet) => (
+              <div key={`${sheet.group}-${sheet.lockout}`}>
+                <SheetLine sheet={sheet} timezone={timezone} />
+              </div>
+            ))}
       </div>
       {canEdit && (
         <div className="form-actions">
@@ -268,10 +193,37 @@ function RaidCard({
   );
 }
 
-/** Its latest sheet in words, before it has a link: none yet, or softres.it hasn't made it. */
-function sheetText(sheet: RaidLootConfig['latestSheet']): string {
-  if (!sheet) return 'No sheet yet: one is made once an event of this raid ticks Soft-reserve.';
-  return sheet.error
-    ? `Lockout of ${sheet.lockout}: softres.it hasn’t made the sheet yet (${sheet.error}).`
-    : `Lockout of ${sheet.lockout}: the sheet is being made.`;
+/** A Loot System's sheet in one line: its links, or why it has none yet. */
+function SheetLine({ sheet, timezone }: { sheet: LootSheet; timezone: string }) {
+  const head = `${sheet.group}, lockout of ${sheet.lockout}: `;
+  if (!sheet.url) {
+    return (
+      <>
+        {head}
+        {sheet.error
+          ? `softres.it hasn’t made the sheet yet (${sheet.error}).`
+          : 'the sheet is being made.'}
+      </>
+    );
+  }
+  return (
+    <>
+      {head}
+      <a href={sheet.url} target="_blank" rel="noreferrer">
+        sheet
+      </a>
+      {sheet.adminUrl && (
+        <>
+          {' · '}
+          <a href={sheet.adminUrl} target="_blank" rel="noreferrer">
+            manage it
+          </a>
+        </>
+      )}
+      {' · '}
+      {sheet.closed
+        ? 'closed'
+        : `${sheet.softReserves} per character, closes ${formatWhen(sheet.closesAt, timezone)}`}
+    </>
+  );
 }

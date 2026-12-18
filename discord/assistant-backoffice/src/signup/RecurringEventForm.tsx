@@ -59,9 +59,11 @@ export function RecurringEventForm({
   });
   // How many people each event is for (a plugin saved before sizes: 40).
   const [raidSize, setRaidSize] = useState<RaidSize>(config?.raidSize ?? 40);
-  // "Soft-reserve" for each event it posts (a plugin saved before it: on), and the raids' systems.
-  const [lootEnabled, setLootEnabled] = useState(config?.lootEnabled ?? true);
+  // The Loot System that covers it (its events use that one's soft-reserves): set on that plugin.
   const raidConfigs = useRaidConfigs(guild.id);
+  const lootPluginId =
+    raidConfigs?.groups.find((group) => editing && group.recurringEventIds.includes(editing.id))
+      ?.id ?? null;
   const [flags, setFlags] = useState<GuildAttribute[]>([]);
   useEffect(() => {
     fetchAttributes(guild.id)
@@ -114,7 +116,6 @@ export function RecurringEventForm({
                 minLevel: criteria.minLevel === '' ? null : Number(criteria.minLevel),
                 allowedAttributeIds: criteria.allowedAttributeIds,
                 raidSize,
-                lootEnabled,
               }
             : { minLevel: null, allowedAttributeIds: [] }),
         },
@@ -156,8 +157,7 @@ export function RecurringEventForm({
           <LootField
             guild={guild}
             configs={raidConfigs}
-            checked={lootEnabled}
-            onChange={setLootEnabled}
+            value={lootPluginId}
             usesCharacters={text.kind === 'CHARACTERS'}
             location={text.location}
             title={text.title}

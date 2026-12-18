@@ -134,10 +134,10 @@ export interface EventInput {
    */
   raidSize?: RaidSize;
   /**
-   * "Soft-reserve": the event uses its raid's loot system, when the guild has the Loot System
-   * plugin on and the raid has one (loot/). Left out: on when creating, unchanged when updating.
+   * The Loot System plugin whose soft-reserves it uses (loot/), null for none. Left out: none when
+   * creating, unchanged when updating.
    */
-  lootEnabled?: boolean;
+  lootPluginId?: string | null;
 }
 
 export interface EventChannel {
@@ -233,6 +233,14 @@ export class SignupEventsService {
     };
   }
 
+  /** An event's Loot System must be one of the guild's Loot System plugins (loot/). */
+  async assertLootPlugin(guildId: string, pluginId: string): Promise<void> {
+    const found = await this.prisma.guildPlugin.count({
+      where: { id: pluginId, guildId, kind: 'LOOT_SYSTEM' },
+    });
+    if (found === 0) throw new BadRequestException('That Loot System is not one of the guild’s.');
+  }
+
   /** The guild's flags (its attributes), in its own order: what the criteria are read against. */
   criteriaFlags(guildId: string): Promise<CriteriaFlag[]> {
     return this.prisma.guildAttribute.findMany({
@@ -324,7 +332,7 @@ export class SignupEventsService {
       | 'masterLooterDiscordUserId'
       | 'kind'
       | 'raidSize'
-      | 'lootEnabled'
+      | 'lootPluginId'
       | 'lootSheet'
     >,
   ): EventView {
@@ -412,6 +420,7 @@ export class SignupEventsService {
     if (scheduled && scheduled >= input.startsAt) {
       throw new BadRequestException('Post it before the event starts.');
     }
+    if (valid.lootPluginId) await this.assertLootPlugin(guild.id, valid.lootPluginId);
     const event = await this.prisma.signupEvent.create({
       data: {
         guildId: guild.id,
@@ -430,8 +439,7 @@ export class SignupEventsService {
         minLevel: valid.criteria?.minLevel ?? null,
         allowedAttributeIds: [...(valid.criteria?.allowedAttributeIds ?? [])],
         raidSize: valid.raidSize ?? DEFAULT_RAID_SIZE,
-        // On unless unticked: it only does something when its raid has a loot system.
-        lootEnabled: valid.lootEnabled ?? true,
+        lootPluginId: valid.lootPluginId ?? null,
       },
       include: EVENT_INCLUDE,
     });
@@ -466,6 +474,11 @@ export class SignupEventsService {
       }
       publishAt = input.publishAt;
     }
+    const lootChanged =
+      valid.lootPluginId !== undefined && valid.lootPluginId !== event.lootPluginId;
+    if (lootChanged && valid.lootPluginId) {
+      await this.assertLootPlugin(event.guildId, valid.lootPluginId);
+    }
     await this.prisma.signupEvent.update({
       where: { id: event.id },
       data: {
@@ -484,7 +497,8 @@ export class SignupEventsService {
             }
           : {}),
         ...(valid.raidSize !== undefined ? { raidSize: valid.raidSize } : {}),
-        ...(valid.lootEnabled !== undefined ? { lootEnabled: valid.lootEnabled } : {}),
+        // Another Loot System (or none): the worker links it to that one's sheet, if any.
+        ...(lootChanged ? { lootPluginId: valid.lootPluginId, lootSheetId: null } : {}),
         // Moved to later: the post opens again (AUTO) and the worker closes it at the new time.
         ...(valid.startsAt > new Date() ? { closedShown: false } : {}),
       },

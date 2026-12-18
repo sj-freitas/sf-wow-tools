@@ -12,6 +12,8 @@ export interface PluginContext {
   serverIds: readonly string[];
   /** Now, in ms (replaced in tests). */
   clock: () => number;
+  /** The plugin whose config is being checked, when editing one (none while adding). */
+  pluginId?: string;
 }
 
 /** The outcome of one run. */

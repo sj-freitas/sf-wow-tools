@@ -27,8 +27,6 @@ const CONFIG: RecurringEventConfig = {
   minLevel: null,
   allowedAttributeIds: [],
   raidSize: 40,
-  // "Soft-reserve", on unless unticked (loot/).
-  lootEnabled: true,
 };
 
 /** The guild's flags the criteria are checked against (see signup-criteria.ts). */
@@ -47,7 +45,12 @@ interface FakeMessage {
   bot: boolean;
 }
 
-function setup(openEvents: string[] = ['old-1'], successfulRuns = 1, messages: FakeMessage[] = []) {
+function setup(
+  openEvents: string[] = ['old-1'],
+  successfulRuns = 1,
+  messages: FakeMessage[] = [],
+  lootSystems: { id: string; config: unknown }[] = [],
+) {
   const archived: string[] = [];
   const created: { creator: unknown; input: Record<string, unknown>; channel: unknown }[] = [];
   const events = {
@@ -67,6 +70,8 @@ function setup(openEvents: string[] = ['old-1'], successfulRuns = 1, messages: F
   const prisma = {
     signupEvent: { findMany: async () => openEvents.map((id) => ({ id })) },
     pluginRun: { count: async () => successfulRuns },
+    // The guild's Loot System plugins (loot/), oldest first.
+    guildPlugin: { findMany: async () => lootSystems },
     user: {
       findUnique: async () => ({ discordId: 'officer-1', username: 'sam', displayName: 'Sam' }),
     },
@@ -192,14 +197,6 @@ describe('RecurringEventPlugin', () => {
     await assert.rejects(parse({ timezone: 'Mars/Olympus' }), /Unknown timezone/);
   });
 
-  it('keeps Soft-reserve off once unticked, and on for a plugin saved before it', async () => {
-    const { plugin, context } = setup();
-    const parse = (changes: Record<string, unknown>) =>
-      plugin.def.parseConfig({ ...CONFIG, ...changes }, context);
-    assert.equal((await parse({ lootEnabled: false })).lootEnabled, false);
-    assert.equal((await parse({ lootEnabled: undefined })).lootEnabled, true);
-  });
-
   it('takes the sign-up criteria, and refuses a level or a flag it can’t use', async () => {
     const { plugin, context } = setup();
     const parse = (changes: Record<string, unknown>) =>
@@ -242,5 +239,22 @@ describe('RecurringEventPlugin', () => {
       minLevel: 60,
       allowedAttributeIds: [FLAGS[1].id],
     });
+  });
+
+  it('gives every event it posts the Loot System that covers it, and none when none does', async () => {
+    const covered = setup(
+      [],
+      1,
+      [],
+      [
+        { id: 'alt', config: { recurringEventIds: ['p9'] } },
+        { id: 'main', config: { recurringEventIds: ['p1', 'p2'] } },
+      ],
+    );
+    await covered.run({}, NOW + 60_000);
+    assert.equal(covered.created[0].input.lootPluginId, 'main');
+    const alone = setup([], 1, [], [{ id: 'alt', config: { recurringEventIds: ['p9'] } }]);
+    await alone.run({}, NOW + 60_000);
+    assert.equal(alone.created[0].input.lootPluginId, null);
   });
 });

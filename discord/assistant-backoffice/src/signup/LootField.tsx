@@ -1,45 +1,59 @@
 import { useGames } from '../game';
 import { Help } from '../Help';
 import { OneLine } from '../OneLine';
+import { Select } from '../Select';
 import { formatWhen } from '../time';
 import { raidOf } from './raids';
 import type { EventLoot, RaidConfigs } from './signupApi';
 
-/** What the tick box will do, in one line: the raid it found and its loot system. */
+/** What the field will do, in one line: the Loot System picked and the raid it found. */
 function noteOf({
   configs,
+  value,
   raidName,
-  checked,
   usesCharacters,
+  readOnly,
 }: {
   configs: RaidConfigs | null | undefined;
+  value: string | null;
   raidName: string | null;
-  checked: boolean;
   usesCharacters: boolean;
+  readOnly: boolean;
 }): string {
   if (configs === undefined) return '';
-  if (configs === null) return 'Couldn’t read the raids’ loot systems.';
+  if (configs === null) return 'Couldn’t read the guild’s Loot Systems.';
   if (!usesCharacters) return 'Only for events people sign up to with characters.';
-  if (!configs.pluginOn) return 'Needs the Loot System plugin (Plugins tab).';
-  if (!checked) return 'Off: no soft-reserves for this event.';
-  if (!raidName) return 'Name the raid in Location to use its loot system.';
-  const raid = configs.raids.find((r) => r.raidName === raidName);
-  if (!raid || raid.lootSystem === 'NONE') {
-    return `${raidName} has no loot system: Officers set one on Raid Instance Config.`;
+  if (configs.groups.length === 0)
+    return 'Add a Loot System on the Plugins tab to use soft-reserves.';
+  const group = configs.groups.find((g) => g.id === value);
+  if (readOnly) {
+    return group
+      ? `Set on the Loot System “${group.name}” (Plugins tab), which covers this Recurring Event.`
+      : 'No Loot System covers this Recurring Event: add it to one on the Plugins tab.';
   }
-  return `${raidName}: ${raid.softReserves} soft-reserve${raid.softReserves === 1 ? '' : 's'} per character on softres.it, one sheet per lockout.`;
+  if (value === null) return 'No soft-reserves.';
+  if (!group) return 'That Loot System is gone: pick another.';
+  if (!raidName) return 'Name the raid in Location to use soft-reserves.';
+  if (!configs.raids.find((raid) => raid.raidName === raidName)?.softresSupported) {
+    return `softres.it doesn’t have ${raidName}.`;
+  }
+  if (!group.enabled) return `${group.name} is paused: no sheet until it is resumed.`;
+  return `${raidName}: ${group.softReserves} soft-reserve${group.softReserves === 1 ? '' : 's'} per character on softres.it, ${group.name}’s sheet for the lockout.`;
 }
 
 /**
- * **Soft-reserve**: the event uses its raid's loot system (the Loot System plugin, set per raid on
- * the Raid Instance Config tab). On by default. Shared by the event form and Recurring Event
- * plugins. Always shown, locked while it can't apply (a members event, the plugin off), with one
- * line under it saying what it will do, so typing the location or loading moves nothing.
+ * **Soft-reserve**: the Loot System plugin whose soft-reserves the event uses, or none (each Loot
+ * System is a group with its own sheets, settings and Recurring Events). On the event form it is
+ * picked (none by default; an event a Recurring Event posts gets the one that covers it). On a
+ * Recurring Event's form it is read-only (`onChange` left out): the Loot System says which
+ * Recurring Events it covers. Always shown, locked while it can't apply (a members event, no Loot
+ * System yet), with one line under it saying what it will do, so typing the location or loading
+ * moves nothing.
  */
 export function LootField({
   guild,
   configs,
-  checked,
+  value,
   onChange,
   usesCharacters,
   location,
@@ -49,8 +63,10 @@ export function LootField({
 }: {
   guild: { gameVersion: string };
   configs: RaidConfigs | null | undefined;
-  checked: boolean;
-  onChange: (checked: boolean) => void;
+  /** The Loot System's plugin id, null for none. */
+  value: string | null;
+  /** Left out: read-only (a Recurring Event's form). */
+  onChange?: (value: string | null) => void;
   usesCharacters: boolean;
   /** The event's location and name: the raid is read from them, as the API does. */
   location: string;
@@ -62,31 +78,41 @@ export function LootField({
 }) {
   const games = useGames();
   const raidName = raidOf(games, guild.gameVersion, location, title)?.name ?? null;
-  const locked = !usesCharacters || !configs?.pluginOn;
-  const note = noteOf({ configs, raidName, checked, usesCharacters });
+  const groups = configs?.groups ?? [];
+  const readOnly = !onChange;
+  const locked = readOnly || !usesCharacters || groups.length === 0;
+  const note = noteOf({ configs, value, raidName, usesCharacters, readOnly });
   return (
     <div className="field field-wide signup-loot">
       <span className="field-label">
-        Loot
+        Soft-reserve
         <Help>
-          Uses the raid’s loot system, which Officers set on Raid Instance Config. With
-          soft-reserves, the raid’s events of a lockout share one softres.it sheet, linked on the
+          The Loot System whose soft-reserves on softres.it it uses. Each Loot System (Plugins tab)
+          has its own settings and sheets: its raids of one lockout share a sheet, linked on the
           post and closed before the raid, and the bot reminds who hasn’t reserved yet.
         </Help>
       </span>
-      <label className="field-toggle">
-        <input
-          type="checkbox"
-          checked={checked}
-          disabled={locked}
-          onChange={(e) => onChange(e.target.checked)}
-        />
-        Soft-reserve
-      </label>
-      {/* One line whatever it says, cut short with … (a tap shows all of it): typing or
-          ticking moves nothing. */}
+      <Select
+        value={value ?? ''}
+        onChange={(v) => onChange?.(v === '' ? null : v)}
+        disabled={locked}
+        aria-label="Soft-reserve"
+      >
+        <option value="">None</option>
+        {groups.map((group) => (
+          <option key={group.id} value={group.id}>
+            {group.enabled ? group.name : `${group.name} (paused)`}
+          </option>
+        ))}
+        {/* One that is gone still shows, so the form doesn't change it on its own. */}
+        {value !== null && configs && !groups.some((group) => group.id === value) && (
+          <option value={value}>Removed Loot System</option>
+        )}
+      </Select>
+      {/* One line whatever it says, cut short with … (a tap shows all of it): typing or picking
+          moves nothing. */}
       <small className="signup-loot-note">
-        {loot && checked && !locked ? (
+        {loot && value !== null && !readOnly ? (
           <>
             <a href={loot.url} target="_blank" rel="noreferrer">
               Its softres.it sheet
@@ -100,7 +126,7 @@ export function LootField({
             />
           </>
         ) : (
-          <OneLine text={note || '\u00a0'} />
+          <OneLine text={note || ' '} />
         )}
       </small>
     </div>

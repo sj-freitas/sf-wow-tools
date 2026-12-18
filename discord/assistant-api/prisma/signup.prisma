@@ -129,11 +129,13 @@ model SignupEvent {
   // team; Autosort fills them with the tanks, healers and DPS the size wants. Unused on a members
   // event. 40 for every event made before sizes, the most the groups held then.
   raidSize                  Int                @default(40) @map("raid_size")
-  // The loot system (src/signup/loot): "Soft-reserve" ticked on the event. It only does something
-  // while the guild has the Loot System plugin on and the event's raid (its location, then its
-  // name) has a loot system on the Raid Instance Config tab: then the worker links it to its
-  // raid's sheet for the lockout (`lootSheetId`), shown on the sign-up post.
-  lootEnabled               Boolean            @default(false) @map("loot_enabled")
+  // The loot system (src/signup/loot): the Loot System plugin (a guild_plugins id) whose
+  // soft-reserves the event uses, picked on its form, or set by a Recurring Event plugin that
+  // Loot System covers when it posts it; null for none. While that plugin is on and softres.it has
+  // the event's raid (its location, then its name), the worker links it to the plugin's sheet for
+  // the raid's lockout (`lootSheetId`), shown on the sign-up post. A plain id, not a relation, so
+  // sign-ups stay removable on their own; one whose plugin is gone does nothing.
+  lootPluginId              String?            @map("loot_plugin_id") @db.Uuid
   lootSheetId               String?            @map("loot_sheet_id") @db.Uuid
   lootSheet                 SignupLootSheet?   @relation(fields: [lootSheetId], references: [id], onDelete: SetNull)
   // The reminder replying to the sign-up post: who still has to soft-reserve, edited as they do,
@@ -158,11 +160,11 @@ model SignupEvent {
   @@index([messageId])
   @@index([publishAt])
   @@index([lockMode, closedShown, startsAt])
-  @@index([lootEnabled, startsAt])
+  @@index([lootPluginId, startsAt])
   @@map("signup_events")
 }
 
-// The loot system a raid uses (src/signup/loot): none, or soft-reserves on softres.it.
+// A sheet's loot system (src/signup/loot): soft-reserves on softres.it (NONE is unused).
 enum SignupLootSystem {
   NONE
   SOFTRES
@@ -171,25 +173,19 @@ enum SignupLootSystem {
 }
 
 // A guild's settings for one of its game version's raids (the Raid Instance Config tab, Officers):
-// its loot system and when its lockout resets. One row per raid, by its name as the game config
-// writes it ("Hyjal Summit"); no row = no loot system, resetting on Wednesday at 05:00.
+// when its lockout resets. One row per raid, by its name as the game config writes it ("Hyjal
+// Summit"); no row = resetting on Wednesday at 05:00.
 model SignupRaidConfig {
-  id            String           @id @default(uuid()) @db.Uuid
-  guildId       String           @map("guild_id") @db.Uuid
-  guild         Guild            @relation(fields: [guildId], references: [id], onDelete: Cascade)
-  raidName      String           @map("raid_name")
-  lootSystem    SignupLootSystem @default(NONE) @map("loot_system")
-  // Soft-reserves each character gets.
-  softReserves  Int              @default(1) @map("soft_reserves")
-  // The sheet closes this many minutes before the first raid of the lockout that uses it.
-  closeMinutes  Int              @default(5) @map("close_minutes")
-  // This many minutes before each raid, a reply to its sign-up post mentions who hasn't reserved.
-  remindMinutes Int              @default(60) @map("remind_minutes")
+  id           String   @id @default(uuid()) @db.Uuid
+  guildId      String   @map("guild_id") @db.Uuid
+  guild        Guild    @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  raidName     String   @map("raid_name")
   // The lockout resets each week on this ISO weekday (1-7) at "HH:mm", in the guild's server time.
-  // Every event of the raid within one lockout shares its sheet.
-  resetWeekday  Int              @default(3) @map("reset_weekday")
-  resetTime     String           @default("05:00") @map("reset_time")
-  updatedAt     DateTime         @updatedAt @map("updated_at")
+  // A Loot System's events of the raid within one lockout share its sheet. (The soft-reserves'
+  // settings are each Loot System plugin's own.)
+  resetWeekday Int      @default(3) @map("reset_weekday")
+  resetTime    String   @default("05:00") @map("reset_time")
+  updatedAt    DateTime @updatedAt @map("updated_at")
 
   @@unique([guildId, raidName])
   @@map("signup_raid_configs")
@@ -203,6 +199,10 @@ model SignupLootSheet {
   id              String           @id @default(uuid()) @db.Uuid
   guildId         String           @map("guild_id") @db.Uuid
   guild           Guild            @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  // The Loot System plugin (a guild_plugins id) it belongs to: each has its own sheets, so a main
+  // raid and an alt raid in the same instance and lockout never share one. A plain id, like
+  // `SignupEvent.lootPluginId`; a removed plugin's sheets stay, unused.
+  pluginId        String           @map("plugin_id") @db.Uuid
   raidName        String           @map("raid_name")
   // When the lockout began (its weekly reset).
   lockoutStartsAt DateTime         @map("lockout_starts_at")
@@ -219,8 +219,8 @@ model SignupLootSheet {
   createdAt       DateTime         @default(now()) @map("created_at")
   updatedAt       DateTime         @updatedAt @map("updated_at")
 
-  @@unique([guildId, raidName, lockoutStartsAt])
-  @@index([closedShown, closesAt])
+  @@unique([pluginId, raidName, lockoutStartsAt])
+  @@index([guildId, closedShown, closesAt])
   @@map("signup_loot_sheets")
 }
 

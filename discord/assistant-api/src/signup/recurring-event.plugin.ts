@@ -3,6 +3,7 @@ import type { SignupEventKind } from '@prisma/client';
 import { DateTime } from 'luxon';
 import { timezoneOfRegion } from '../config/regions';
 import { PrismaService } from '../database/prisma.service';
+import { lootGroupConfigOf } from './loot/loot-rules';
 import { cleanChannel } from '../moderation/channel-cleaner';
 import { parseGuildChannel } from '../plugins/plugin-channel';
 import { PluginKindRegistry, type PluginKindDef } from '../plugins/plugin-kinds';
@@ -35,11 +36,6 @@ export interface RecurringEventConfig {
   allowedAttributeIds: string[];
   /** How many people each event is for (raid-size.ts); 40 for a plugin saved before sizes. */
   raidSize?: RaidSize;
-  /**
-   * "Soft-reserve": the events it posts use their raid's loot system (loot/), when the guild has
-   * one for it. On for a plugin saved before it existed.
-   */
-  lootEnabled?: boolean;
 }
 
 /** Between runs: where an unfinished clearing of the channel carries on, and its counts. */
@@ -129,7 +125,6 @@ export class RecurringEventPlugin implements OnModuleInit {
         minLevel: criteria.minLevel,
         allowedAttributeIds: [...criteria.allowedAttributeIds],
         raidSize: raidSize ?? DEFAULT_RAID_SIZE,
-        lootEnabled: config.lootEnabled !== false,
       };
     },
 
@@ -196,7 +191,7 @@ export class RecurringEventPlugin implements OnModuleInit {
             allowedAttributeIds: config.allowedAttributeIds ?? [],
           },
           raidSize: config.raidSize ?? DEFAULT_RAID_SIZE,
-          lootEnabled: config.lootEnabled !== false,
+          lootPluginId: await this.lootPluginOf(plugin.guildId, plugin.id),
         },
         { serverId: config.serverId, channelId: config.channelId },
       );
@@ -220,6 +215,24 @@ export class RecurringEventPlugin implements OnModuleInit {
    * The events it posts belong to the Officer who added the plugin (they and Officers manage
    * them); if that account is gone, to no one in particular, so only Officers do.
    */
+  /**
+   * The Loot System plugin that covers this Recurring Event (its config lists it), whose
+   * soft-reserves the events it posts use; null for none. A paused one counts: it carries on once
+   * resumed.
+   */
+  private async lootPluginOf(guildId: string, pluginId: string): Promise<string | null> {
+    const lootSystems = await this.prisma.guildPlugin.findMany({
+      where: { guildId, kind: 'LOOT_SYSTEM' },
+      select: { id: true, config: true },
+      orderBy: { createdAt: 'asc' },
+    });
+    return (
+      lootSystems.find((loot) =>
+        lootGroupConfigOf(loot.config).recurringEventIds.includes(pluginId),
+      )?.id ?? null
+    );
+  }
+
   private async ownerOf(
     userId: string | null,
     fallbackName: string,

@@ -18,6 +18,7 @@ import {
   fetchPlugins,
   runPluginNow,
   updatePlugin,
+  type LootSystemConfig,
   type Plugin,
   type PluginKindInfo,
 } from './pluginsApi';
@@ -124,7 +125,7 @@ export function PluginsPage({ guild, timezone }: Props) {
           }
         : plugin.kind === 'LOOT_SYSTEM'
           ? {
-              summary: 'soft-reserves for the raids on Raid Instance Config',
+              summary: lootSummary(plugin.config, plugins ?? []),
               runNow: '',
               runNowDanger: false,
               remove: 'its sheets stay on softres.it and its reminders stay posted',
@@ -504,3 +505,14 @@ const liveStatus = (plugin: Plugin): string =>
     : plugin.lastStatus === 'FAILED'
       ? `Last answer failed: ${plugin.lastError ?? 'unknown error'}`
       : 'Listening: it answers within seconds of a question.');
+
+/** A Loot System's line: its soft-reserves and the Recurring Events whose events use it. */
+function lootSummary(config: LootSystemConfig, plugins: Plugin[]): string {
+  const reserves = `${config.softReserves} soft-reserve${config.softReserves === 1 ? '' : 's'}`;
+  const names = plugins
+    .filter((plugin) => config.recurringEventIds.includes(plugin.id))
+    .map((plugin) => plugin.name);
+  return names.length > 0
+    ? `${reserves} for ${names.join(', ')}`
+    : `${reserves}, for events that pick it`;
+}
