@@ -2716,6 +2716,12 @@ label.btn.disabled {
   gap: 0.35rem;
   margin-left: auto;
 }
+/* A row's two switches, on their own line under its chip and buttons (each wraps on a phone). */
+.attribute-row-flags {
+  flex-basis: 100%;
+  padding-top: 0;
+  font-size: 0.85rem;
+}
 .attribute-check {
   display: flex;
   align-items: center;

@@ -59,9 +59,17 @@ function FlagToggle({
 const HIDDEN_TEXT = 'Hidden: the roster shows its characters only when it is picked in the filter';
 const ON_JOIN_TEXT = 'Given to every character added from Discord (someone signing up without one)';
 
+/** An attribute's two switches, which its row in the list shows and changes at once. */
+type Flag = 'hidden' | 'givenOnJoin';
+const ROW_FLAGS: { flag: Flag; text: string }[] = [
+  { flag: 'hidden', text: 'Hidden on the roster until filtered' },
+  { flag: 'givenOnJoin', text: 'Given to characters added from Discord' },
+];
+
 /**
  * Officers: the guild's attributes — add one (name, colour, hidden or not, given on join or not),
- * change one, delete one (it comes off every character).
+ * switch one's flags right on its row, rename or recolour one, delete one (it comes off every
+ * character).
  */
 export function ManageAttributesDrawer({
   guild,
@@ -81,10 +89,35 @@ export function ManageAttributesDrawer({
   const [editing, setEditing] = useState<string | null>(null);
   const [editName, setEditName] = useState('');
   const [editColor, setEditColor] = useState<AttributeColor>('blue');
-  const [editHidden, setEditHidden] = useState(false);
-  const [editOnJoin, setEditOnJoin] = useState(false);
   const [busy, setBusy] = useState(false);
   const { confirm, dialog } = useConfirm();
+  // A row's switch shows its new state while it saves, until the reloaded list (a new `attributes`)
+  // has it; a failure puts it back.
+  const [pending, setPending] = useState<{
+    from: GuildAttribute[];
+    flags: Record<string, Partial<Record<Flag, boolean>>>;
+  }>(() => ({ from: attributes, flags: {} }));
+  const pendingFlags = pending.from === attributes ? pending.flags : {};
+  const flagOf = (attribute: GuildAttribute, flag: Flag) =>
+    pendingFlags[attribute.id]?.[flag] ?? attribute[flag];
+  const setFlag = (attribute: GuildAttribute, flag: Flag, on: boolean) => {
+    const withFlag = (value: boolean | undefined) => {
+      setPending((current) => {
+        const flags = current.from === attributes ? current.flags : {};
+        return {
+          from: attributes,
+          flags: { ...flags, [attribute.id]: { ...flags[attribute.id], [flag]: value } },
+        };
+      });
+    };
+    withFlag(on);
+    updateAttribute(guild.id, attribute.id, { [flag]: on })
+      .then(onChanged)
+      .catch((err: unknown) => {
+        withFlag(undefined);
+        showToast(errorText(err), 8000);
+      });
+  };
 
   const run = (action: () => Promise<void>, after?: () => void) => {
     setBusy(true);
@@ -156,8 +189,6 @@ export function ManageAttributesDrawer({
                     aria-label="Name"
                   />
                   <ColorPicker value={editColor} onChange={setEditColor} />
-                  <FlagToggle value={editHidden} onChange={setEditHidden} text={HIDDEN_TEXT} />
-                  <FlagToggle value={editOnJoin} onChange={setEditOnJoin} text={ON_JOIN_TEXT} />
                   <div className="attribute-form-row">
                     <button
                       type="button"
@@ -169,8 +200,6 @@ export function ManageAttributesDrawer({
                             updateAttribute(guild.id, attribute.id, {
                               name: editName,
                               color: editColor,
-                              hidden: editHidden,
-                              givenOnJoin: editOnJoin,
                             }),
                           () => setEditing(null),
                         )
@@ -188,13 +217,11 @@ export function ManageAttributesDrawer({
                   <AttributeChip
                     name={attribute.name}
                     color={attribute.color}
-                    hidden={attribute.hidden}
+                    hidden={flagOf(attribute, 'hidden')}
                   />
                   <span className="muted">
                     {attribute.characterIds.length} character
                     {attribute.characterIds.length === 1 ? '' : 's'}
-                    {attribute.hidden && ', hidden on the roster'}
-                    {attribute.givenOnJoin && ', given to new characters'}
                   </span>
                   <span className="attribute-row-actions">
                     <button
@@ -204,8 +231,6 @@ export function ManageAttributesDrawer({
                         setEditing(attribute.id);
                         setEditName(attribute.name);
                         setEditColor(attribute.color);
-                        setEditHidden(attribute.hidden);
-                        setEditOnJoin(attribute.givenOnJoin);
                       }}
                     >
                       Edit
@@ -227,6 +252,18 @@ export function ManageAttributesDrawer({
                       Delete
                     </button>
                   </span>
+                  <div className="checks attribute-row-flags">
+                    {ROW_FLAGS.map(({ flag, text }) => (
+                      <label key={flag}>
+                        <input
+                          type="checkbox"
+                          checked={flagOf(attribute, flag)}
+                          onChange={(e) => setFlag(attribute, flag, e.target.checked)}
+                        />
+                        <span>{text}</span>
+                      </label>
+                    ))}
+                  </div>
                 </li>
               ),
             )}
