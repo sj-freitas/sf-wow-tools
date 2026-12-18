@@ -316,11 +316,12 @@ export class SignupUserEventsService {
       entries: event.entries.map((entry) =>
         toEntryDto(
           entry,
+          event.guildId,
           organizer || entry.discordUserId === user.discordId,
           entryReason(criteria, entry),
         ),
       ),
-      mine: mine ? toEntryDto(mine, true, entryReason(criteria, mine)) : null,
+      mine: mine ? toEntryDto(mine, event.guildId, true, entryReason(criteria, mine)) : null,
       myCharacters,
       assignments: assignments.map((assignment) => ({
         id: assignment.id,

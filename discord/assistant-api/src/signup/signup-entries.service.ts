@@ -1,10 +1,15 @@
 import { BadRequestException, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { Prisma, type Role, type SignupStatus } from '@prisma/client';
 import { formatCharacterName } from '../characters/character-name';
-import { playableMainSpec } from '../characters/role-labels';
+import { playableMainSpec, rolesInGuild } from '../characters/role-labels';
 import { PrismaService } from '../database/prisma.service';
 import { RealtimeService } from '../realtime/realtime.service';
-import { SignupEventsService, type EventRow, type SignupGuild } from './signup-events.service';
+import {
+  characterRolesInGuild,
+  SignupEventsService,
+  type EventRow,
+  type SignupGuild,
+} from './signup-events.service';
 import { EVENT_KINDS, layoutOf } from './event-kinds';
 import { isEmpty, readBlessings } from './signup-blessings';
 import { reasonFor, type Criteria } from './signup-criteria';
@@ -17,6 +22,7 @@ export interface CharacterOption {
   id: string;
   name: string;
   class: string;
+  /** The roles it plays in this guild, or its own when the guild has set none; empty: unknown. */
   roles: Role[];
   /**
    * The spec it mainly plays in this guild (one of `roles`), null when nobody has said and it
@@ -112,26 +118,30 @@ export class SignupEntriesService {
         roles: true,
         level: true,
         attributes: { select: { attributeId: true } },
-        guilds: { where: { guildId: guild.id }, select: { id: true, mainSpec: true } },
+        guilds: { where: { guildId: guild.id }, select: { id: true, roles: true, mainSpec: true } },
       },
     });
     return characters
-      .map((character) => ({
-        id: character.id,
-        name: formatCharacterName(character),
-        class: character.class,
-        roles: character.roles,
-        // This guild's, so a character on the server but in another guild has none here.
-        mainSpec: playableMainSpec(character.roles, character.guilds[0]?.mainSpec ?? null),
-        level: character.level,
-        inGuild: character.guilds.length > 0,
-        criteriaReason: criteria
-          ? reasonFor(criteria, {
-              level: character.level,
-              attributeIds: character.attributes.map((held) => held.attributeId),
-            })
-          : null,
-      }))
+      .map((character) => {
+        // The roles and main spec are this guild's: a character on the server but in another guild
+        // has no membership here, so it falls back to its own roles and has no main spec.
+        const roles = rolesInGuild(character.roles, character.guilds[0]?.roles);
+        return {
+          id: character.id,
+          name: formatCharacterName(character),
+          class: character.class,
+          roles,
+          mainSpec: playableMainSpec(roles, character.guilds[0]?.mainSpec ?? null),
+          level: character.level,
+          inGuild: character.guilds.length > 0,
+          criteriaReason: criteria
+            ? reasonFor(criteria, {
+                level: character.level,
+                attributeIds: character.attributes.map((held) => held.attributeId),
+              })
+            : null,
+        };
+      })
       .sort((a, b) => Number(b.inGuild) - Number(a.inGuild) || a.name.localeCompare(b.name));
   }
 
@@ -254,8 +264,8 @@ export class SignupEntriesService {
 
   /**
    * Changes only the role of someone's sign-up (organisers, from the raid setup), keeping its
-   * character, status and place: to a role its character plays, or any when those aren't known
-   * (as signing up allows).
+   * character, status and place: to a role its character plays in this guild, or any when those
+   * aren't known (as signing up allows).
    */
   async setRole(event: EventRow, entryId: string, role: Role): Promise<void> {
     const entry = event.entries.find((candidate) => candidate.id === entryId);
@@ -263,7 +273,7 @@ export class SignupEntriesService {
     if (!entry.character) {
       throw new BadRequestException(`${entry.discordName} signed up without a character.`);
     }
-    const roles = entry.character.roles;
+    const roles = characterRolesInGuild(entry.character, event.guildId);
     if (roles.length > 0 && !roles.includes(role)) {
       throw new BadRequestException(
         `${formatCharacterName(entry.character)} does not play that role.`,

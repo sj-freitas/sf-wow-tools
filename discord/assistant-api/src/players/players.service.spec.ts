@@ -21,7 +21,7 @@ describe('PlayersService', () => {
     });
   });
 
-  it('flattens the guild membership into mainSpec, and verifiedAt into verified', async () => {
+  it('flattens the guild membership into roles and mainSpec, and verifiedAt into verified', async () => {
     const prisma = {
       player: {
         findMany: async () => [
@@ -35,21 +35,21 @@ describe('PlayersService', () => {
                 id: 'c1',
                 roles: ['TANK', 'MELEE_DPS'],
                 verifiedAt: null,
-                guilds: [{ mainSpec: 'TANK' }],
+                guilds: [{ roles: [], mainSpec: 'TANK' }],
               },
               // Plays one role, so that is its main spec although no one has said.
               {
                 id: 'c2',
                 roles: ['HEALER'],
                 verifiedAt: new Date(),
-                guilds: [{ mainSpec: null }],
+                guilds: [{ roles: [], mainSpec: null }],
               },
               // Nobody has said, and it plays several: none.
               {
                 id: 'c3',
                 roles: ['TANK', 'HEALER'],
                 verifiedAt: null,
-                guilds: [{ mainSpec: null }],
+                guilds: [{ roles: [], mainSpec: null }],
               },
               // Its roles no longer cover the stored spec (the armory sync can write roles
               // straight to the row): read as none, not as a spec it cannot play.
@@ -57,7 +57,15 @@ describe('PlayersService', () => {
                 id: 'c4',
                 roles: ['HEALER', 'RANGED_DPS'],
                 verifiedAt: null,
-                guilds: [{ mainSpec: 'TANK' }],
+                guilds: [{ roles: [], mainSpec: 'TANK' }],
+              },
+              // This guild plays it as a healer only; its main spec here is one of THOSE roles,
+              // so the tank spec it has elsewhere is not read.
+              {
+                id: 'c5',
+                roles: ['TANK', 'HEALER'],
+                verifiedAt: null,
+                guilds: [{ roles: ['HEALER'], mainSpec: 'TANK' }],
               },
             ],
           },
@@ -66,12 +74,19 @@ describe('PlayersService', () => {
     } as unknown as PrismaService;
     const players = await new PlayersService(prisma, {} as DiscordOAuthService).findForGuild('g1');
     assert.deepEqual(
-      players[0].characters.map(({ id, mainSpec, verified }) => ({ id, mainSpec, verified })),
+      players[0].characters.map(({ id, roles, mainSpec, verified }) => ({
+        id,
+        roles,
+        mainSpec,
+        verified,
+      })),
       [
-        { id: 'c1', mainSpec: 'TANK', verified: false },
-        { id: 'c2', mainSpec: 'HEALER', verified: true },
-        { id: 'c3', mainSpec: null, verified: false },
-        { id: 'c4', mainSpec: null, verified: false },
+        { id: 'c1', roles: ['TANK', 'MELEE_DPS'], mainSpec: 'TANK', verified: false },
+        { id: 'c2', roles: ['HEALER'], mainSpec: 'HEALER', verified: true },
+        { id: 'c3', roles: ['TANK', 'HEALER'], mainSpec: null, verified: false },
+        { id: 'c4', roles: ['HEALER', 'RANGED_DPS'], mainSpec: null, verified: false },
+        // Read as the healer this guild plays it as: one role, so that is its main spec here.
+        { id: 'c5', roles: ['HEALER'], mainSpec: 'HEALER', verified: false },
       ],
     );
     // Neither the membership nor the raw verifiedAt is part of the roster row.
@@ -80,7 +95,7 @@ describe('PlayersService', () => {
     assert.equal('guilds' in players[0].characters[0], false);
   });
 
-  it("asks for this guild's membership only, so another guild's main spec is never read", async () => {
+  it("asks for this guild's membership only, so another guild's roles are never read", async () => {
     let select: { characters: { select: Record<string, unknown> } } | undefined;
     const prisma = {
       player: {
@@ -93,7 +108,7 @@ describe('PlayersService', () => {
     await new PlayersService(prisma, {} as DiscordOAuthService).findForGuild('guild-a');
     assert.deepEqual(select?.characters.select.guilds, {
       where: { guildId: 'guild-a' },
-      select: { mainSpec: true },
+      select: { roles: true, mainSpec: true },
     });
   });
 });

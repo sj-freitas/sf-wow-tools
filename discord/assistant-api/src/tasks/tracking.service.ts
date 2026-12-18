@@ -3,7 +3,7 @@ import type { Prisma, Role, ScheduledTask } from '@prisma/client';
 import { ClassEmojiService, emojiText } from '../discord/class-emojis.service';
 import { armoryLinkFor } from '../game/games';
 import { formatCharacterName } from '../characters/character-name';
-import { playableMainSpec, ROLE_LABELS } from '../characters/role-labels';
+import { playableMainSpec, ROLE_LABELS, rolesInGuild } from '../characters/role-labels';
 import { PrismaService } from '../database/prisma.service';
 import { DiscordBotService, type GuildMemberInfo } from '../discord/discord-bot.service';
 import { describeDiscordError, isDiscordError, UNKNOWN_MESSAGE } from '../discord/discord-errors';
@@ -385,8 +385,9 @@ export class TrackingService {
               where: { attribute: { guildId } },
               select: { attribute: { select: { name: true } } },
             },
-            // This guild's membership, for `mainSpec` (another guild's is their own business).
-            guilds: { where: { guildId }, select: { mainSpec: true } },
+            // This guild's membership, for the `roles` and `mainSpec` it has here (another
+            // guild's are their own business).
+            guilds: { where: { guildId }, select: { roles: true, mainSpec: true } },
             firstName: true,
             lastName: true,
             class: true,
@@ -430,8 +431,8 @@ export class TrackingService {
               where: { attribute: { guildId } },
               select: { attribute: { select: { name: true } } },
             },
-            // This guild's membership, for the main spec it plays here.
-            guilds: { where: { guildId }, select: { mainSpec: true } },
+            // This guild's membership, for the roles and main spec it plays here.
+            guilds: { where: { guildId }, select: { roles: true, mainSpec: true } },
             firstName: true,
             lastName: true,
             class: true,
@@ -938,13 +939,17 @@ function toCharacter(
     race: string;
     roles: Role[];
     level: number;
-    /** The one membership of the guild being read, for the main spec it plays there. */
-    guilds: { mainSpec: Role | null }[];
+    /**
+     * The one membership of the guild being read, for the roles and main spec it plays there; its
+     * roles are empty when that guild has set none, and then the character's own are read.
+     */
+    guilds: { roles: Role[]; mainSpec: Role | null }[];
   },
   icons: CharacterIcons,
 ): ReactorCharacter {
+  const roles = rolesInGuild(character.roles, character.guilds[0]?.roles);
   return {
-    ...icons(character.class, character.roles),
+    ...icons(character.class, roles),
     name: formatCharacterName(character),
     firstName: character.firstName,
     lastName: character.lastName,
@@ -953,8 +958,8 @@ function toCharacter(
       .sort((a, b) => a.localeCompare(b)),
     class: character.class,
     race: character.race,
-    roles: character.roles.map((role) => ROLE_LABELS[role]),
-    mainSpec: mainSpecOf(character.roles, character.guilds),
+    roles: roles.map((role) => ROLE_LABELS[role]),
+    mainSpec: mainSpecOf(roles, character.guilds),
     level: character.level,
   };
 }

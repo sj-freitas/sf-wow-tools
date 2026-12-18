@@ -31,7 +31,12 @@ import {
 } from '../game/raid-scripts/totems';
 import type { Placement } from './signup-rules';
 import { layoutOf } from './event-kinds';
-import { SignupEventsService, toEntryView, type EventRow } from './signup-events.service';
+import {
+  characterRolesInGuild,
+  SignupEventsService,
+  toEntryView,
+  type EventRow,
+} from './signup-events.service';
 import { renderAssignmentMessage } from './signup-messages';
 import { teamCount } from './teams';
 
@@ -306,7 +311,7 @@ export class SignupAssignmentsService {
           name: entry.character ? formatCharacterName(entry.character) : entry.discordName,
           characterClass: entry.character?.class ?? null,
           role: place.role ?? entry.role,
-          characterRoles: entry.character?.roles ?? [],
+          characterRoles: characterRolesInGuild(entry.character, event.guildId),
           group: place.group!,
           slot: place.slot ?? 0,
         };

@@ -44,6 +44,7 @@ async function connect(access: { isAdmin: boolean; isOfficer: boolean } | null) 
   const removed: string[] = [];
   const attributesSet: unknown[][] = [];
   const mainSpecs: unknown[][] = [];
+  const guildRoles: unknown[][] = [];
   const roster: RosterCharacter[] = [
     row({
       id: 'c1',
@@ -83,6 +84,10 @@ async function connect(access: { isAdmin: boolean; isOfficer: boolean } | null) 
     update: async (...args: unknown[]) => void updated.push(args),
     setMainSpec: async (...args: unknown[]) => {
       mainSpecs.push(args);
+      return 'set' as const;
+    },
+    setGuildRoles: async (...args: unknown[]) => {
+      guildRoles.push(args);
       return 'set' as const;
     },
     removeFromGuild: async (_guildId: string, id: string) => {
@@ -132,7 +137,18 @@ async function connect(access: { isAdmin: boolean; isOfficer: boolean } | null) 
   const json = (result: CallToolResult) =>
     JSON.parse((result.content[0] as { text: string }).text) as Record<string, unknown>;
   const text = (result: CallToolResult) => (result.content[0] as { text: string }).text;
-  return { client, call, json, text, created, updated, removed, attributesSet, mainSpecs };
+  return {
+    client,
+    call,
+    json,
+    text,
+    created,
+    updated,
+    removed,
+    attributesSet,
+    mainSpecs,
+    guildRoles,
+  };
 }
 
 const member = { isAdmin: false, isOfficer: false };
@@ -291,6 +307,15 @@ describe('CharactersMcpTools', () => {
       assert.deepEqual(mainSpecs, [['g1', 'c1', 'HEALER']]);
       // mainSpec is the guild's, so it is not part of the character's own fields.
       assert.deepEqual(updated[0][1], {});
+    });
+
+    it('writes the roles to this guild’s roster place as well as to the character', async () => {
+      const { call, updated, guildRoles } = await connect(officer);
+      await call('update_character', { guildId: 'g1', characterId: 'c1', roles: ['HEALER'] });
+      // The character's own roles, so a guild that has said nothing plays it as a healer too…
+      assert.deepEqual(updated[0][1], { roles: ['HEALER'] });
+      // …and this guild's roster place, which keeps them when another guild changes its own.
+      assert.deepEqual(guildRoles, [['g1', 'c1', ['HEALER']]]);
     });
 
     it("refuses a member changing someone else's character", async () => {

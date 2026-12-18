@@ -8,6 +8,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 import type { Prisma, Role, SignupEventKind, SignupLockMode } from '@prisma/client';
 import { formatCharacterName } from '../characters/character-name';
+import { rolesInGuild } from '../characters/role-labels';
 import { PrismaService } from '../database/prisma.service';
 import { DiscordBotService } from '../discord/discord-bot.service';
 import { describeDiscordError, isDiscordError, UNKNOWN_MESSAGE } from '../discord/discord-errors';
@@ -70,8 +71,11 @@ export const ENTRY_INCLUDE = {
       region: true,
       realm: true,
       class: true,
-      // The roles it plays: what an organiser can switch its sign-up to in the raid setup.
+      // The roles it plays: what an organiser can switch its sign-up to in the raid setup. Its own
+      // and every guild's, since a static include can't filter by the event's guild id:
+      // `characterRolesInGuild` picks the event's out of them.
       roles: true,
+      guilds: { select: { guildId: true, roles: true } },
       // For the event's sign-up criteria (signup-criteria.ts), judged as they are now.
       level: true,
       attributes: { select: { attributeId: true } },
@@ -79,6 +83,19 @@ export const ENTRY_INCLUDE = {
   },
 } satisfies Prisma.SignupEntryInclude;
 export type EntryRow = Prisma.SignupEntryGetPayload<{ include: typeof ENTRY_INCLUDE }>;
+
+/**
+ * The roles a sign-up's character plays in the event's guild (`rolesInGuild`): the roles that
+ * guild gave it, or the character's own when it gave none. Empty without a character — then any
+ * role goes, as when signing up.
+ */
+export const characterRolesInGuild = (character: EntryRow['character'], guildId: string): Role[] =>
+  character
+    ? rolesInGuild(
+        character.roles,
+        character.guilds.find((membership) => membership.guildId === guildId)?.roles,
+      )
+    : [];
 
 export const EVENT_INCLUDE = {
   entries: { include: ENTRY_INCLUDE, orderBy: { createdAt: 'asc' } },

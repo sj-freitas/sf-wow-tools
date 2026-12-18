@@ -44,7 +44,9 @@ const characterFields = {
   roles: z
     .array(role)
     .optional()
-    .describe('The roles it plays (at least one), among those its class can play'),
+    .describe(
+      'The roles it plays in THIS guild (at least one), among those its class can play; its other guilds keep their own',
+    ),
   level: z.number().int().min(1).max(100).optional(),
 };
 
@@ -82,7 +84,7 @@ export class CharactersMcpTools implements OnModuleInit {
       {
         title: 'Find characters',
         description:
-          "A guild's characters, one row each: race, class, level, roles, mainSpec (the one of its roles it mainly plays in THIS guild, null when no one has said), faction, the guild's attributes it has (main, alt…), whether it is verified, and who plays it (Discord id, name and rank: Officer, Raider, Social). An unclaimed character (added from the armory, no one has said they play it yet) has player null and unclaimed true, and counts as Social; it never signs up. Every filter is optional and they combine. Members of the guild.",
+          "A guild's characters, one row each: race, class, level, roles (the ones it plays in THIS guild), mainSpec (the one of those it mainly plays here, null when no one has said), faction, the guild's attributes it has (main, alt…), whether it is verified, and who plays it (Discord id, name and rank: Officer, Raider, Social). An unclaimed character (added from the armory, no one has said they play it yet) has player null and unclaimed true, and counts as Social; it never signs up. Every filter is optional and they combine. Members of the guild.",
         inputSchema: {
           guildId,
           query: z.string().optional().describe("Words in the character's or the player's name"),
@@ -216,7 +218,7 @@ export class CharactersMcpTools implements OnModuleInit {
       {
         title: 'Update character',
         description:
-          "Changes a character of the guild's roster; fields left out stay as they are. A name another character already has on the server makes the two one: this one (its roster places, attributes, notes and sign-ups) merges into that one, which keeps its own fields, and the rest of the change is not applied. The same character is in every guild it is on, so this changes it there too — except mainSpec, which is this guild's own (one of its roles, or null for none). faction: a deliberate faction change (the race must exist on the new side; pass the new race too when it doesn't). discordUserId moves it to another member, or null makes it unclaimed (Officers only). Yours, or anyone's for an Officer, unless its player verified it on Battle.net; an unclaimed one, Officers only (members claim it first).",
+          "Changes a character of the guild's roster; fields left out stay as they are. A name another character already has on the server makes the two one: this one (its roster places, attributes, notes and sign-ups) merges into that one, which keeps its own fields, and the rest of the change is not applied. The same character is in every guild it is on, so this changes it there too — except roles and mainSpec, which are this guild's own: roles say what it plays here (its other guilds keep theirs, and the character's own roles follow along, which is what a guild that has never set any plays it as), and mainSpec is one of its roles here, or null for none. faction: a deliberate faction change (the race must exist on the new side; pass the new race too when it doesn't). discordUserId moves it to another member, or null makes it unclaimed (Officers only). Yours, or anyone's for an Officer, unless its player verified it on Battle.net; an unclaimed one, Officers only (members claim it first).",
         inputSchema: {
           guildId,
           characterId,
@@ -226,7 +228,7 @@ export class CharactersMcpTools implements OnModuleInit {
             .nullable()
             .optional()
             .describe(
-              "The one of its roles it mainly plays in THIS guild (null: none). Only this guild's roster changes.",
+              "The one of its roles here it mainly plays in THIS guild (null: none). Only this guild's roster changes.",
             ),
           discordUserId: discordUserId
             .nullable()

@@ -294,7 +294,7 @@ A post's text can show who reacted to a message:
   name, else username; never the id, which is `id`); `displayName` the nickname they have in the
   message's server, else `name`; `characters` their characters in the guild (an empty array if none),
   oldest first, each `{ name, firstName, lastName, attributes, class, race, roles, mainSpec, level,
-  classIcon, roleIcons }` (`name` is "Merric Stone", `attributes` the names of the guild attributes it has, A–Z
+classIcon, roleIcons }` (`name` is "Merric Stone", `attributes` the names of the guild attributes it has, A–Z
   (a guild says what a main is with one, e.g. "Main"), `race` empty when it is unknown, `roles` a list of "Tank",
   "Healer", "Melee DPS", "Ranged DPS"; `mainSpec` the one of them it mainly plays **in this guild**
   (written the same way), or `null` when no one has set it — it lives on the character's membership
@@ -342,7 +342,9 @@ Its only option is `show` (left out: every character's name); the list is called
 - **`roster`** is an array with one entry per character of the guild, sorted by name:
   `{ name, firstName, lastName, attributes, class, race, roles, mainSpec, level, armoryLink, discordUser }`
   (the same character fields as `characters` in a reactions tag, plus `armoryLink`: the character's armory
-  page from the game version's `armoryLink` template, or `null` when the version has none). A character belongs to a player (`players.discord_user_id`), so
+  page from the game version's `armoryLink` template, or `null` when the version has none). `roles` and
+  `mainSpec` are the ones this guild plays it as, not another guild's (see "Roles and main spec (per
+  guild)"). A character belongs to a player (`players.discord_user_id`), so
   `discordUser` is the Discord user who plays it: `{ id, tag, name, displayName, roles }` where `tag` is
   `<@id>`, `name` the Discord name we know (else the id), `displayName` their nickname in the guild's main
   server (else `name`) and `roles` the **names of their Discord roles** in that server (`@everyone` left
@@ -714,7 +716,7 @@ ephemeral (only you see them).
 Officer added it for. A player can also have it **verified on Battle.net** (`characters.verified_at`):
 from then on only they can change **what it is** (its name, class, race, level) or move it, not
 Officers, who can still add it to their guild, take it off the roster, and set what the guild owns —
-its roles, main spec and attributes (`canEditCharacter` in `src/auth/access-rules.ts`,
+its roles there, main spec and attributes (`canEditCharacter` in `src/auth/access-rules.ts`,
 `GUILD_OWN_FIELDS` in `src/characters/character-actions.service.ts`). The roster's edit form says so
 and shows the player's fields as they are. The character's page shows which. **Verify with Battle.net** on that page (`src/battlenet`) logs the player in on
 Battle.net (OAuth, `wow.profile`; the same Blizzard client as the armory, with
@@ -933,7 +935,8 @@ and because the same character might raid with more than one guild.
   the game; in Forever a server is a rule set. **Renaming** to a name another character has there
   says this one is that one (one added with a misspelt name, then corrected): the two merge
   (`CharactersService.mergeInto`). Everything that points at the renamed one moves to the other —
-  its places on rosters (with its main spec there, when the other plays it and has none), attributes,
+  its places on rosters (with the roles it had there, and its main spec when the other plays it and
+  has none), attributes,
   Officer notes (added to the other's), sign-ups, and the professions and attunements the other has
   no record of — and its name is rewritten where people wrote it, as a rename would. The other keeps
   its own fields, player and bio (taking the renamed one's player or bio only when it has none), and
@@ -975,34 +978,60 @@ turns every existing character → player → guild chain into a `character_guil
 `20261004090000_character_faction` then backfills the new `faction` column from one of each character's
 guild memberships (falling back to Alliance, an arbitrary tie-break, for the rare one left with none).
 
-## Main spec (per guild)
+## Roles and main spec (per guild)
 
-Which of a character's roles it **mainly** plays, for one guild: `character_guild_memberships.main_spec`,
-a `Role` (`TANK`, `HEALER`, `MELEE_DPS`, `RANGED_DPS`) or null when no one has set it. It is on the
-membership, not the character, because the same character can be this guild's tank and another's healer;
-`roles` stays "what it can play".
+Both sit on the membership rather than the character, because the same character can be this guild's
+tank and another's healer: `character_guild_memberships.roles` (a `Role[]`, empty by default) and
+`character_guild_memberships.main_spec` (one `Role` — `TANK`, `HEALER`, `MELEE_DPS`, `RANGED_DPS` —
+or null when no one has set it).
 
-- **Set it** on the roster by clicking a character's role (the one ringed is its main spec; clicking it
-  clears it) or in its edit form, both of which send `mainSpec` on
-  `PATCH /api/guilds/:guildId/characters/:id` (`null` clears it). Its own player or an Officer may,
-  **even when the character is verified on Battle.net**: `roles` and `mainSpec` are the only fields of
-  that endpoint the guild owns rather than the player (`GUILD_OWN_FIELDS` in
-  `character-actions.service.ts`), so an edit that asks for nothing else goes through where one that
-  also touches the name, class, race, level or player is refused. `CharactersService.setMainSpec`
-  refuses one that is **not among the character's roles** ("mainSpec must be one of the character's
-  roles"), checked against the roles that same request leaves it with, so widening the roles and naming
-  a new main spec in one save works.
-- **It never outlives the roles:** when an edit changes `roles`, every membership whose `main_spec` is no
-  longer one of them is cleared (`CharactersService.update`), in every guild — a guild is left with no
-  main spec rather than one the character can't play.
-- **A character that plays a single role mains it**, said or not: `playableMainSpec`
-  (`src/characters/role-labels.ts`), which every reader goes through, answers that role. Nothing is
-  stored for it, so it follows the roles by itself.
-- **Reading it:** the roster (`GET /api/guilds/:id/players`, and the MCP's `find_characters`, which also
-  filters by `mainSpec`) gives it per character for the guild asked for; post tags have it as
-  `mainSpec`, written for people ("Melee DPS") or `null` (see `{{roster …}}` above); and Discord's
-  sign-up menu offers each character's main spec first, signing up a lone character as it (see
-  "Events and sign-ups").
+**Empty membership roles mean "the character's own"** (`characters.roles`). That is what every
+membership starts as, so nothing had to be backfilled when the column arrived
+(`20261218120000_membership_roles`) and a guild that has never said anything reads exactly as before.
+Readers resolve the two with `rolesInGuild(character.roles, membership.roles)`
+(`src/characters/role-labels.ts`); `playableMainSpec` is then given the roles that came out of it, so a
+main spec is only ever read while the roles the character plays **in that guild** cover it.
+
+`characters.roles` stays **what the character itself plays**: on no roster at all (a character on the
+server a guild hasn't listed, which Discord sign-ups may still pick), on its own page
+(`character-bio.service.ts`), and as the fallback above. The armory sync writes it directly, narrowing
+it when a class change drops a role (`armoryPatch`), which is why readers check rather than trust what
+is stored. It is also why a guild that has set roles of its own can keep one its new class cannot play —
+the sync cannot reach a membership's own roles, the same caveat `playableMainSpec` carries for a main
+spec.
+
+- **Set them** in a character's edit form (**Roles in \<guild\>** and **Main spec in \<guild\>**), or set
+  the main spec on the roster by clicking a role (the one ringed is its main spec; clicking it clears
+  it). Both send `roles`/`mainSpec` on `PATCH /api/guilds/:guildId/characters/:id` (`null` clears the
+  main spec). Its own player or an Officer may, **even when the character is verified on Battle.net**:
+  `roles` and `mainSpec` are the only fields of that endpoint the guild owns rather than the player
+  (`GUILD_OWN_FIELDS` in `character-actions.service.ts`), so an edit that asks for nothing else goes
+  through where one that also touches the name, class, race, level or player is refused.
+- **An edit writes `roles` twice over:** to this guild's membership
+  (`CharactersService.setGuildRoles`), which its roster and posts read from then on, and to
+  `characters.roles` (`CharactersService.update`), which is what a guild that has never said anything
+  plays it as and what the character plays outside any guild. So two guilds play the same character
+  differently by each saying so, and the character's own roles stay truthful (and class-valid — the
+  same `rolesNotFor` check as before) instead of freezing at creation.
+- **`CharactersService.setMainSpec`** refuses one that is **not among the roles it plays in this
+  guild** ("mainSpec must be one of its roles in this guild"), checked against the roles that same
+  request leaves it with, so widening the roles and naming a new main spec in one save works.
+- **A main spec never outlives the roles:** changing a guild's own roles clears that guild's
+  `main_spec` when they no longer cover it (`setGuildRoles`), and changing `characters.roles` clears it
+  on every membership that **follows** them (`roles` empty) — those with roles of their own keep both
+  (`CharactersService.update`). A guild is left with no main spec rather than one it can't play.
+- **A character that plays a single role mains it**, said or not: `playableMainSpec`, which every
+  reader goes through, answers that role. Nothing is stored for it, so it follows the roles by itself.
+- **A merge carries them over** (`mergeInto`, see below): a roster place the other character hasn't got
+  arrives with the roles and main spec this one had there; where it is already on that roster it keeps
+  its own roles, and only a main spec it lacks is filled in.
+- **Reading them:** the roster (`GET /api/guilds/:id/players`, and the MCP's `find_characters`, which
+  filters by `role` and `mainSpec`) gives both per character for the guild asked for; post tags have
+  them as `roles` and `mainSpec`, written for people ("Melee DPS") or `null` (see `{{roster …}}`
+  above); the raid setup offers a sign-up's `characterRoles` for the guild whose event it is
+  (`characterRolesInGuild`, `signup-events.service.ts`), and `setRole` refuses one outside them; and
+  Discord's sign-up menu offers each character's main spec first, signing up a lone character as it
+  (see "Events and sign-ups"). `/character-list` in Discord lists the roles of the server's guild.
 
 ## Guild attributes
 
@@ -1561,20 +1590,22 @@ to log in with Discord and approve the connection.
   `confirm: true`: it does what the plugin does, now). Each checks access like the
   matching backoffice endpoint (members read the roster; Officers manage posts and plugins) and
   calls the same service (`McpToolsService`).
-- **Roster:** `find_characters` (every character with race, class, level, roles, faction,
+- **Roster:** `find_characters` (every character with race, class, level, its roles in this guild,
+  faction,
   attributes, whether it is verified, and who plays it: Discord id, name and rank; filters by
   name, class, race, role, level, player and attribute), `get_character_options` (the races of the
   guild's faction and their classes, every class's specs and roles, the name format),
   `find_people` (Officers: members of the guild's Discord servers by name, for their Discord id),
   `add_character` (yours, or an Officer's for another member by `discordUserId`: "add a character
-  for xyz"), `update_character` (any of its fields; `discordUserId` moves it to another member),
+  for xyz"), `update_character` (any of its fields; `roles` and `mainSpec` are this guild's own,
+  `discordUserId` moves it to another member),
   `list_migratable_characters` and `add_existing_character` (a character already on the server, from
   another guild), `remove_character` (off this roster only; needs `confirm: true`),
   `list_attributes` and `set_character_attributes` (Officers). From
   `src/characters/characters-mcp-tools.ts`, through `McpToolRegistry`. Every change goes through
   `CharacterActionsService`, which `CharactersAdminController` uses too, so the rules are the
   backoffice's: members manage their own characters, Officers everyone's, and of a character verified
-  on Battle.net only its player changes what it is (its roles and main spec stay the guild's).
+  on Battle.net only its player changes what it is (its roles there and main spec stay the guild's).
 - **Armory:** `look_up_armory`, a character's race, class, level, faction and talents live from
   Blizzard, with specs and roles worked out from the talents (experimental; the roster stores no
   specs). From `src/armory/armory-mcp-tools.ts`, through `ArmoryLookupService` like "Load from

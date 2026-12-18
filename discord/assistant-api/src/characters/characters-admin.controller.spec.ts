@@ -28,6 +28,7 @@ describe('CharactersAdminController permissions', () => {
   let ownerOfCharacter: string | null;
   let claims: unknown[];
   let mainSpecs: unknown[];
+  let guildRoles: unknown[];
   let mainSpecResult: 'set' | 'not-a-role' | 'not-found';
   let verified: boolean;
   let isServerMember: boolean;
@@ -47,6 +48,7 @@ describe('CharactersAdminController permissions', () => {
     ownerOfCharacter = ME;
     claims = [];
     mainSpecs = [];
+    guildRoles = [];
     mainSpecResult = 'set';
     verified = false;
     isServerMember = true;
@@ -81,6 +83,10 @@ describe('CharactersAdminController permissions', () => {
       setMainSpec: async (...args: unknown[]) => {
         mainSpecs.push(args);
         return mainSpecResult;
+      },
+      setGuildRoles: async (...args: unknown[]) => {
+        guildRoles.push(args);
+        return 'set' as const;
       },
       removeFromGuild: async (_guildId: string, id: string) => {
         removed.push(id);
@@ -296,6 +302,8 @@ describe('CharactersAdminController permissions', () => {
       access = { isAdmin: false, isOfficer: true };
       await controller.update(req, 'g', 'c1', { roles: ['HEALER'], mainSpec: 'HEALER' });
       assert.deepEqual([updated, mainSpecs], [['c1'], [['g', 'c1', 'HEALER']]]);
+      // The roles go to this guild's roster place as well as to the character.
+      assert.deepEqual(guildRoles, [['g', 'c1', ['HEALER']]]);
       // Asked for with anything of the character's own, it is its player's edit again.
       await assert.rejects(
         controller.update(req, 'g', 'c1', { roles: ['HEALER'], level: 60 }),

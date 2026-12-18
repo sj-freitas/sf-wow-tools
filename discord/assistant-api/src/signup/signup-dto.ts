@@ -1,15 +1,17 @@
 import { formatCharacterName } from '../characters/character-name';
 import { characterArmoryLink } from '../game/games';
-import type { EntryRow } from './signup-events.service';
+import { characterRolesInGuild, type EntryRow } from './signup-events.service';
 
 /**
- * One sign-up as the backoffice gets it. `note` only for organisers and the person themselves.
- * `criteriaReason`: why its character doesn't meet the event's sign-up criteria as they are now
- * (signup-criteria.ts), which the website shows as a warning; null when it does, or when the
- * event has no criteria.
+ * One sign-up as the backoffice gets it. `guildId` is the event's guild, whose roles for the
+ * character are the ones the raid setup offers. `note` only for organisers and the person
+ * themselves. `criteriaReason`: why its character doesn't meet the event's sign-up criteria as they
+ * are now (signup-criteria.ts), which the website shows as a warning; null when it does, or when
+ * the event has no criteria.
  */
 export const toEntryDto = (
   entry: EntryRow,
+  guildId: string,
   withNote: boolean,
   criteriaReason: string | null = null,
 ) => ({
@@ -24,9 +26,9 @@ export const toEntryDto = (
     : null,
   characterClass: entry.character?.class ?? null,
   characterLevel: entry.character?.level ?? null,
-  // The roles its character plays, which organisers can switch it to in the raid setup; empty when
-  // they aren't known (then any role goes, as when signing up).
-  characterRoles: entry.character?.roles ?? [],
+  // The roles its character plays in this guild, which organisers can switch it to in the raid
+  // setup; empty when they aren't known (then any role goes, as when signing up).
+  characterRoles: characterRolesInGuild(entry.character, guildId),
   // Its page in Blizzard's armory ("Check armory" in the raid setup); null without a character,
   // or when its version has no armory.
   armoryLink: entry.character ? characterArmoryLink(entry.character) : null,

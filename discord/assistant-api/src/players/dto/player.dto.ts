@@ -5,6 +5,10 @@ export class CharacterDto {
   class!: string;
   /** Empty when unknown (a character added before this was collected, or from Discord). */
   race!: string;
+  /**
+   * The roles it plays in this guild — the ones that guild gave it, or the character's own when it
+   * has given none. Per guild: this is the guild whose roster was asked for.
+   */
   roles!: Role[];
   /**
    * The spec it mainly plays in this guild (one of `roles`), or null when no one has said. Per

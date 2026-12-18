@@ -725,13 +725,20 @@ describe('CharactersService, unclaimed characters', () => {
   });
 });
 
-describe('CharactersService main spec', () => {
-  /** A fake holding one character and the memberships its guilds gave it. */
-  const serviceFor = (character: { roles: string[] } | null) => {
+describe('CharactersService main spec and the roles a guild plays it as', () => {
+  /**
+   * A fake holding one character: `roles` are its own, `inGuild` the ones guild 'g' gave it
+   * (left out: none, so the guild reads the character's own).
+   */
+  const serviceFor = (
+    character: { roles: string[]; inGuild?: string[] } | null,
+    membershipsFound = 1,
+  ) => {
     const updates: any[] = [];
     const prisma = {
       character: {
-        findFirst: async () => character,
+        findFirst: async () =>
+          character && { roles: character.roles, guilds: [{ roles: character.inGuild ?? [] }] },
         findUnique: async () => ({
           class: 'Paladin',
           race: 'Human',
@@ -748,7 +755,10 @@ describe('CharactersService main spec', () => {
         findMany: async () => [],
       },
       characterGuildMembership: {
-        updateMany: async (args: any) => void updates.push(args),
+        updateMany: async (args: any) => {
+          updates.push(args);
+          return { count: membershipsFound };
+        },
         findMany: async () => [{ guildId: 'g' }],
       },
       ...Object.fromEntries(
@@ -778,6 +788,16 @@ describe('CharactersService main spec', () => {
     ]);
   });
 
+  it('judges it by the roles this guild gave it, not the character’s own', async () => {
+    const { service, updates } = serviceFor({ roles: ['TANK', 'HEALER'], inGuild: ['HEALER'] });
+    assert.equal(await service.setMainSpec('g', 'c1', 'HEALER'), 'set');
+    assert.deepEqual(updates[0].data, { mainSpec: 'HEALER' });
+    // TANK is one of the character's own roles, but not one it plays in this guild.
+    const refused = serviceFor({ roles: ['TANK', 'HEALER'], inGuild: ['HEALER'] });
+    assert.equal(await refused.service.setMainSpec('g', 'c1', 'TANK'), 'not-a-role');
+    assert.deepEqual(refused.updates, []);
+  });
+
   it('clears it with null', async () => {
     const { service, updates } = serviceFor({ roles: ['TANK'] });
     assert.equal(await service.setMainSpec('g', 'c1', null), 'set');
@@ -796,12 +816,35 @@ describe('CharactersService main spec', () => {
     assert.deepEqual(updates, []);
   });
 
-  it('clears a main spec the new roles no longer cover, in every guild', async () => {
+  it('clears a main spec the new roles no longer cover, in the guilds that follow them', async () => {
     const { service, updates } = serviceFor({ roles: ['TANK'] });
     await service.update('c1', { roles: ['HEALER'] });
+    // Only the memberships with no roles of their own: a guild that set its own keeps both.
     assert.deepEqual(updates, [
-      { where: { characterId: 'c1', mainSpec: { notIn: ['HEALER'] } }, data: { mainSpec: null } },
+      {
+        where: { characterId: 'c1', roles: { isEmpty: true }, mainSpec: { notIn: ['HEALER'] } },
+        data: { mainSpec: null },
+      },
     ]);
+  });
+
+  it('writes the roles a guild plays it as on that guild’s membership', async () => {
+    const { service, updates } = serviceFor({ roles: ['TANK', 'HEALER'] });
+    assert.equal(await service.setGuildRoles('g', 'c1', ['HEALER']), 'set');
+    assert.deepEqual(updates, [
+      { where: { characterId: 'c1', guildId: 'g' }, data: { roles: ['HEALER'] } },
+      {
+        where: { characterId: 'c1', guildId: 'g', mainSpec: { notIn: ['HEALER'] } },
+        data: { mainSpec: null },
+      },
+    ]);
+  });
+
+  it('is not-found when the character is not on that guild’s roster', async () => {
+    const { service, updates } = serviceFor({ roles: ['TANK'] }, 0);
+    assert.equal(await service.setGuildRoles('g', 'c1', ['TANK']), 'not-found');
+    // Only the write that found nothing; no main spec is touched.
+    assert.equal(updates.length, 1);
   });
 
   it('leaves the memberships alone when the roles are not part of the change', async () => {
@@ -840,7 +883,12 @@ describe('CharactersService, renaming a character to the name another one has', 
     ...more,
   });
   let characters: Record<string, Row>;
-  let memberships: { characterId: string; guildId: string; mainSpec: string | null }[];
+  let memberships: {
+    characterId: string;
+    guildId: string;
+    roles: string[];
+    mainSpec: string | null;
+  }[];
   let attributes: { attributeId: string; characterId: string }[];
   let notes: { id: string; guildId: string; characterId: string; markdown: string }[];
   let noteImages: { id: string; noteId: string }[];
@@ -871,7 +919,7 @@ describe('CharactersService, renaming a character to the name another one has', 
       a: character('a', 'Fluxsproket'),
       b: character('b', 'Fluxsprocket'),
     };
-    memberships = [{ characterId: 'a', guildId: 'g', mainSpec: 'RANGED_DPS' }];
+    memberships = [{ characterId: 'a', guildId: 'g', roles: [], mainSpec: 'RANGED_DPS' }];
     attributes = [{ attributeId: 'main', characterId: 'a' }];
     notes = [{ id: 'n-a', guildId: 'g', characterId: 'a', markdown: 'Swaps to tank' }];
     noteImages = [{ id: 'i1', noteId: 'n-a' }];
@@ -914,7 +962,8 @@ describe('CharactersService, renaming a character to the name another one has', 
           Object.values(characters).filter((c) => c.playerId === args.where.playerId).length,
       },
       characterGuildMembership: {
-        create: async (args: any) => void memberships.push({ mainSpec: null, ...args.data }),
+        create: async (args: any) =>
+          void memberships.push({ roles: [], mainSpec: null, ...args.data }),
         updateMany: async (args: any) => {
           for (const m of memberships) {
             if (m.characterId === args.where.characterId && m.guildId === args.where.guildId) {
@@ -1008,8 +1057,10 @@ describe('CharactersService, renaming a character to the name another one has', 
   it('moves everything of the misspelt one to it, then deletes the misspelt one', async () => {
     assert.equal(await service.mergeInto('a', 'b'), 'merged');
     assert.deepEqual(Object.keys(characters), ['b']);
-    // Its place on the roster, with the main spec it had there (one of the other's roles).
-    assert.deepEqual(memberships, [{ characterId: 'b', guildId: 'g', mainSpec: 'RANGED_DPS' }]);
+    // Its place on the roster, with the roles and main spec it had there (one of the other's roles).
+    assert.deepEqual(memberships, [
+      { characterId: 'b', guildId: 'g', roles: [], mainSpec: 'RANGED_DPS' },
+    ]);
     assert.deepEqual(attributes, [{ attributeId: 'main', characterId: 'b' }]);
     assert.deepEqual(notes, [
       { id: 'n-a', guildId: 'g', characterId: 'b', markdown: 'Swaps to tank' },
@@ -1027,14 +1078,14 @@ describe('CharactersService, renaming a character to the name another one has', 
 
   it('keeps the other’s own place, fields and note, adding to them', async () => {
     characters.b = character('b', 'Fluxsprocket', { roles: ['HEALER'], playerId: null });
-    memberships.push({ characterId: 'b', guildId: 'g', mainSpec: null });
+    memberships.push({ characterId: 'b', guildId: 'g', roles: [], mainSpec: null });
     attributes.push({ attributeId: 'main', characterId: 'b' });
     notes.push({ id: 'n-b', guildId: 'g', characterId: 'b', markdown: 'Raids on Fridays' });
     characters.a.bio = 'A gnome.';
     images.push({ id: 'bio-1', characterId: 'a' });
     assert.equal(await service.mergeInto('a', 'b'), 'merged');
     // It does not play the misspelt one's main spec: none.
-    assert.deepEqual(memberships, [{ characterId: 'b', guildId: 'g', mainSpec: null }]);
+    assert.deepEqual(memberships, [{ characterId: 'b', guildId: 'g', roles: [], mainSpec: null }]);
     assert.deepEqual(attributes, [{ attributeId: 'main', characterId: 'b' }]);
     assert.deepEqual(notes, [
       { id: 'n-b', guildId: 'g', characterId: 'b', markdown: 'Raids on Fridays\n\nSwaps to tank' },
@@ -1064,5 +1115,76 @@ describe('CharactersService, renaming a character to the name another one has', 
     assert.equal(await service.mergeInto('a', 'nope'), 'not-found');
     assert.deepEqual(Object.keys(characters), ['a', 'b']);
     assert.deepEqual(signups, [{ id: 's1', characterId: 'a' }]);
+  });
+});
+
+describe('CharactersService, the roster a guild reads', () => {
+  /** A fake over one guild's characters, each with the membership that guild has for it. */
+  const serviceFor = (characters: unknown[]) => {
+    let asked: any;
+    const prisma = {
+      character: {
+        findMany: async (args: any) => {
+          asked = args;
+          return characters;
+        },
+      },
+    } as unknown as PrismaService;
+    const service = new CharactersService(
+      prisma,
+      { publish: () => undefined } as unknown as RealtimeService,
+      {} as DiscordOAuthService,
+    );
+    return { service, asked: () => asked };
+  };
+
+  const row = (firstName: string, roles: string[], guilds: unknown[]) => ({
+    id: firstName.toLowerCase(),
+    firstName,
+    lastName: '',
+    class: 'Druid',
+    race: 'Night Elf',
+    faction: 'ALLIANCE',
+    roles,
+    level: 60,
+    verifiedAt: null,
+    attributes: [],
+    guilds,
+    player: null,
+  });
+
+  it('asks only for this guild’s membership, with the roles and main spec it holds', async () => {
+    const { service, asked } = serviceFor([]);
+    await service.findRoster('g1');
+    assert.deepEqual(asked().select.guilds, {
+      where: { guildId: 'g1' },
+      select: { roles: true, mainSpec: true },
+    });
+  });
+
+  it('gives the roles this guild plays each character as, the character’s own where it gave none', async () => {
+    const { service } = serviceFor([
+      // This guild plays the druid as a healer; another guild's tank is none of its business.
+      row('Aela', ['TANK', 'HEALER'], [{ roles: ['HEALER'], mainSpec: 'HEALER' }]),
+      // This guild has never said: what the character itself plays.
+      row('Brann', ['TANK', 'HEALER'], [{ roles: [], mainSpec: 'TANK' }]),
+    ]);
+    const roster = await service.findRoster('g1');
+    assert.deepEqual(
+      roster.map(({ firstName, roles, mainSpec }) => ({ firstName, roles, mainSpec })),
+      [
+        { firstName: 'Aela', roles: ['HEALER'], mainSpec: 'HEALER' },
+        { firstName: 'Brann', roles: ['TANK', 'HEALER'], mainSpec: 'TANK' },
+      ],
+    );
+  });
+
+  it('reads no main spec the roles it plays here do not cover', async () => {
+    const { service } = serviceFor([
+      // A tank elsewhere, but this guild plays it as a healer only: no main spec here.
+      row('Aela', ['TANK', 'HEALER'], [{ roles: ['HEALER', 'MELEE_DPS'], mainSpec: 'TANK' }]),
+    ]);
+    const roster = await service.findRoster('g1');
+    assert.equal(roster[0].mainSpec, null);
   });
 });

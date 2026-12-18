@@ -6,6 +6,11 @@ export interface Character {
   class: string;
   /** Empty when unknown (added before this was collected, or from Discord). */
   race: string;
+  /**
+   * The roles it plays in the guild whose roster this is: the ones that guild gave it, or the
+   * character's own when it has given none. They belong to the guild, not the character, the same
+   * way `mainSpec` does.
+   */
   roles: Role[];
   /**
    * The one of `roles` it mainly plays in the guild whose roster this is; null when no one has
@@ -451,11 +456,16 @@ export interface CharacterPatch {
   class?: string;
   /** Empty means unknown. */
   race?: string;
+  /**
+   * The roles it plays in THIS guild. They are written to this guild's roster place, so another
+   * guild that has set its own keeps them; the character's own follow along, which is what a guild
+   * that has never set any plays it as.
+   */
   roles?: Role[];
   level?: number;
   /**
-   * The spec it mainly plays in THIS guild (one of its roles), null for none. Left out, the guild
-   * keeps the one it had; a role the character stops playing is cleared either way.
+   * The spec it mainly plays in THIS guild (one of its roles here), null for none. Left out, the
+   * guild keeps the one it had; a role it stops playing here is cleared either way.
    */
   mainSpec?: Role | null;
   /** Officers only: move the character to another Discord user of the guild; null: unclaimed. */

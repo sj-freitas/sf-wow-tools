@@ -1,14 +1,15 @@
 import { Injectable } from '@nestjs/common';
 import { DiscordOAuthService } from '../auth/discord-oauth.service';
 import { PrismaService } from '../database/prisma.service';
-import { playableMainSpec } from '../characters/role-labels';
+import { playableMainSpec, rolesInGuild } from '../characters/role-labels';
 import { CharacterDto, PlayerDto, type Role } from './dto/player.dto';
 
 const MAX_NAME_LOOKUPS = 100;
 
 /**
- * What a roster row holds. `guilds` is the one membership of the guild being listed, for its
- * `mainSpec` (per guild, so it can't come off the character itself); `toCharacter` flattens it.
+ * What a roster row holds. `guilds` is the one membership of the guild being listed, for the
+ * `roles` and `mainSpec` it has there (per guild, so neither can come off the character itself);
+ * `toCharacter` flattens it, falling back to the character's own roles when the guild has set none.
  */
 const characterFields = (guildId: string) =>
   ({
@@ -20,19 +21,23 @@ const characterFields = (guildId: string) =>
     lastName: true,
     level: true,
     verifiedAt: true,
-    guilds: { where: { guildId }, select: { mainSpec: true } },
+    guilds: { where: { guildId }, select: { roles: true, mainSpec: true } },
   }) as const;
 
 type CharacterRow = Omit<CharacterDto, 'mainSpec' | 'verified'> & {
   verifiedAt: Date | null;
-  guilds: { mainSpec: Role | null }[];
+  guilds: { roles: Role[]; mainSpec: Role | null }[];
 };
 
-const toCharacter = ({ guilds, verifiedAt, ...character }: CharacterRow): CharacterDto => ({
-  ...character,
-  verified: verifiedAt !== null,
-  mainSpec: playableMainSpec(character.roles, guilds[0]?.mainSpec ?? null),
-});
+const toCharacter = ({ guilds, verifiedAt, ...character }: CharacterRow): CharacterDto => {
+  const roles = rolesInGuild(character.roles, guilds[0]?.roles);
+  return {
+    ...character,
+    roles,
+    verified: verifiedAt !== null,
+    mainSpec: playableMainSpec(roles, guilds[0]?.mainSpec ?? null),
+  };
+};
 
 @Injectable()
 export class PlayersService {

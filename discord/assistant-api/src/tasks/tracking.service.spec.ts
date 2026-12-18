@@ -18,7 +18,7 @@ const character = (
     race: string;
     roles: string[];
     level: number;
-    guilds: { mainSpec: string | null }[];
+    guilds: { roles?: string[]; mainSpec: string | null }[];
   }> = {},
 ) => ({
   firstName,
@@ -29,8 +29,9 @@ const character = (
   level: 60,
   // The guild attributes it has, as the roster query returns them.
   attributes: [] as { attribute: { name: string } }[],
-  // The guild's membership, as the roster query returns it: the main spec it plays here.
-  guilds: [{ mainSpec: 'TANK' }],
+  // The guild's membership, as the roster query returns it: the roles and main spec it plays
+  // here. No roles of its own means the character's own are read.
+  guilds: [{ roles: [], mainSpec: 'TANK' }],
   ...over,
 });
 
@@ -793,6 +794,32 @@ describe('TrackingService', () => {
           ['Merric', 'Melee DPS'],
           ['Nym', 'Healer'],
           ['Zed', null],
+        ],
+      );
+    });
+
+    it('gives the roles this guild plays it as, not the character’s own', async () => {
+      roster = {
+        '10': [
+          // The character can tank or heal; this guild only ever plays it as a healer, and its
+          // main spec here follows from that one role.
+          character('Merric', 'Stone', {
+            roles: ['TANK', 'HEALER'],
+            guilds: [{ roles: ['HEALER'], mainSpec: null }],
+          }),
+          // This guild has said nothing: the character's own roles.
+          character('Zed', '', {
+            roles: ['TANK', 'HEALER'],
+            guilds: [{ roles: [], mainSpec: null }],
+          }),
+        ],
+      };
+      const entries = await service.loadRoster('g1');
+      assert.deepEqual(
+        entries.map((entry) => [entry.firstName, entry.roles, entry.mainSpec]),
+        [
+          ['Merric', ['Healer'], 'Healer'],
+          ['Zed', ['Tank', 'Healer'], null],
         ],
       );
     });

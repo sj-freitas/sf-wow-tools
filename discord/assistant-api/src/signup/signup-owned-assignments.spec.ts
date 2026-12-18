@@ -304,7 +304,14 @@ describe('a raid’s assignments (Autosort runs the raid’s scripts)', () => {
       id,
       discordName: id,
       role,
-      character: { firstName: id, lastName: 'Test', class: characterClass, roles: [role] },
+      character: {
+        firstName: id,
+        lastName: 'Test',
+        class: characterClass,
+        roles: [role],
+        // The guild gave it none of its own, so it plays its own roles here.
+        guilds: [],
+      },
     });
     const raid = (raidSize: number) =>
       ({
@@ -356,7 +363,13 @@ describe('a raid’s assignments (Autosort runs the raid’s scripts)', () => {
           id: `shaman${i + 1}`,
           discordName: `shaman${i + 1}`,
           role: 'HEALER',
-          character: { firstName: `S${i + 1}`, lastName: 'Test', class: 'Shaman', roles: [] },
+          character: {
+            firstName: `S${i + 1}`,
+            lastName: 'Test',
+            class: 'Shaman',
+            roles: [],
+            guilds: [],
+          },
         })),
       }) as unknown as EventRow;
     const placed = (shamans: number) =>

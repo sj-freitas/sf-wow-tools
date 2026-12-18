@@ -6,12 +6,24 @@ import type { RealtimeService } from '../realtime/realtime.service';
 import { SignupEntriesService } from './signup-entries.service';
 import type { EventRow, SignupEventsService } from './signup-events.service';
 
-const entry = (id: string, role: Role | null, roles: Role[] | null) => ({
+/**
+ * `roles` are the character's own, `inGuild` the ones this event's guild gave it (left out: none,
+ * so the guild plays it as the character's own).
+ */
+const entry = (id: string, role: Role | null, roles: Role[] | null, inGuild: Role[] = []) => ({
   id,
   discordUserId: `player-${id}`,
   discordName: `Player ${id}`,
   role,
-  character: roles === null ? null : { firstName: `Char${id}`, lastName: '', roles },
+  character:
+    roles === null
+      ? null
+      : {
+          firstName: `Char${id}`,
+          lastName: '',
+          roles,
+          guilds: [{ guildId: 'guild-1', roles: inGuild }],
+        },
 });
 
 describe('switching a sign-up’s role from the raid setup', () => {
@@ -26,6 +38,8 @@ describe('switching a sign-up’s role from the raid setup', () => {
       entry('a', 'MELEE_DPS', ['MELEE_DPS', 'TANK']),
       entry('b', 'RANGED_DPS', []),
       entry('c', null, null),
+      // This guild plays it as a healer only, whatever else the character itself can do.
+      entry('d', 'HEALER', ['MELEE_DPS', 'TANK', 'HEALER'], ['HEALER']),
     ],
   } as unknown as EventRow;
 
@@ -64,6 +78,11 @@ describe('switching a sign-up’s role from the raid setup', () => {
   it('takes any role when the character’s roles aren’t known', async () => {
     await service.setRole(event, 'b', 'HEALER');
     assert.deepEqual(updates, [{ where: { id: 'b' }, data: { role: 'HEALER' } }]);
+  });
+
+  it('goes by the roles this guild gave it, not the character’s own', async () => {
+    await assert.rejects(service.setRole(event, 'd', 'TANK'), /Chard does not play that role/);
+    assert.deepEqual(updates, []);
   });
 
   it('changes nothing when the role is the same', async () => {

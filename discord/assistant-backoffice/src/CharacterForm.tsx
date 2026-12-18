@@ -89,6 +89,8 @@ export function CharacterForm({ guild, currentUser, editing, onSaved, onCancel }
   const [firstName, setFirstName] = useState(initial?.firstName ?? '');
   const [lastName, setLastName] = useState(initial?.lastName ?? '');
   const [characterClass, setCharacterClass] = useState<string>(initial?.class ?? '');
+  // The roles it plays in THIS guild (the API keeps them on the membership as well as on the
+  // character, so another guild that has set its own keeps those).
   const [roles, setRoles] = useState<Role[]>(initial?.roles ?? []);
   // The spec it mainly plays in THIS guild (the API keeps it on the membership, not the character):
   // '' is "not set". Always one of the roles above, so dropping a role drops the main spec with it.
@@ -483,8 +485,11 @@ export function CharacterForm({ guild, currentUser, editing, onSaved, onCancel }
             ))}
           </Select>
         </label>
-        <div className="field">
-          Roles
+        <div
+          className="field"
+          title={`The roles it plays in ${guild.name}; its other guilds keep their own`}
+        >
+          Roles in {guild.name}
           <MultiSelect
             options={roleOptions}
             value={roles}

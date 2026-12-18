@@ -176,6 +176,11 @@ export class CharacterActionsService {
    * business, so Officers may make it even on a character verified on Battle.net; what the
    * character is (name, class, race, level, who plays it) stays its player's alone from then on.
    *
+   * `roles` are written twice over: to this guild's membership, which is what its roster and posts
+   * read from then on, and to the character itself, which is what a guild that has never said
+   * anything plays it as and what it plays on no roster at all. So two guilds can play the same
+   * character differently, each by saying so (`CharactersService.setGuildRoles`).
+   *
    * A name another character has on the server (names are unique there) says this one is that
    * character: the two become one (`merge`), and the rest of the edit is not applied.
    */
@@ -213,13 +218,18 @@ export class CharacterActionsService {
       }
       throw error;
     }
+    // What this guild plays it as, beside the character's own that `update` just wrote.
+    if (patch.roles !== undefined) {
+      const result = await this.charactersService.setGuildRoles(guildId, id, patch.roles);
+      if (result === 'not-found') throw new NotFoundException('Character not found');
+    }
     // After the roles: a PATCH that widens the roles and names a new main spec in one go is
     // checked against the roles it ends up with.
     if (mainSpec !== undefined) {
       const result = await this.charactersService.setMainSpec(guildId, id, mainSpec);
       if (result === 'not-found') throw new NotFoundException('Character not found');
       if (result === 'not-a-role') {
-        throw new BadRequestException("mainSpec must be one of the character's roles");
+        throw new BadRequestException('mainSpec must be one of its roles in this guild');
       }
     }
   }

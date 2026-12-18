@@ -3,6 +3,9 @@ import { describe, it } from 'node:test';
 import { toEntryDto } from './signup-dto';
 import type { EntryRow } from './signup-events.service';
 
+/** The event's guild: whose roles for the character the raid setup offers. */
+const GUILD = 'g1';
+
 const entry = (character: Partial<NonNullable<EntryRow['character']>> | null): EntryRow =>
   ({
     id: 'e1',
@@ -18,6 +21,7 @@ const entry = (character: Partial<NonNullable<EntryRow['character']>> | null): E
       class: 'Warlock',
       level: 60,
       roles: ['HEALER', 'RANGED_DPS'],
+      guilds: [],
       attributes: [],
       ...character,
     },
@@ -34,7 +38,7 @@ const entry = (character: Partial<NonNullable<EntryRow['character']>> | null): E
 describe('a sign-up as the backoffice gets it', () => {
   it('has its character’s armory page ("Check armory" in the raid setup)', () => {
     assert.equal(
-      toEntryDto(entry({}), false).armoryLink,
+      toEntryDto(entry({}), GUILD, false).armoryLink,
       'https://worldofwarcraft.blizzard.com/forever/eu/armory/character/zo%C3%AB-k%C3%A9res',
     );
   });
@@ -43,6 +47,7 @@ describe('a sign-up as the backoffice gets it', () => {
     assert.equal(
       toEntryDto(
         entry({ region: 'US', realm: 'PVE', firstName: 'Shivan', lastName: 'Darkwhisp' }),
+        GUILD,
         false,
       ).armoryLink,
       'https://worldofwarcraft.blizzard.com/forever/us/armory/character/shivan-darkwhisp',
@@ -50,12 +55,27 @@ describe('a sign-up as the backoffice gets it', () => {
   });
 
   it('has none without a character, or for a version without an armory', () => {
-    assert.equal(toEntryDto(entry(null), false).armoryLink, null);
-    assert.equal(toEntryDto(entry({ gameVersion: 'Retail' }), false).armoryLink, null);
+    assert.equal(toEntryDto(entry(null), GUILD, false).armoryLink, null);
+    assert.equal(toEntryDto(entry({ gameVersion: 'Retail' }), GUILD, false).armoryLink, null);
   });
 
   it('has the roles its character plays (what the raid setup can switch it to)', () => {
-    assert.deepEqual(toEntryDto(entry({}), false).characterRoles, ['HEALER', 'RANGED_DPS']);
-    assert.deepEqual(toEntryDto(entry(null), false).characterRoles, []);
+    assert.deepEqual(toEntryDto(entry({}), GUILD, false).characterRoles, ['HEALER', 'RANGED_DPS']);
+    assert.deepEqual(toEntryDto(entry(null), GUILD, false).characterRoles, []);
+  });
+
+  it('takes them from the event’s guild when that guild gave it roles of its own', () => {
+    const inGuild = entry({
+      guilds: [
+        { guildId: GUILD, roles: ['TANK'] },
+        { guildId: 'other', roles: ['HEALER'] },
+      ],
+    });
+    assert.deepEqual(toEntryDto(inGuild, GUILD, false).characterRoles, ['TANK']);
+  });
+
+  it('falls back to the character’s own where the event’s guild gave none', () => {
+    const elsewhere = entry({ guilds: [{ guildId: 'other', roles: ['TANK'] }] });
+    assert.deepEqual(toEntryDto(elsewhere, GUILD, false).characterRoles, ['HEALER', 'RANGED_DPS']);
   });
 });
