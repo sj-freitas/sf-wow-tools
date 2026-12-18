@@ -50,19 +50,110 @@ const player = (
 const run = (use: Parameters<typeof runScript>[0], players: RaidPlayer[]) =>
   runScript(use, { ...RULES, players });
 
+describe('the sides script', () => {
+  const use = {
+    script: 'sides',
+    odd: { side: 'left', marker: 'STAR' },
+    even: { side: 'right', marker: 'SQUARE' },
+  } as const;
+
+  it('puts the odd groups on one side and the even on the other, naming groups, not players', () => {
+    const players = [1, 2, 3, 4, 5, 6, 7, 8].map((group) =>
+      player(`P${group}`, 'Mage', 'RANGED_DPS', group),
+    );
+    assert.deepEqual(run(use, players), {
+      lines: [
+        {
+          entryIds: [],
+          task: 'Groups 1, 3, 5, 7: left',
+          target: { kind: 'marker', marker: 'STAR' },
+        },
+        {
+          entryIds: [],
+          task: 'Groups 2, 4, 6, 8: right',
+          target: { kind: 'marker', marker: 'SQUARE' },
+        },
+      ],
+      notes: [],
+    });
+  });
+
+  it('lists only the groups someone is in', () => {
+    const { lines } = run(use, [
+      player('A', 'Mage', 'RANGED_DPS', 1),
+      player('B', 'Mage', 'RANGED_DPS', 2),
+    ]);
+    assert.deepEqual(
+      lines.map((line) => line.task),
+      ['Group 1: left', 'Group 2: right'],
+    );
+  });
+
+  it('needs a side and a raid marker for each', () => {
+    assert.deepEqual(scriptUseProblems(use), []);
+    assert.match(
+      scriptUseProblems({ ...use, odd: { side: 'left', marker: 'BLUE' } }).join(),
+      /odd must be a side and its raid marker/,
+    );
+    assert.match(
+      scriptUseProblems({ script: 'sides', odd: use.odd }).join(),
+      /even must be a side and its raid marker/,
+    );
+  });
+});
+
+describe('a task on the main tank', () => {
+  const fearWard = {
+    script: 'task',
+    task: 'Fear Ward',
+    classes: ['Priest'],
+    roles: ['HEALER', 'RANGED_DPS'],
+    count: 2,
+    on: 'main tank',
+  } as const;
+
+  it('targets the first tank, as the tanks script does', () => {
+    const { lines, notes } = run(fearWard, [
+      player('Mt', 'Warrior', 'TANK', 1),
+      player('Ot', 'Warrior', 'TANK', 2),
+      player('Shadow', 'Priest', 'RANGED_DPS', 1),
+      player('Holy', 'Priest', 'HEALER', 2),
+      player('Disc', 'Priest', 'HEALER', 3),
+    ]);
+    assert.deepEqual(lines, [
+      {
+        entryIds: ['id-Holy', 'id-Disc'],
+        task: 'Fear Ward',
+        target: { kind: 'player', entryId: 'id-Mt' },
+      },
+    ]);
+    assert.deepEqual(notes, []);
+  });
+
+  it('still names who, and says so, when there is no tank', () => {
+    const { lines, notes } = run(fearWard, [player('Holy', 'Priest', 'HEALER', 1)]);
+    assert.deepEqual(lines, [{ entryIds: ['id-Holy'], task: 'Fear Ward', target: null }]);
+    assert.deepEqual(notes, ['Only 1 of 2 to Fear Ward.', 'No main tank to Fear Ward on.']);
+  });
+
+  it('takes only "main tank" as whom', () => {
+    assert.deepEqual(scriptUseProblems(fearWard), []);
+    assert.match(
+      scriptUseProblems({ ...fearWard, on: 'healer' }).join(),
+      /on can only be "main tank"/,
+    );
+  });
+});
+
 describe('the tanks script', () => {
-  it('gives each target a tank and a raid marker, in order', () => {
+  it('gives each target a tank, in order, and no raid marker: markers tag bosses only', () => {
     const { lines, notes } = run({ script: 'tanks', targets: ['Bandalar', 'the Treants'] }, [
       player('Mt', 'Warrior', 'TANK', 1),
       player('Ot', 'Druid', 'TANK', 2),
     ]);
     assert.deepEqual(lines, [
-      { entryIds: ['id-Mt'], task: 'Tank Bandalar', target: { kind: 'marker', marker: 'SKULL' } },
-      {
-        entryIds: ['id-Ot'],
-        task: 'Tank the Treants',
-        target: { kind: 'marker', marker: 'CROSS' },
-      },
+      { entryIds: ['id-Mt'], task: 'Tank Bandalar', target: null },
+      { entryIds: ['id-Ot'], task: 'Tank the Treants', target: null },
     ]);
     assert.deepEqual(notes, []);
   });

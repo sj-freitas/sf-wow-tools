@@ -1,6 +1,7 @@
 import { defineGame } from '../game-config';
 import barrowDeeps from './raids/barrow-deeps';
 import hyjalSummit from './raids/hyjal-summit';
+import onyxiasLair from './raids/onyxias-lair';
 
 /**
  * Forever. Everything about this version lives in this folder: this file is its config, and more
@@ -31,7 +32,7 @@ export default defineGame({
   // Its raids, one file each in raids/: how an event's location names them, the damage they want
   // resisted, their bosses and what the setup's Autosort assigns for each. A raid that opens: add
   // its file and list it here.
-  raids: [barrowDeeps, hyjalSummit],
+  raids: [barrowDeeps, hyjalSummit, onyxiasLair],
   // Who removes what, best first within a role, for the raids' `cures` scripts: 2 each by
   // default, healers first, then ranged DPS, melee DPS and tanks (`pickCurers`). The
   // forever-raid-bosses skill is the source: change it there.

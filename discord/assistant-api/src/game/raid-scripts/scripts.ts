@@ -1,5 +1,5 @@
 import type { Role } from '@prisma/client';
-import { MARKERS, type AssignmentLine } from '../../signup/assignment-lines';
+import { isMarker, type AssignmentLine, type Marker } from '../../signup/assignment-lines';
 
 /**
  * The base scripts: what a raid's config can have the setup's Autosort assign for a boss (or the
@@ -86,9 +86,22 @@ export interface ScriptOutput {
 /** A base script used in a raid's config: its name and its options. `title` replaces its own. */
 export type ScriptUse = { title?: string } & (
   | {
-      /** A tank for each target, each target with a raid marker (Skull, Cross, …), in order. */
+      /**
+       * A tank for each target, in order: the first is the main tank. No raid markers (Sérgio,
+       * 2026-12-16: "Use target markers only for boss tagging").
+       */
       script: 'tanks';
       targets: readonly string[];
+    }
+  | {
+      /**
+       * Where the groups stand: the odd groups on one side, the even on the other, each side with
+       * its raid marker (Sérgio, 2026-12-18, Onyxia). A line per side, naming groups, not
+       * players: "Groups 1, 3, 5, 7: left {star}".
+       */
+      script: 'sides';
+      odd: Side;
+      even: Side;
     }
   | {
       /** The first two tanks: one tanks, the other taunts after each `on`. */
@@ -129,8 +142,16 @@ export type ScriptUse = { title?: string } & (
       count?: number;
       roles?: readonly Role[];
       classes?: readonly string[];
+      /** Whom they do it on: the main tank, the first tank (Onyxia's Fear Ward). */
+      on?: 'main tank';
     }
 );
+
+/** A side of the room some groups stand on, and its raid marker: "left", STAR. */
+export interface Side {
+  side: string;
+  marker: Marker;
+}
 export type ScriptName = ScriptUse['script'];
 
 interface BaseScript<U extends ScriptUse> {
@@ -147,6 +168,8 @@ const text = (value: unknown): value is string => typeof value === 'string' && v
 
 const MAX_TASK = 150;
 const MAX_COUNT = 10;
+/** At most this many targets for the tanks: one per raid group. */
+const MAX_TARGETS = 8;
 
 const countProblems = (count: unknown): string[] =>
   count === undefined ||
@@ -251,8 +274,8 @@ const tanks: BaseScript<Extract<ScriptUse, { script: 'tanks' }>> = {
   problems: ({ targets }) =>
     !Array.isArray(targets) || targets.length === 0 || !targets.every(text)
       ? ['targets must be a list of what to tank']
-      : targets.length > MARKERS.length
-        ? [`targets can be at most ${MARKERS.length}, one per raid marker`]
+      : targets.length > MAX_TARGETS
+        ? [`targets can be at most ${MAX_TARGETS}`]
         : [],
   run: ({ targets }, { players }) => {
     const available = tanksOf(players);
@@ -265,11 +288,7 @@ const tanks: BaseScript<Extract<ScriptUse, { script: 'tanks' }>> = {
         untanked.push(target);
         return;
       }
-      lines.push({
-        entryIds: [tank.player.entryId],
-        task: `Tank ${target}`,
-        target: { kind: 'marker', marker: MARKERS[i] },
-      });
+      lines.push({ entryIds: [tank.player.entryId], task: `Tank ${target}`, target: null });
       if (tank.flex) notes.push(flexNote(tank.player.name, `tanks ${target}`));
     });
     if (untanked.length > 0) notes.push(`Nobody to tank ${listed(untanked)}.`);
@@ -299,6 +318,37 @@ const tankSwap: BaseScript<Extract<ScriptUse, { script: 'tank-swap' }>> = {
     });
     if (second.flex) notes.push(flexNote(second.player.name, 'taunts'));
     return { lines, notes };
+  },
+};
+
+const sideProblems = (name: string, value: unknown): string[] => {
+  const side = value as Partial<Side> | null;
+  return side && typeof side === 'object' && text(side.side) && isMarker(side.marker)
+    ? []
+    : [`${name} must be a side and its raid marker: { side: 'left', marker: 'STAR' }`];
+};
+
+const sides: BaseScript<Extract<ScriptUse, { script: 'sides' }>> = {
+  options: ['odd', 'even'],
+  title: () => 'Sides',
+  problems: ({ odd, even }) => [...sideProblems('odd', odd), ...sideProblems('even', even)],
+  run: ({ odd, even }, { players }) => {
+    const groups = [...new Set(players.map((player) => player.group))].sort((a, b) => a - b);
+    const lines: AssignmentLine[] = [];
+    for (const [side, parity] of [
+      [odd, 1],
+      [even, 0],
+    ] as const) {
+      const ours = groups.filter((group) => group % 2 === parity);
+      if (ours.length === 0) continue;
+      // Nobody named: the line says the groups, so it fits one raid warning.
+      lines.push({
+        entryIds: [],
+        task: `G${groupsText(ours).slice(1)}: ${side.side.trim()}`,
+        target: { kind: 'marker', marker: side.marker },
+      });
+    }
+    return { lines, notes: [] };
   },
 };
 
@@ -408,9 +458,9 @@ const interrupts: BaseScript<Extract<ScriptUse, { script: 'interrupts' }>> = {
 const DPS_FIRST: readonly Role[] = ['RANGED_DPS', 'MELEE_DPS'];
 
 const task: BaseScript<Extract<ScriptUse, { script: 'task' }>> = {
-  options: ['task', 'count', 'roles', 'classes'],
+  options: ['task', 'count', 'roles', 'classes', 'on'],
   title: () => 'Jobs',
-  problems: ({ task: what, count, roles, classes }) => [
+  problems: ({ task: what, count, roles, classes, on }) => [
     ...(text(what) && what.length <= MAX_TASK
       ? []
       : [`task must say what to do, in at most ${MAX_TASK} characters`]),
@@ -425,8 +475,9 @@ const task: BaseScript<Extract<ScriptUse, { script: 'task' }>> = {
     (Array.isArray(classes) && classes.length > 0 && classes.every(text))
       ? []
       : ['classes must be a list of classes']),
+    ...(on === undefined || on === 'main tank' ? [] : ['on can only be "main tank"']),
   ],
-  run: ({ task: what, count = 1, roles = DPS_FIRST, classes }, { players, taken }) => {
+  run: ({ task: what, count = 1, roles = DPS_FIRST, classes, on }, { players, taken }) => {
     const wanted = roles.flatMap((role) =>
       players.filter(
         (player) =>
@@ -437,9 +488,19 @@ const task: BaseScript<Extract<ScriptUse, { script: 'task' }>> = {
     // Anyone with another job on the boss only when nobody else would do.
     const picked = freeFirst(wanted, taken).slice(0, count);
     if (picked.length === 0) return { lines: [], notes: [`Nobody to ${what}.`] };
+    const notes = picked.length < count ? [`Only ${picked.length} of ${count} to ${what}.`] : [];
+    // On the main tank: the first tank, as the tanks script and Raid Sort's main tanks count.
+    const mainTank = on === 'main tank' ? tanksOf(players)[0]?.player : undefined;
+    if (on === 'main tank' && !mainTank) notes.push(`No main tank to ${what} on.`);
     return {
-      lines: [{ entryIds: picked.map((player) => player.entryId), task: what, target: null }],
-      notes: picked.length < count ? [`Only ${picked.length} of ${count} to ${what}.`] : [],
+      lines: [
+        {
+          entryIds: picked.map((player) => player.entryId),
+          task: what,
+          target: mainTank ? { kind: 'player', entryId: mainTank.entryId } : null,
+        },
+      ],
+      notes,
     };
   },
 };
@@ -447,6 +508,7 @@ const task: BaseScript<Extract<ScriptUse, { script: 'task' }>> = {
 const BASE_SCRIPTS: { [N in ScriptName]: BaseScript<Extract<ScriptUse, { script: N }>> } = {
   tanks,
   'tank-swap': tankSwap,
+  sides,
   cures,
   interrupts,
   task,

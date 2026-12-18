@@ -1,6 +1,6 @@
 ---
 name: forever-raid-bosses
-description: Use when working on a WoW Forever raid's bosses — the guild's strategy for each boss (Hyjal Summit, Barrow Deeps), what the raid setup's Autosort assigns per boss (dispels, interrupts, spotters, any job), the raid files in discord/assistant-api/src/game/forever/raids/, or when Sérgio edits this skill and asks to apply it. His strategy is the only source, never a guide. Also who removes curses, poisons, diseases and magic, and who interrupts, best first.
+description: Use when working on a WoW Forever raid's bosses — the guild's strategy for each boss (Hyjal Summit, Barrow Deeps, Onyxia's Lair), what the raid setup's Autosort assigns per boss (dispels, interrupts, spotters, any job), the raid files in discord/assistant-api/src/game/forever/raids/, or when Sérgio edits this skill and asks to apply it. His strategy is the only source, never a guide. Also who removes curses, poisons, diseases and magic, and who interrupts, best first.
 ---
 
 # Forever's raid bosses: the guild's strategy
@@ -10,6 +10,7 @@ edits these files to change or add assignments; the raid files in the API follow
 
 - [hyjal-summit.md](hyjal-summit.md): Hyjal Summit (20), from his tactics posts.
 - [barrow-deeps.md](barrow-deeps.md): Barrow Deeps (10); his post for it is still to come.
+- [onyxias-lair.md](onyxias-lair.md): Onyxia's Lair, from his notes in chat (2026-12-18).
 
 ## Where the strategy comes from
 
@@ -81,6 +82,9 @@ How and when ("once they've moved left") is the strategy, said in the posts, not
 **Markers**: each assigned boss has its own raid marker after its name in game, written in its
 section here ("Marker: Diamond"). Sérgio chose Old Gloomlurker Triangle and Kathris Diamond, and
 the Totems Square ("since it's blue like shamans"); the others are mine, and he kept them.
+Otherwise markers tag only bosses (2026-12-16: "Use target markers only for boss tagging"), so
+tanks get none. The one exception he asked for is where the groups stand, Onyxia's sides
+(2026-12-18: "1,3,5,7 = left {Star}"); Onyxia has no marker of its own beside them.
 
 **Which bosses, for now** (2026-12-16): a raid's file can list the bosses Autosort assigns, in
 the order they're posted ("Assigned for now"). The others keep their assignments here for later.
@@ -116,7 +120,9 @@ its README has the options):
 | n interrupters (on X)                             | `interrupts`, `count: n`, `target`: X, else the boss                       |
 | n hunters (any class): Job                        | `task`, `classes: ['Hunter']`, `count: n`, `task: 'Job'`                   |
 | n ranged (or melee, healers): Job                 | `task`, `roles`, `count`, `task`                                           |
-| Tanks: X, Y                                       | `tanks`, `targets: ['X', 'Y']`, raid markers in that order (Skull, Cross…) |
+| Tanks: X, Y                                       | `tanks`, `targets: ['X', 'Y']`; the first is the main tank, no markers     |
+| Sides: odd groups X on Star, even Y on Square     | `sides`, `odd: { side: 'X', marker: 'STAR' }`, `even` the same             |
+| n (class): Job on the main tank                   | `task`, `classes`, `count`, `task`, `on: 'main tank'`                      |
 | Tank swap on X                                    | `tank-swap`, `on: 'X'`                                                     |
 | Marker: Diamond (the boss's, under its name)      | the boss's `marker: 'DIAMOND'`                                             |
 | Assigned for now: A, B (the raid's)               | the raid's `assign: ['A', 'B']`, in that order                             |

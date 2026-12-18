@@ -144,14 +144,17 @@ describe('planRaidAssignments', () => {
 describe("Forever's raids", () => {
   const forever = getGame('Forever')!;
 
-  it('are Barrow Deeps and Hyjal Summit, with their bosses', () => {
+  it("are Barrow Deeps, Hyjal Summit and Onyxia's Lair, with their bosses", () => {
     assert.deepEqual(
       forever.raids?.map((raid) => [raid.name, raid.bosses?.length]),
       [
         ['Barrow Deeps', 8],
         ['Hyjal Summit', 13],
+        ["Onyxia's Lair", 1],
       ],
     );
+    assert.equal(raidOf(forever.raids, 'Ony tonight')?.name, "Onyxia's Lair");
+    assert.equal(raidOf(forever.raids, "onyxia's lair")?.name, "Onyxia's Lair");
   });
 
   // A 20 with a shaman in each group, as the raid is sorted.
@@ -246,6 +249,28 @@ describe("Forever's raids", () => {
         ],
       ],
     );
+  });
+
+  it('plan Onyxia: odd groups left on Star, even right on Square, the tanks, Fear Ward on the MT', () => {
+    const plan = planRaidAssignments(raidOf(forever.raids, 'Onyxia')!, twenty(), rules);
+    assert.deepEqual(plan.notes, []);
+    assert.equal(plan.assignments.length, 1);
+    const [onyxia] = plan.assignments;
+    assert.equal(onyxia.scopeLabel, 'Onyxia');
+    assert.equal(onyxia.marker, null);
+    assert.equal(onyxia.title, 'Sides, tanks, fear ward');
+    assert.deepEqual(onyxia.lines, [
+      { entryIds: [], task: 'Groups 1, 3: left', target: { kind: 'marker', marker: 'STAR' } },
+      { entryIds: [], task: 'Groups 2, 4: right', target: { kind: 'marker', marker: 'SQUARE' } },
+      { entryIds: ['id-Warrior1'], task: 'Tank Onyxia', target: null },
+      { entryIds: ['id-Druid6'], task: 'Tank Whelps', target: null },
+      // The healing priest, then the Shadow one, on the main tank.
+      {
+        entryIds: ['id-Priest7', 'id-Priest18'],
+        task: 'Fear Ward',
+        target: { kind: 'player', entryId: 'id-Warrior1' },
+      },
+    ]);
   });
 
   it("plan Barrow Deeps: only Khalith's poison", () => {

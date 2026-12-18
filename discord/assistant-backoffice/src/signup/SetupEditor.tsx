@@ -954,7 +954,7 @@ export function SetupEditor({
                 (rule, i) => `(${i + 1}) ${rule.why}`,
               ).join(
                 ' ',
-              )} It numbers the groups by what most of each is: ${GROUP_ORDER.map((side) => side.label).join(', then ')}. Last, it sets Pally Power from the groups and writes which shaman drops which raid totem as the Totems assignment, replacing the one it wrote before. When the event's location names a raid (Hyjal, Barrow Deeps), it also writes that raid's assignments, one per boss: who removes which debuff, who interrupts, who does a job. Autosort asks before replacing any of them edited by hand. If someone with one of those jobs signs off, someone of the same role comes in from the bench and they are written again by themselves.`}
+              )} It numbers the groups by what most of each is: ${GROUP_ORDER.map((side) => side.label).join(', then ')}. Last, it sets Pally Power from the groups and writes which shaman drops which raid totem as the Totems assignment, replacing the one it wrote before. When the event's location names a raid (Hyjal, Barrow Deeps, Onyxia), it also writes that raid's assignments, one per boss: who removes which debuff, who interrupts, who does a job, which groups stand where. Autosort asks before replacing any of them edited by hand. If someone with one of those jobs signs off, someone of the same role comes in from the bench and they are written again by themselves.`}
             {canSplit &&
               ' Split this event to run more than one raid from these sign-ups: each team has its own groups, leader, Pally Power, setup post and assignments, and Autosort sorts the team shown. The teams share the bench, and someone in one team’s groups can’t be in another’s.'}
           </Help>
