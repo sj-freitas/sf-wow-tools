@@ -27,6 +27,8 @@ const CONFIG: RecurringEventConfig = {
   minLevel: null,
   allowedAttributeIds: [],
   raidSize: 40,
+  // "Soft-reserve", on unless unticked (loot/).
+  lootEnabled: true,
 };
 
 /** The guild's flags the criteria are checked against (see signup-criteria.ts). */
@@ -188,6 +190,14 @@ describe('RecurringEventPlugin', () => {
     await assert.rejects(parse({ weekday: 8 }), /day of the week/);
     await assert.rejects(parse({ time: '25:00' }), /HH:mm/);
     await assert.rejects(parse({ timezone: 'Mars/Olympus' }), /Unknown timezone/);
+  });
+
+  it('keeps Soft-reserve off once unticked, and on for a plugin saved before it', async () => {
+    const { plugin, context } = setup();
+    const parse = (changes: Record<string, unknown>) =>
+      plugin.def.parseConfig({ ...CONFIG, ...changes }, context);
+    assert.equal((await parse({ lootEnabled: false })).lootEnabled, false);
+    assert.equal((await parse({ lootEnabled: undefined })).lootEnabled, true);
   });
 
   it('takes the sign-up criteria, and refuses a level or a flag it can’t use', async () => {

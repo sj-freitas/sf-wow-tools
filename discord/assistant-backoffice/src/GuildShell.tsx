@@ -136,7 +136,9 @@ interface Props {
  *       /officer-requests     members' messages to officers           Officers
  *       /officer-requests/:conversationId   one conversation          Officers
  *       /signup/...           events people sign up to     everyone in the guild (see
- *                                                          signup/SignupRoutes.tsx)
+ *                                                          signup/SignupRoutes.tsx; its
+ *                                                          /signup/raids is the Raid Instance
+ *                                                          Config tab, Officers)
  *       /settings             guild settings               Guild-Assistants and Officers
  */
 export function GuildShell({ guilds, setup, currentUser, onGuildsChanged }: Props) {
@@ -378,6 +380,8 @@ function GuildFrame({
       ? [
           { label: 'Posts', to: guildPath(guild, 'posts') },
           { label: 'Plugins', to: guildPath(guild, 'plugins') },
+          // Event sign-ups' (signup/RaidConfigPage.tsx): each raid's loot system.
+          { label: 'Raid Instance Config', to: guildPath(guild, 'signup/raids') },
           {
             label: 'Officer requests',
             to: guildPath(guild, 'officer-requests'),

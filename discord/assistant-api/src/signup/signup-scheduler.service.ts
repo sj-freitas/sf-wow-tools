@@ -1,5 +1,6 @@
-import { Injectable, Logger, OnApplicationShutdown } from '@nestjs/common';
+import { Injectable, Logger, OnApplicationShutdown, Optional } from '@nestjs/common';
 import { PrismaService } from '../database/prisma.service';
+import { LootService } from './loot/loot.service';
 import { SignupEventsService } from './signup-events.service';
 
 const TICK_MS = 60 * 1000;
@@ -10,7 +11,8 @@ const ORPHAN_IMAGE_MAX_AGE_MS = 24 * 60 * 60 * 1000;
  * The sign-up feature's part of the background worker, once a minute: posts scheduled events
  * whose time has come, shows events that have
  * started as closed on Discord (the buttons stop working on their own; this updates the post to
- * say so) and removes abandoned image uploads. (Plugin runs would go here: see plugins.ts.)
+ * say so), does the Loot System plugin's work (soft-reserve sheets and their reminders,
+ * `LootService`) and removes abandoned image uploads. (Plugin runs would go here: see plugins.ts.)
  */
 @Injectable()
 export class SignupSchedulerService implements OnApplicationShutdown {
@@ -21,6 +23,7 @@ export class SignupSchedulerService implements OnApplicationShutdown {
   constructor(
     private readonly prisma: PrismaService,
     private readonly events: SignupEventsService,
+    @Optional() private readonly loot?: LootService,
   ) {}
 
   start(): void {
@@ -62,6 +65,8 @@ export class SignupSchedulerService implements OnApplicationShutdown {
         this.events.refresh(id);
         await this.events.settled(id);
       }
+      // Soft-reserves: sheets, their closing and the reminders (never throws).
+      await this.loot?.tick(now);
       await this.prisma.signupImage.deleteMany({
         where: {
           assignmentId: null,

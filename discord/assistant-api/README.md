@@ -469,6 +469,9 @@ backoffice, over what it already loaded.
   that first post archives and deletes nothing, then the weekly schedule takes over. Editing it changes the
   events it posts from then on, not the one already posted; **Pause** suspends it (nothing is
   archived or posted until resumed).
+- **Loot System** (`LOOT_SYSTEM`, event sign-ups' kind: `src/signup/loot/`): soft-reserves on
+  softres.it for the raids set on the Raid Instance Config tab. A live kind ("Every minute"): the
+  sign-ups' worker does its work. See Loot (soft-reserves) under Event sign-ups below.
 - **Guild Chat Profession Listener** (`PROFESSION_LISTENER`, professions' kind:
   `src/professions/crafter-listener.service.ts`): answers "who can craft …?" in a channel. See
   Professions below.
@@ -476,7 +479,8 @@ backoffice, over what it already loaded.
   Discord, so the worker's schedule never runs it: its schedule columns hold a placeholder (daily
   at 00:00, no timezone) and `next_run_at` stays null, and **Run now** is refused (and not shown).
   What it does is still logged as its runs (the Log), and its `notice` (what keeps it from working
-  right now) shows as the card's one status line, with its last failure.
+  right now) shows as the card's one status line, with its last failure. Its card says "As
+  messages arrive" where a schedule would be, or its `liveText` ("Every minute").
 - **Timezone:** each plugin's schedule is read in its own timezone, picked in its form (`timezone`:
   null for the guild's server time, following its region; else a zone or offset, see
   `src/config/timezones.ts`). Posts take a `timezone` for their date the same way (not stored: the
@@ -1346,6 +1350,44 @@ own form, everyone's list), **Raid setup**, **Assignments**, and **Not signed up
   deleting one deletes its message; **Remove from Discord** deletes all the messages but keeps
   the assignments, which can be posted again.
 
+**Loot (soft-reserves)** (`src/signup/loot/`, while the guild has the **Loot System** plugin on).
+
+- **Raid Instance Config** (the website's tab of that name, `/<guild>/signup/raids`, Officers;
+  table `signup_raid_configs`): for each raid of the guild's game version, its loot system (None,
+  or Soft-reserve on softres.it for a raid softres.it has: Forever's three, `loot-rules.ts`), how
+  many soft-reserves per character (1-10), how many minutes before the raid the sheet closes
+  (0-1440) and the reminder goes out (1-1440), and when the raid's lockout resets (a weekday and
+  time in server time, Wednesday 05:00 by default, as in the EU).
+- **Soft-reserve** (`signup_events.loot_enabled`): a tick box on the website's event form and a
+  Recurring Event plugin's (`config.lootEnabled`, missing = on), `softReserve` in the MCP tools.
+  On by default for new events; events from before it are off. The event's raid is read from its
+  location, then its name, as Autosort does (`raidOf`).
+- **One sheet per raid and lockout** (`signup_loot_sheets`): every ticked, posted characters event
+  of the raid in one lockout shares it (Wednesday's and Sunday's raids of one week), so reserves
+  carry over. It closes `closeMinutes` before the first of them (moved earlier if an earlier one
+  joins).
+- **The worker** (`LootService.tick`, from the sign-ups' scheduler each minute) links events to
+  their sheet, makes the sheets on softres.it (retried every 5 minutes, the reason shown on the
+  tab), marks them closed, and keeps each event's post up to date: a line in its header ("🎁
+  Soft-reserve 3 per character on softres.it, closes in 2 hours", then "Soft-reserves closed") and
+  a **Soft-reserve** link button. What it does is logged as the plugin's runs.
+- **The reminder:** `remindMinutes` before each event, while its sheet is open, the bot replies to
+  the sign-up post mentioning who still has to reserve: everyone signed up, the bench too, and the
+  late and tentative once they are in a team's groups, never the absent. Someone has reserved when
+  softres.it has their Discord id or the full name of one of their characters in the guild (never
+  the first name alone). The reply is edited as people reserve ("All soft-reserves are in, thank
+  you!") and once more when the sheet closes; it goes with the event's other messages when it is
+  archived (`signup_events.loot_reminder_*`).
+- **softres.it** has no documented API (its old `/api/raid/create` and `/update` went in July
+  2026); `softres-client.ts` uses what its own pages use, checked by hand on 2026-12-18: `POST
+  /api/raid` makes a sheet with no account (protected by the bot's Discord application id, set to
+  lock itself at the closing time) and answers its admin token, kept in `signup_loot_sheets`
+  (Officers get the sheet's manage link on the tab); `GET /api/raid/:id` reads the reserves.
+  Moving the closing time opens the manage link (a session and its XSRF cookie) and saves the
+  form (`PUT /raid/:id`), as the site does.
+- **API:** `GET /api/guilds/:guildId/signup/raid-configs` (anyone in the guild: the raids, their
+  settings and newest sheet) and `PUT …/raid-configs/:raidName` (Officers).
+
 **Plugins** are not implemented, only planned for: `plugins.ts` describes them (automatic
 assignments and setups, guild-wide or per instance, run by the worker in the hour before the event,
 switched off by a manual edit), and the tables already have their columns (`plugin_key`,
@@ -1363,27 +1405,26 @@ Links the bot puts in Discord point at `SITE_URL` (optional; else the origin of
 
 ### Removing the sign-up feature
 
-Everything is in six migrations, `prisma/migrations/20261015090000_signup`,
-`20261016090000_signup_archive`, `20261017090000_signup_event_kind`,
-`20261018090000_signup_schedule`, `20261019090000_signup_raid_roles` and
-`20261202120000_signup_criteria`, which only create and change `signup_*` tables and types (each in
-one transaction). To take the feature out:
+Everything is in the `*_signup*` migrations under `prisma/migrations/` (from
+`20261015090000_signup` to `20261218160000_signup_loot`; the rollback file below lists them all),
+which only create and change `signup_*` tables and types (each in one transaction). To take the
+feature out:
 
 1. Undo the database part (this **deletes every event, sign-up and assignment**):
    `npx prisma db execute --file prisma/rollback/20261015090000_signup.down.sql`. It drops the
-   tables, removes the guilds' Recurring Event plugins, and forgets the six migrations in
-   `_prisma_migrations`. (The `RECURRING_EVENT` plugin kind stays in `plugins.prisma`, unused.)
-2. Delete `prisma/signup.prisma`, `prisma/migrations/20261015090000_signup/`,
-   `20261016090000_signup_archive/`, `20261017090000_signup_event_kind/`,
-   `20261018090000_signup_schedule/`, `20261019090000_signup_raid_roles/` and
-   `20261202120000_signup_criteria/`, the `signupSettings`/`signupEvents`/`signupEntries` lines in
-   `schema.prisma` (marked "Event sign-ups"), `src/signup/`, and its imports in `app.module.ts`,
+   tables, removes the guilds' Recurring Event and Loot System plugins, and forgets the migrations
+   in `_prisma_migrations`. (The `RECURRING_EVENT` and `LOOT_SYSTEM` plugin kinds stay in
+   `plugins.prisma`, unused.)
+2. Delete `prisma/signup.prisma`, the `*_signup*` migration folders, the `signup*` lines in
+   `schema.prisma` (marked "Event sign-ups"), `src/signup/` (`loot/` with it), and its imports in `app.module.ts`,
    `worker/worker.module.ts` and `worker/worker.service.ts` (with the `onMessageDeleted` hook
    there); remove `create-event` from `src/bot/commands.json` and run `npm run commands:register`.
-   The MCP event tools and the Recurring Event plugin kind live in `src/signup/` and go with it.
-3. In the backoffice: delete `src/signup/` and the `signup/*` route and Events tab in
-   `GuildShell.tsx`, and the Recurring Event branch in `src/plugins/PluginFormPage.tsx` (its
-   `RecurringEventConfig` in `pluginsApi.ts` and the `describe` case in `PluginsPage.tsx` may stay).
+   The MCP event tools and the Recurring Event and Loot System plugin kinds live in `src/signup/`
+   and go with it.
+3. In the backoffice: delete `src/signup/` and the `signup/*` route and the Events and Raid
+   Instance Config tabs in `GuildShell.tsx`, and the Recurring Event and Loot System branches in
+   `src/plugins/PluginFormPage.tsx` (their configs in `pluginsApi.ts` and the `describe` cases in
+   `PluginsPage.tsx` may stay).
 
 Deploying the feature again later re-creates the tables, empty.
 
@@ -1627,8 +1668,8 @@ to log in with Discord and approve the connection.
   only Officers post outside the event channel, Officers and the event's owner save its setup.
 - **Recurring Events:** `create_recurring_event` (needs `confirm: true`: it deletes messages every
   week) and `update_recurring_event` (any of its fields, only the ones given: its channel, event
-  title, description, location, type, day, time and timezone, its weekly schedule and timezone, its
-  name). Also from `src/signup/signup-mcp-tools.ts`, through `PluginsService`, so the Plugins tab's
+  title, description, location, type, day, time and timezone, Soft-reserve, its weekly schedule and
+  timezone, its name). `create_event` takes `softReserve` too (on unless `false`). Also from `src/signup/signup-mcp-tools.ts`, through `PluginsService`, so the Plugins tab's
   rules apply (Officers only, weekly, a valid channel).
 - **Login (OAuth 2.1 with PKCE):** the SDK's `mcpAuthRouter` (mounted in `main.ts`) serves the
   metadata under `/.well-known/` and `/authorize`, `/token`, `/register` (dynamic client

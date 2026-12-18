@@ -413,7 +413,9 @@ export class PluginsService {
         weekday: plugin.weekday,
         dayOfMonth: plugin.dayOfMonth,
       },
-      scheduleText: live ? 'As messages arrive' : describeSchedule(schedule, timezone),
+      scheduleText: live
+        ? (def?.liveText ?? 'As messages arrive')
+        : describeSchedule(schedule, timezone),
       timezone: plugin.timezone ?? SERVER_TIME,
       nextRunAt: plugin.enabled && !live ? (plugin.nextRunAt?.toISOString() ?? null) : null,
       lastRunAt: plugin.lastRunAt?.toISOString() ?? null,

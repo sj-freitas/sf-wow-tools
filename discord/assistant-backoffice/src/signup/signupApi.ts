@@ -181,6 +181,10 @@ export interface SignupEvent {
    * and DPS the size wants.
    */
   raidSize: RaidSize;
+  /** "Soft-reserve": it uses its raid's loot system (the Loot System plugin). */
+  lootEnabled: boolean;
+  /** Its raid's soft-reserve sheet for the lockout, once the bot made it. */
+  loot: EventLoot | null;
   closed: boolean;
   /** Archived (read-only, not in Discord) since then; null for an event that isn't. */
   archivedAt: string | null;
@@ -254,7 +258,66 @@ export interface EventForm {
   allowedAttributeIds?: string[];
   /** How many people it is for; left out = 40 when creating, unchanged when editing. */
   raidSize?: RaidSize;
+  /** "Soft-reserve"; left out = on when creating, unchanged when editing. */
+  lootEnabled?: boolean;
 }
+
+/** An event's soft-reserve sheet (the API's loot/loot-view.ts). */
+export interface EventLoot {
+  raidName: string;
+  /** The sheet on softres.it. */
+  url: string;
+  softReserves: number;
+  closesAt: string;
+  closed: boolean;
+}
+
+/** The loot systems a raid can use: none, or soft-reserves on softres.it. */
+export type LootSystem = 'NONE' | 'SOFTRES';
+
+/** A raid's settings on the Raid Instance Config tab (the API's loot/loot.service.ts). */
+export interface RaidLootConfig {
+  /** As the game config writes it ("Hyjal Summit"). */
+  raidName: string;
+  /** softres.it has this raid, so it can have soft-reserves. */
+  softresSupported: boolean;
+  lootSystem: LootSystem;
+  /** Soft-reserves per character. */
+  softReserves: number;
+  /** The sheet closes this many minutes before the first raid of the lockout that uses it. */
+  closeMinutes: number;
+  /** This many minutes before each raid, a reply to its post mentions who hasn't reserved. */
+  remindMinutes: number;
+  /** The lockout resets weekly on this ISO weekday (1-7) at "HH:mm", server time. */
+  resetWeekday: number;
+  resetTime: string;
+  /** Its newest sheet, if the bot made one. */
+  latestSheet: {
+    /** The lockout's first day, "Wed 23 Dec". */
+    lockout: string;
+    url: string | null;
+    /** Manages the sheet on softres.it (Officers only). */
+    adminUrl: string | null;
+    softReserves: number;
+    closesAt: string;
+    closed: boolean;
+    /** Why softres.it hasn't made it yet. */
+    error: string | null;
+  } | null;
+}
+
+export interface RaidConfigs {
+  /** The guild has the Loot System plugin on: without it nothing happens. */
+  pluginOn: boolean;
+  canEdit: boolean;
+  raids: RaidLootConfig[];
+}
+
+/** What saving a raid's settings sends. */
+export type RaidLootConfigInput = Pick<
+  RaidLootConfig,
+  'lootSystem' | 'softReserves' | 'closeMinutes' | 'remindMinutes' | 'resetWeekday' | 'resetTime'
+>;
 
 /** The sizes an event can be for: a dungeon, and the three raid sizes. */
 export const RAID_SIZES = [5, 10, 20, 40] as const;
@@ -331,6 +394,18 @@ const ev = (guildId: string, eventId: string) => `${base(guildId)}/events/${even
 
 export const fetchSignupSettings = (guildId: string): Promise<SignupSettings> =>
   request('GET', `${base(guildId)}/settings`);
+
+/** Every raid's loot settings (anyone in the guild; manager links for Officers). */
+export const fetchRaidConfigs = (guildId: string): Promise<RaidConfigs> =>
+  request('GET', `${base(guildId)}/raid-configs`);
+
+/** Officers. */
+export const saveRaidConfig = (
+  guildId: string,
+  raidName: string,
+  input: RaidLootConfigInput,
+): Promise<void> =>
+  request('PUT', `${base(guildId)}/raid-configs/${encodeURIComponent(raidName)}`, input);
 
 export const saveSignupSettings = (
   guildId: string,

@@ -53,6 +53,12 @@ const recurringFields = {
     .string()
     .optional()
     .describe("postWeekday/postTime's zone: ST (server time, default), an IANA zone or an offset"),
+  softReserve: z
+    .boolean()
+    .optional()
+    .describe(
+      "Soft-reserve (default on): its events use their raid's loot system (softres.it), when the guild has the Loot System plugin on and the raid has one",
+    ),
 };
 type RecurringFields = {
   [K in keyof typeof recurringFields]?: z.infer<(typeof recurringFields)[K]>;
@@ -69,6 +75,7 @@ const recurringConfig = (fields: RecurringFields, current: Record<string, unknow
   ...(fields.eventWeekday !== undefined && { weekday: fields.eventWeekday }),
   ...(fields.eventTime !== undefined && { time: fields.eventTime }),
   ...(fields.eventTimezone !== undefined && { timezone: fields.eventTimezone }),
+  ...(fields.softReserve !== undefined && { lootEnabled: fields.softReserve }),
 });
 
 /**
@@ -213,11 +220,20 @@ export class SignupMcpTools implements OnModuleInit {
             .describe(
               'How many people it is for (CHARACTERS events): 5, 10, 20 or 40 (default). The setup has as many groups of 5 as that takes (raidSize / 5), and its Autosort fills them',
             ),
+          softReserve: z
+            .boolean()
+            .optional()
+            .describe(
+              "Soft-reserve (default on): the event uses its raid's loot system (softres.it), when the guild has the Loot System plugin on and the raid has one",
+            ),
         },
       },
-      ({ guildId: id, ...body }) =>
+      ({ guildId: id, softReserve, ...body }) =>
         toolResult(async () => {
-          const created = await this.userEvents.create(user, id, body);
+          const created = await this.userEvents.create(user, id, {
+            ...body,
+            ...(softReserve !== undefined && { lootEnabled: softReserve }),
+          });
           const { guild } = await this.userEvents.context(user, id);
           return { ...created, url: eventPageUrl(this.origin, guild, created.id) };
         }),
@@ -290,7 +306,8 @@ export class SignupMcpTools implements OnModuleInit {
             fields.type !== undefined ||
             fields.eventWeekday !== undefined ||
             fields.eventTime !== undefined ||
-            fields.eventTimezone !== undefined;
+            fields.eventTimezone !== undefined ||
+            fields.softReserve !== undefined;
           const input: PluginInput = {
             ...(fields.name !== undefined && { name: fields.name }),
             ...(fields.postWeekday !== undefined && { weekday: fields.postWeekday }),

@@ -1,0 +1,168 @@
+import type { SignupStatus } from '@prisma/client';
+import { DateTime, type WeekdayNumbers } from 'luxon';
+import { discordTimestamp } from '../signup-time';
+import type { SoftresReserve } from './softres-client';
+
+/**
+ * The loot system's rules, as plain functions (no I/O): which raids softres.it knows, the raid's
+ * lockout an event is in, who has to soft-reserve, who has, and the reminder's text.
+ */
+
+/**
+ * softres.it's edition and instance ids for each game version's raids, by the raid's name in the
+ * game config (`src/game/<version>/raids/`). From `GET https://softres.it/api/instances`
+ * (2026-12-18): Forever's Hyjal Summit is its own raid there (68), not TBC's (31). A raid missing
+ * here can't have soft-reserves.
+ */
+export const SOFTRES_RAIDS: Readonly<
+  Record<string, { edition: string; instances: Readonly<Record<string, number>> }>
+> = {
+  Forever: {
+    edition: 'forever',
+    instances: { 'Barrow Deeps': 66, "Onyxia's Lair": 67, 'Hyjal Summit': 68 },
+  },
+};
+
+/** softres.it's edition and instance for a raid of a game version; null when it has none. */
+export function softresRaidOf(
+  gameVersion: string,
+  raidName: string,
+): { edition: string; instanceId: number } | null {
+  const version = SOFTRES_RAIDS[gameVersion];
+  const instanceId = version?.instances[raidName];
+  return version && instanceId !== undefined ? { edition: version.edition, instanceId } : null;
+}
+
+/** Limits of a raid's settings on the Raid Instance Config tab. */
+export const LOOT_LIMITS = {
+  softReserves: { min: 1, max: 10 },
+  /** Minutes before the raid; a day at most. */
+  closeMinutes: { min: 0, max: 24 * 60 },
+  remindMinutes: { min: 1, max: 24 * 60 },
+} as const;
+
+/** A raid with no settings saved: no loot system, resetting on Wednesday at 05:00 (EU's). */
+export const DEFAULT_RAID_CONFIG = {
+  lootSystem: 'NONE' as const,
+  softReserves: 1,
+  closeMinutes: 5,
+  remindMinutes: 60,
+  resetWeekday: 3,
+  resetTime: '05:00',
+};
+
+/**
+ * When the lockout `at` falls in began: the last weekly reset (ISO `weekday` 1-7 at "HH:mm" in
+ * `zone`) at or before it. Every event of a raid in one lockout shares its sheet.
+ */
+export function lockoutStartOf(at: Date, weekday: number, time: string, zone: string): Date {
+  const [hour, minute] = time.split(':').map(Number);
+  const local = DateTime.fromJSDate(at, { zone });
+  let reset = local.set({
+    weekday: weekday as WeekdayNumbers,
+    hour,
+    minute,
+    second: 0,
+    millisecond: 0,
+  });
+  if (reset > local) reset = reset.minus({ weeks: 1 });
+  return reset.toJSDate();
+}
+
+/** "Wed 23 Dec", the lockout's first day, for the sheet's note and the plugin's log. */
+export const lockoutLabel = (start: Date, zone: string): string =>
+  DateTime.fromJSDate(start, { zone }).toFormat('ccc d LLL');
+
+/** A sign-up, as far as reminding goes. */
+export interface LootEntry {
+  discordUserId: string;
+  status: SignupStatus;
+  /** In a team's groups (null: the bench). */
+  groupNumber: number | null;
+  /** The character signed up with ("Shivan Darkwhisp"); null for none. */
+  characterName: string | null;
+}
+
+/**
+ * Who has to soft-reserve: everyone signed up, in the groups or on the bench, and the late and
+ * tentative too once they are in a team's groups (Sérgio, 2026-12-18: "Include late too if they
+ * are part of the selected team just in case"). Never the absent.
+ */
+export const mustReserve = (entry: LootEntry): boolean =>
+  entry.status === 'AVAILABLE' || (entry.status !== 'ABSENT' && entry.groupNumber !== null);
+
+/**
+ * A character name as softres.it's are compared: case, accents, spaces and punctuation don't
+ * count, so "Shivan Darkwhisp" and "shivandarkwhisp" are the same. The first name alone is not
+ * a character on Forever, so it never matches the full name.
+ */
+export const nameKey = (name: string): string =>
+  name
+    .normalize('NFKD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]/gu, '');
+
+/**
+ * Whether a person has soft-reserved: a reserve made with their Discord account, or under the
+ * name of one of their characters (`names`: the one they signed up with and the others they have).
+ */
+export function hasReserved(
+  person: { discordUserId: string; names: readonly string[] },
+  reserves: readonly SoftresReserve[],
+): boolean {
+  const keys = new Set(person.names.map(nameKey).filter((key) => key !== ''));
+  return reserves.some(
+    (reserve) =>
+      (reserve.discordId !== null && reserve.discordId === person.discordUserId) ||
+      (reserve.name !== '' && keys.has(nameKey(reserve.name))),
+  );
+}
+
+/** What the reminder replying to the sign-up post says. */
+export interface ReminderView {
+  raidName: string;
+  url: string;
+  softReserves: number;
+  closesAt: Date;
+  closed: boolean;
+  /** Discord ids of who still has to reserve, in sign-up order. */
+  missing: readonly string[];
+}
+
+/** Discord refuses longer messages. */
+const MAX_CONTENT = 2000;
+
+/**
+ * The reminder: who still has to soft-reserve, as Discord mentions (they are pinged when it is
+ * first posted; edits never ping), or that everyone has. Once the sheet closes, the last version
+ * says so and who didn't make it.
+ */
+export function renderReminder(view: ReminderView): string {
+  const link = `[softres.it](${view.url})`;
+  const perCharacter = `${view.softReserves} per character`;
+  const mentions = (ids: readonly string[]) => {
+    const parts: string[] = [];
+    let length = 0;
+    for (const [index, id] of ids.entries()) {
+      const mention = `<@${id}>`;
+      const more = ` +${ids.length - index} more`;
+      if (length + mention.length + 1 + more.length > MAX_CONTENT - 300) {
+        parts.push(more.trim());
+        break;
+      }
+      parts.push(mention);
+      length += mention.length + 1;
+    }
+    return parts.join(' ');
+  };
+  if (view.closed) {
+    return view.missing.length === 0
+      ? `**Soft-reserves for ${view.raidName} are closed.** Everyone reserved. ✅`
+      : `**Soft-reserves for ${view.raidName} are closed.** Didn't reserve (${view.missing.length}): ${mentions(view.missing)}`;
+  }
+  const header = `**Soft-reserves for ${view.raidName}** · ${perCharacter} on ${link} · closes ${discordTimestamp(view.closesAt, 'R')}`;
+  return view.missing.length === 0
+    ? `${header}\nAll soft-reserves are in, thank you! ✅`
+    : `${header}\nStill to reserve (${view.missing.length}): ${mentions(view.missing)}`;
+}

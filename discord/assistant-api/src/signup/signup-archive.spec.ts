@@ -13,6 +13,7 @@ interface Row {
   channelId: string;
   messageId: string | null;
   setupMessageId: string | null;
+  lootReminderMessageId: string | null;
   archivedAt: Date | null;
 }
 
@@ -31,6 +32,8 @@ describe('archiving events', () => {
       channelId: 'channel-1',
       messageId: 'post',
       setupMessageId: 'setup',
+      // The soft-reserve reminder replying to the post (loot/).
+      lootReminderMessageId: 'reminder',
       archivedAt: null,
     };
     assignmentMessages = ['a1', null, 'a2'];
@@ -96,10 +99,11 @@ describe('archiving events', () => {
 
   it('removes every message of the event from Discord and keeps the event, archived', async () => {
     await service.archive('event-1');
-    assert.deepEqual(deleted, ['post', 'setup', 'setup2', 'a1', 'a2']);
+    assert.deepEqual(deleted, ['post', 'setup', 'setup2', 'a1', 'a2', 'reminder']);
     assert.ok(event.archivedAt instanceof Date);
     assert.equal(event.messageId, null);
     assert.equal(event.setupMessageId, null);
+    assert.equal(event.lootReminderMessageId, null);
     assert.equal(teamSetup, null);
     assert.deepEqual(assignmentMessages, [null, null, null]);
   });
@@ -114,7 +118,7 @@ describe('archiving events', () => {
   it('archives the event whose post was deleted in Discord, removing its other messages', async () => {
     await service.onMessageDeleted('post');
     assert.ok(event.archivedAt instanceof Date);
-    assert.deepEqual(deleted, ['post', 'setup', 'setup2', 'a1', 'a2']);
+    assert.deepEqual(deleted, ['post', 'setup', 'setup2', 'a1', 'a2', 'reminder']);
   });
 
   it('ignores other deleted messages', async () => {

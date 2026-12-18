@@ -40,6 +40,13 @@ import {
 } from './signup-rules';
 import { localParts, parseEventStart, parseInviteTime, resolveTimezone } from './signup-time';
 import { teamsOf } from './teams';
+import { eventLootView } from './loot/loot-view';
+
+/** An event's soft-reserve sheet for its page, once made (loot/loot-view.ts). */
+const lootDto = (event: Parameters<typeof eventLootView>[0]) => {
+  const loot = eventLootView(event);
+  return loot ? { ...loot, closesAt: loot.closesAt.toISOString() } : null;
+};
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -269,6 +276,9 @@ export class SignupUserEventsService {
       },
       // How many people it is for (raid-size.ts): what the setup's Autosort fills the groups up to.
       raidSize: event.raidSize,
+      // "Soft-reserve" (loot/), and its raid's sheet for the lockout once the worker made it.
+      lootEnabled: event.lootEnabled,
+      loot: lootDto(event),
       closed: isClosed(event),
       archivedAt: event.archivedAt?.toISOString() ?? null,
       // Scheduled: when the post goes out (and in the event's timezone, for the edit form), and
@@ -463,11 +473,16 @@ export class SignupUserEventsService {
     // `raidSize`: 5, 10, 20 or 40; left out, 40 when creating and unchanged when editing.
     const raidSize = parseRaidSize(body.raidSize);
     if (typeof raidSize === 'string') throw new BadRequestException(raidSize);
+    // `lootEnabled` ("Soft-reserve"): left out, on when creating and unchanged when editing.
+    if (body.lootEnabled !== undefined && typeof body.lootEnabled !== 'boolean') {
+      throw new BadRequestException('Soft-reserve is on or off.');
+    }
     return {
       publishAt,
       invitesAt,
       criteria,
       raidSize,
+      lootEnabled: body.lootEnabled,
       title: typeof body.title === 'string' ? body.title : '',
       description: typeof body.description === 'string' ? body.description : '',
       location: typeof body.location === 'string' ? body.location : '',

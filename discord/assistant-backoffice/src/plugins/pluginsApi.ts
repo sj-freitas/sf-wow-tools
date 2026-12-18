@@ -3,7 +3,11 @@ import { request } from '../api';
 /** Plugins (API: /api/guilds/:guildId/plugins, /api/plugins/:id). */
 
 export type PluginKind =
-  'CHANNEL_CLEANUP' | 'RECURRING_EVENT' | 'PROFESSIONS_POST' | 'PROFESSION_LISTENER';
+  | 'CHANNEL_CLEANUP'
+  | 'RECURRING_EVENT'
+  | 'PROFESSIONS_POST'
+  | 'PROFESSION_LISTENER'
+  | 'LOOT_SYSTEM';
 /** HOURLY (on the hour) and EVERY_5_MINUTES: for plugins whose runs are cheap checks. */
 export type PluginScheduleKind = 'DAILY' | 'WEEKLY' | 'MONTHLY' | 'HOURLY' | 'EVERY_5_MINUTES';
 export type PluginRunStatus = 'SUCCESS' | 'FAILED' | 'MISSED';
@@ -54,6 +58,8 @@ export interface RecurringEventConfig {
   allowedAttributeIds: string[];
   /** How many people each event is for (5, 10, 20 or 40); missing on a plugin saved before sizes = 40. */
   raidSize?: 5 | 10 | 20 | 40;
+  /** "Soft-reserve": its events use their raid's loot system; missing = on. */
+  lootEnabled?: boolean;
 }
 
 /** Professions List (professions' kind, its form is in ../professions): where it posts. */
@@ -73,6 +79,12 @@ export interface ProfessionListenerConfig {
   sendDm: boolean;
   postInChannel: boolean;
 }
+
+/**
+ * Loot System (event sign-ups' kind, its form is in ../signup): nothing of its own, each raid's
+ * loot system is set on the Raid Instance Config tab.
+ */
+export type LootSystemConfig = Record<string, never>;
 
 export interface PluginRun {
   id: string;
@@ -110,6 +122,7 @@ export type Plugin = PluginBase &
     | { kind: 'RECURRING_EVENT'; config: RecurringEventConfig }
     | { kind: 'PROFESSIONS_POST'; config: ProfessionsPostConfig }
     | { kind: 'PROFESSION_LISTENER'; config: ProfessionListenerConfig }
+    | { kind: 'LOOT_SYSTEM'; config: LootSystemConfig }
   );
 
 export interface PluginInput {
@@ -121,7 +134,11 @@ export interface PluginInput {
   weekday?: number | null;
   dayOfMonth?: number | null;
   config?:
-    ChannelCleanupConfig | RecurringEventConfig | ProfessionsPostConfig | ProfessionListenerConfig;
+    | ChannelCleanupConfig
+    | RecurringEventConfig
+    | ProfessionsPostConfig
+    | ProfessionListenerConfig
+    | LootSystemConfig;
   /** Required to create one: it acts on its own, on a schedule. */
   confirm?: boolean;
   /** Creating only: first run `now` or at "yyyy-MM-ddTHH:mm" (guild timezone); else its schedule's. */

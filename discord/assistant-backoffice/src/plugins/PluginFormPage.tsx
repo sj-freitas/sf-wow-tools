@@ -5,6 +5,7 @@ import { ChannelSelect } from '../ChannelSelect';
 import { Spinner } from '../Loading';
 import { ProfessionListenerForm } from '../professions/ProfessionListenerForm';
 import { ProfessionsPostForm } from '../professions/ProfessionsPostForm';
+import { LootSystemForm } from '../signup/LootSystemForm';
 import { RecurringEventForm } from '../signup/RecurringEventForm';
 import type { Guild } from '../types';
 import { useChannels } from '../useChannels';
@@ -24,7 +25,7 @@ interface Props {
 
 /**
  * `/plugins/create/:kind` and `/plugins/edit/:id`: the form of the plugin's kind (Channel Clean
- * Up here; Recurring Event, which belongs to event sign-ups, in ../signup; Professions List and
+ * Up here; Recurring Event and Loot System, which belong to event sign-ups, in ../signup; Professions List and
  * Guild Chat Profession Listener in ../professions; Honeypot, which has its own API and is only
  * created here, never edited, in ./HoneypotForm.tsx).
  */
@@ -65,6 +66,15 @@ function KindFormPage({
         guild={guild}
         timezone={timezone}
         editing={editing?.kind === 'RECURRING_EVENT' ? editing : undefined}
+      />
+    );
+  }
+  if (which === 'LOOT_SYSTEM') {
+    return (
+      <LootSystemForm
+        guild={guild}
+        timezone={timezone}
+        editing={editing?.kind === 'LOOT_SYSTEM' ? editing : undefined}
       />
     );
   }

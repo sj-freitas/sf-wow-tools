@@ -6,6 +6,7 @@ import { PREFIX, compactId, customId } from './signup-ids';
 import { groupLabel, type EventKindConfig } from './event-kinds';
 import { ROLE_CATEGORIES, ROLE_EMOJI, STATUS_CATEGORIES } from './signup-rules';
 import { discordTimestamp } from './signup-time';
+import type { EventLoot } from './loot/loot-view';
 import { teamLabel } from './teams';
 
 /**
@@ -40,6 +41,8 @@ export interface EventView {
   /** On the website: the event's page and the guild's "add a character" page. */
   eventUrl: string;
   addCharacterUrl: string;
+  /** Its raid's soft-reserve sheet (the Loot System plugin), once made; missing or null: none. */
+  loot?: EventLoot | null;
 }
 
 export interface EntryView {
@@ -207,6 +210,7 @@ export function renderEventMessage(
     // Just the date: Discord shows it in each reader's own timezone, and the full date on hover.
     `🗓️ ${discordTimestamp(event.startsAt, 'F')}`,
     ...(event.invitesAt ? [`📨 Invites from ${discordTimestamp(event.invitesAt, 't')}`] : []),
+    ...(event.loot ? [lootLine(event.loot)] : []),
   ].join('\n');
   // How many are coming goes in the title (the link): "First Guild Meeting - 👥 8 (+2)".
   const count = ` - 👥 ${coming}${maybe > 0 ? ` (+${maybe})` : ''}`;
@@ -247,11 +251,23 @@ export function renderEventMessage(
         type: 1,
         components: [
           ...(event.kind.usesCharacters ? [link('Add character', event.addCharacterUrl)] : []),
+          ...(event.loot ? [link('Soft-reserve', event.loot.url)] : []),
           link('Open on the website', event.eventUrl),
         ],
       },
     ],
   };
+}
+
+/**
+ * The soft-reserve line under the date: "🎁 Soft-reserve 3 per character on softres.it, closes
+ * in 2 hours", or that it closed (the sheet still opens, to see who reserved what).
+ */
+function lootLine(loot: EventLoot): string {
+  const sheet = `[softres.it](${loot.url})`;
+  return loot.closed
+    ? `🎁 Soft-reserves closed (${sheet})`
+    : `🎁 Soft-reserve ${loot.softReserves} per character on ${sheet}, closes ${discordTimestamp(loot.closesAt, 'R')}`;
 }
 
 /**

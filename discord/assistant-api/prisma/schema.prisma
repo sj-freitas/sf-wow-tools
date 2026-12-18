@@ -98,6 +98,8 @@ model Guild {
   // Event sign-ups (prisma/signup.prisma).
   signupSettings          SignupSettings?
   signupEvents            SignupEvent[]
+  signupRaidConfigs       SignupRaidConfig[]
+  signupLootSheets        SignupLootSheet[]
   createdAt               DateTime                   @default(now()) @map("created_at")
   updatedAt               DateTime                   @updatedAt @map("updated_at")
 

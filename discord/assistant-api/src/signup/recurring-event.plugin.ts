@@ -35,6 +35,11 @@ export interface RecurringEventConfig {
   allowedAttributeIds: string[];
   /** How many people each event is for (raid-size.ts); 40 for a plugin saved before sizes. */
   raidSize?: RaidSize;
+  /**
+   * "Soft-reserve": the events it posts use their raid's loot system (loot/), when the guild has
+   * one for it. On for a plugin saved before it existed.
+   */
+  lootEnabled?: boolean;
 }
 
 /** Between runs: where an unfinished clearing of the channel carries on, and its counts. */
@@ -124,6 +129,7 @@ export class RecurringEventPlugin implements OnModuleInit {
         minLevel: criteria.minLevel,
         allowedAttributeIds: [...criteria.allowedAttributeIds],
         raidSize: raidSize ?? DEFAULT_RAID_SIZE,
+        lootEnabled: config.lootEnabled !== false,
       };
     },
 
@@ -190,6 +196,7 @@ export class RecurringEventPlugin implements OnModuleInit {
             allowedAttributeIds: config.allowedAttributeIds ?? [],
           },
           raidSize: config.raidSize ?? DEFAULT_RAID_SIZE,
+          lootEnabled: config.lootEnabled !== false,
         },
         { serverId: config.serverId, channelId: config.channelId },
       );

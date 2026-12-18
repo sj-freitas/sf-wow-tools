@@ -101,8 +101,11 @@ export function PluginsPage({ guild, timezone }: Props) {
       .catch((err: unknown) => showToast(err instanceof Error ? err.message : String(err), 8000));
   };
 
+  // A Loot System has no channel: it posts where its events are.
   const channelOf = (plugin: Plugin) =>
-    `#${channelName(plugin.config.serverId, plugin.config.channelId) ?? plugin.config.channelId}`;
+    plugin.kind === 'LOOT_SYSTEM'
+      ? 'its events’ channels'
+      : `#${channelName(plugin.config.serverId, plugin.config.channelId) ?? plugin.config.channelId}`;
   // What a plugin does, per kind: its summary line, and what Run now and Remove will do.
   const describe = (plugin: Plugin) =>
     plugin.kind === 'CHANNEL_CLEANUP'
@@ -119,25 +122,32 @@ export function PluginsPage({ guild, timezone }: Props) {
             runNowDanger: false,
             remove: 'the list it posted stays',
           }
-        : plugin.kind === 'PROFESSION_LISTENER'
+        : plugin.kind === 'LOOT_SYSTEM'
           ? {
-              summary: `answers “who can craft …?”${
-                plugin.config.sendDm && plugin.config.postInChannel
-                  ? ' by DM and in the channel'
-                  : plugin.config.postInChannel
-                    ? ' in the channel'
-                    : ' by DM'
-              }`,
+              summary: 'soft-reserves for the raids on Raid Instance Config',
               runNow: '',
               runNowDanger: false,
-              remove: 'the answers it sent stay',
+              remove: 'its sheets stay on softres.it and its reminders stay posted',
             }
-          : {
-              summary: `posts “${plugin.config.title}” for ${WEEKDAYS[plugin.config.weekday - 1]} ${plugin.config.time}`,
-              runNow: `Archive the events still open in ${channelOf(plugin)}, delete all its other messages (pinned ones too) and post the next “${plugin.config.title}” now? Deleted messages can’t be brought back. Its schedule carries on as before.`,
-              runNowDanger: true,
-              remove: 'the events it already posted stay',
-            };
+          : plugin.kind === 'PROFESSION_LISTENER'
+            ? {
+                summary: `answers “who can craft …?”${
+                  plugin.config.sendDm && plugin.config.postInChannel
+                    ? ' by DM and in the channel'
+                    : plugin.config.postInChannel
+                      ? ' in the channel'
+                      : ' by DM'
+                }`,
+                runNow: '',
+                runNowDanger: false,
+                remove: 'the answers it sent stay',
+              }
+            : {
+                summary: `posts “${plugin.config.title}” for ${WEEKDAYS[plugin.config.weekday - 1]} ${plugin.config.time}`,
+                runNow: `Archive the events still open in ${channelOf(plugin)}, delete all its other messages (pinned ones too) and post the next “${plugin.config.title}” now? Deleted messages can’t be brought back. Its schedule carries on as before.`,
+                runNowDanger: true,
+                remove: 'the events it already posted stay',
+              };
 
   // The types to filter by: the kinds to add (Honeypot last), then any kind a plugin has that the
   // API no longer offers. In the address by the same name as their create page (`honeypot`).
@@ -199,9 +209,11 @@ export function PluginsPage({ guild, timezone }: Props) {
           <Drawer title={`${plugin.name}: log`} onClose={() => setLogOf(null)}>
             {plugin.recentRuns.length === 0 ? (
               <p className="empty">
-                {plugin.live
-                  ? 'Nothing answered yet: each answer it sends is logged here.'
-                  : 'No runs to show yet. Checks that found nothing to do aren’t logged.'}
+                {plugin.kind === 'LOOT_SYSTEM'
+                  ? 'Nothing done yet: each sheet it makes or closes and each reminder is logged here.'
+                  : plugin.live
+                    ? 'Nothing answered yet: each answer it sends is logged here.'
+                    : 'No runs to show yet. Checks that found nothing to do aren’t logged.'}
               </p>
             ) : (
               <ul className="honeypot-events">
@@ -318,7 +330,9 @@ export function PluginsPage({ guild, timezone }: Props) {
                 {/* One line whatever it says: a long notice is cut short, a tap shows it all. */}
                 <div className="muted card-meta">
                   {!plugin.enabled ? (
-                    plugin.live ? (
+                    plugin.kind === 'LOOT_SYSTEM' ? (
+                      'Paused: no sheets or reminders until resumed.'
+                    ) : plugin.live ? (
                       'Paused: it doesn’t answer until resumed.'
                     ) : (
                       'Paused: it won’t run until resumed.'
@@ -483,6 +497,10 @@ export function PluginsPage({ guild, timezone }: Props) {
  */
 const liveStatus = (plugin: Plugin): string =>
   plugin.notice ??
-  (plugin.lastStatus === 'FAILED'
-    ? `Last answer failed: ${plugin.lastError ?? 'unknown error'}`
-    : 'Listening: it answers within seconds of a question.');
+  (plugin.kind === 'LOOT_SYSTEM'
+    ? plugin.lastStatus === 'FAILED'
+      ? `Last failed: ${plugin.lastError ?? 'unknown error'}`
+      : 'On: it checks the raids’ events every minute.'
+    : plugin.lastStatus === 'FAILED'
+      ? `Last answer failed: ${plugin.lastError ?? 'unknown error'}`
+      : 'Listening: it answers within seconds of a question.');

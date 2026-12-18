@@ -129,6 +129,19 @@ model SignupEvent {
   // team; Autosort fills them with the tanks, healers and DPS the size wants. Unused on a members
   // event. 40 for every event made before sizes, the most the groups held then.
   raidSize                  Int                @default(40) @map("raid_size")
+  // The loot system (src/signup/loot): "Soft-reserve" ticked on the event. It only does something
+  // while the guild has the Loot System plugin on and the event's raid (its location, then its
+  // name) has a loot system on the Raid Instance Config tab: then the worker links it to its
+  // raid's sheet for the lockout (`lootSheetId`), shown on the sign-up post.
+  lootEnabled               Boolean            @default(false) @map("loot_enabled")
+  lootSheetId               String?            @map("loot_sheet_id") @db.Uuid
+  lootSheet                 SignupLootSheet?   @relation(fields: [lootSheetId], references: [id], onDelete: SetNull)
+  // The reminder replying to the sign-up post: who still has to soft-reserve, edited as they do,
+  // and for the last time when the sheet closes (`lootReminderFinal`). The text as posted, so it
+  // is only edited when it changes.
+  lootReminderMessageId     String?            @map("loot_reminder_message_id")
+  lootReminderContent       String?            @map("loot_reminder_content")
+  lootReminderFinal         Boolean            @default(false) @map("loot_reminder_final")
   // The setup's fields above (setupMessageId to masterLooterDiscordUserId) are team 1's. An event
   // split into teams ("Split this event") has a row here for each team after the first.
   teams                     SignupTeam[]
@@ -145,7 +158,70 @@ model SignupEvent {
   @@index([messageId])
   @@index([publishAt])
   @@index([lockMode, closedShown, startsAt])
+  @@index([lootEnabled, startsAt])
   @@map("signup_events")
+}
+
+// The loot system a raid uses (src/signup/loot): none, or soft-reserves on softres.it.
+enum SignupLootSystem {
+  NONE
+  SOFTRES
+
+  @@map("signup_loot_system")
+}
+
+// A guild's settings for one of its game version's raids (the Raid Instance Config tab, Officers):
+// its loot system and when its lockout resets. One row per raid, by its name as the game config
+// writes it ("Hyjal Summit"); no row = no loot system, resetting on Wednesday at 05:00.
+model SignupRaidConfig {
+  id            String           @id @default(uuid()) @db.Uuid
+  guildId       String           @map("guild_id") @db.Uuid
+  guild         Guild            @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  raidName      String           @map("raid_name")
+  lootSystem    SignupLootSystem @default(NONE) @map("loot_system")
+  // Soft-reserves each character gets.
+  softReserves  Int              @default(1) @map("soft_reserves")
+  // The sheet closes this many minutes before the first raid of the lockout that uses it.
+  closeMinutes  Int              @default(5) @map("close_minutes")
+  // This many minutes before each raid, a reply to its sign-up post mentions who hasn't reserved.
+  remindMinutes Int              @default(60) @map("remind_minutes")
+  // The lockout resets each week on this ISO weekday (1-7) at "HH:mm", in the guild's server time.
+  // Every event of the raid within one lockout shares its sheet.
+  resetWeekday  Int              @default(3) @map("reset_weekday")
+  resetTime     String           @default("05:00") @map("reset_time")
+  updatedAt     DateTime         @updatedAt @map("updated_at")
+
+  @@unique([guildId, raidName])
+  @@map("signup_raid_configs")
+}
+
+// A raid's loot sheet for one lockout (a softres.it raid), shared by the guild's events of that
+// raid in it. The worker makes it for the first event that needs it (`externalId` null until
+// softres.it answers; `error` says why it didn't), and softres.it locks it on its own at
+// `closesAt` (its raid date, with auto-lock).
+model SignupLootSheet {
+  id              String           @id @default(uuid()) @db.Uuid
+  guildId         String           @map("guild_id") @db.Uuid
+  guild           Guild            @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  raidName        String           @map("raid_name")
+  // When the lockout began (its weekly reset).
+  lockoutStartsAt DateTime         @map("lockout_starts_at")
+  system          SignupLootSystem
+  // softres.it's raid id and the token that manages it (Officers see the link that uses it).
+  externalId      String?          @map("external_id")
+  adminToken      String?          @map("admin_token")
+  softReserves    Int              @map("soft_reserves")
+  closesAt        DateTime         @map("closes_at")
+  // Whether the events' posts already say it is closed (the worker sets it once it has).
+  closedShown     Boolean          @default(false) @map("closed_shown")
+  error           String?
+  events          SignupEvent[]
+  createdAt       DateTime         @default(now()) @map("created_at")
+  updatedAt       DateTime         @updatedAt @map("updated_at")
+
+  @@unique([guildId, raidName, lockoutStartsAt])
+  @@index([closedShown, closesAt])
+  @@map("signup_loot_sheets")
 }
 
 // A team after the first, when an event is split into teams ("Split this event"): two raids from

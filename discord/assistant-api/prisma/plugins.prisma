@@ -15,6 +15,10 @@ enum PluginKind {
   // DM and/or a reply (added by src/professions). A live kind: no schedule (a placeholder daily
   // 00:00 is stored and next_run_at stays null); each answer is logged as a run.
   PROFESSION_LISTENER
+  // Loot System: soft-reserves (softres.it) for the guild's raids, set per raid on the Raid
+  // Instance Config tab (added by src/signup/loot). A live kind: the sign-ups' worker does its
+  // work each minute while it is on, and logs it as its runs.
+  LOOT_SYSTEM
 
   @@map("plugin_kind")
 }

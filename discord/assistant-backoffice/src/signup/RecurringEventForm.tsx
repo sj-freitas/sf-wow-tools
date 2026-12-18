@@ -23,6 +23,8 @@ import {
   type CriteriaValue,
   type EventText,
 } from './EventFields';
+import { LootField } from './LootField';
+import { useRaidConfigs } from './useRaidConfigs';
 import './signup.css';
 import { Select } from '../Select';
 
@@ -57,6 +59,9 @@ export function RecurringEventForm({
   });
   // How many people each event is for (a plugin saved before sizes: 40).
   const [raidSize, setRaidSize] = useState<RaidSize>(config?.raidSize ?? 40);
+  // "Soft-reserve" for each event it posts (a plugin saved before it: on), and the raids' systems.
+  const [lootEnabled, setLootEnabled] = useState(config?.lootEnabled ?? true);
+  const raidConfigs = useRaidConfigs(guild.id);
   const [flags, setFlags] = useState<GuildAttribute[]>([]);
   useEffect(() => {
     fetchAttributes(guild.id)
@@ -109,6 +114,7 @@ export function RecurringEventForm({
                 minLevel: criteria.minLevel === '' ? null : Number(criteria.minLevel),
                 allowedAttributeIds: criteria.allowedAttributeIds,
                 raidSize,
+                lootEnabled,
               }
             : { minLevel: null, allowedAttributeIds: [] }),
         },
@@ -146,6 +152,16 @@ export function RecurringEventForm({
             onChange={setCriteria}
             flags={flags}
             usesCharacters={text.kind === 'CHARACTERS'}
+          />
+          <LootField
+            guild={guild}
+            configs={raidConfigs}
+            checked={lootEnabled}
+            onChange={setLootEnabled}
+            usesCharacters={text.kind === 'CHARACTERS'}
+            location={text.location}
+            title={text.title}
+            timezone={timezone}
           />
           <label className="field">
             Event day

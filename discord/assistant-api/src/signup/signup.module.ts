@@ -15,6 +15,7 @@ import { SignupMcpTools } from './signup-mcp-tools';
 import { SignupUserEventsService } from './signup-user-events.service';
 import { SignupCommand } from './signup.command';
 import { SignupController } from './signup.controller';
+import { LootController } from './loot/loot.controller';
 
 /**
  * Event sign-ups (like Raid-Helper): `/create-event` and the sign-up post's buttons in Discord,
@@ -33,7 +34,7 @@ import { SignupController } from './signup.controller';
     CharactersModule,
     ArmoryModule,
   ],
-  controllers: [SignupController],
+  controllers: [SignupController, LootController],
   providers: [
     SignupAccessService,
     SignupEntriesService,

@@ -47,6 +47,7 @@ import {
   isClosed,
 } from './signup-rules';
 import { MAX_TEAMS, teamCount, teamLabel, teamsOf, type TeamSetup } from './teams';
+import { eventLootView } from './loot/loot-view';
 
 /** What every sign-up feature needs to know about the guild. */
 export const GUILD_SELECT = {
@@ -101,6 +102,8 @@ export const EVENT_INCLUDE = {
   entries: { include: ENTRY_INCLUDE, orderBy: { createdAt: 'asc' } },
   // The teams after the first, when it is split (teams.ts).
   teams: { orderBy: { number: 'asc' } },
+  // Its raid's soft-reserve sheet for the lockout, once the worker linked it (loot/).
+  lootSheet: true,
 } satisfies Prisma.SignupEventInclude;
 export type EventRow = Prisma.SignupEventGetPayload<{ include: typeof EVENT_INCLUDE }>;
 
@@ -130,6 +133,11 @@ export interface EventInput {
    * Left out: 40 when creating, unchanged when updating.
    */
   raidSize?: RaidSize;
+  /**
+   * "Soft-reserve": the event uses its raid's loot system, when the guild has the Loot System
+   * plugin on and the raid has one (loot/). Left out: on when creating, unchanged when updating.
+   */
+  lootEnabled?: boolean;
 }
 
 export interface EventChannel {
@@ -316,6 +324,8 @@ export class SignupEventsService {
       | 'masterLooterDiscordUserId'
       | 'kind'
       | 'raidSize'
+      | 'lootEnabled'
+      | 'lootSheet'
     >,
   ): EventView {
     return {
@@ -333,6 +343,8 @@ export class SignupEventsService {
       kind: layoutOf(event),
       eventUrl: eventPageUrl(this.origin, guild, event.id),
       addCharacterUrl: addCharacterUrl(this.origin, guild),
+      // Its raid's soft-reserve sheet, once made (shown under the date, and as a link button).
+      loot: eventLootView(event),
     };
   }
 
@@ -418,6 +430,8 @@ export class SignupEventsService {
         minLevel: valid.criteria?.minLevel ?? null,
         allowedAttributeIds: [...(valid.criteria?.allowedAttributeIds ?? [])],
         raidSize: valid.raidSize ?? DEFAULT_RAID_SIZE,
+        // On unless unticked: it only does something when its raid has a loot system.
+        lootEnabled: valid.lootEnabled ?? true,
       },
       include: EVENT_INCLUDE,
     });
@@ -470,6 +484,7 @@ export class SignupEventsService {
             }
           : {}),
         ...(valid.raidSize !== undefined ? { raidSize: valid.raidSize } : {}),
+        ...(valid.lootEnabled !== undefined ? { lootEnabled: valid.lootEnabled } : {}),
         // Moved to later: the post opens again (AUTO) and the worker closes it at the new time.
         ...(valid.startsAt > new Date() ? { closedShown: false } : {}),
       },
@@ -562,12 +577,13 @@ export class SignupEventsService {
 
   /**
    * Every message the bot has in Discord for the event: its post, each team's setup, the
-   * assignments.
+   * assignments, the soft-reserve reminder.
    */
   private async messagesOf(event: {
     id: string;
     messageId: string | null;
     setupMessageId: string | null;
+    lootReminderMessageId: string | null;
   }): Promise<string[]> {
     const [assignments, teams] = await Promise.all([
       this.prisma.signupAssignment.findMany({
@@ -584,6 +600,7 @@ export class SignupEventsService {
       event.setupMessageId,
       ...teams.map((team) => team.setupMessageId),
       ...assignments.map((assignment) => assignment.messageId),
+      event.lootReminderMessageId,
     ].filter((id): id is string => id !== null);
   }
 
@@ -614,7 +631,13 @@ export class SignupEventsService {
     await this.prisma.$transaction([
       this.prisma.signupEvent.update({
         where: { id: eventId },
-        data: { messageId: null, setupMessageId: null },
+        // Its soft-reserve reminder too: a restored event posts it again while the sheet is open.
+        data: {
+          messageId: null,
+          setupMessageId: null,
+          lootReminderMessageId: null,
+          lootReminderContent: null,
+        },
       }),
       this.prisma.signupTeam.updateMany({ where: { eventId }, data: { setupMessageId: null } }),
       this.prisma.signupAssignment.updateMany({ where: { eventId }, data: { messageId: null } }),

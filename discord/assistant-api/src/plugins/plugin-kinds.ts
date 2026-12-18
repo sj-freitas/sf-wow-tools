@@ -49,6 +49,8 @@ export interface PluginKindDef<Config = Record<string, unknown>> {
    * is still logged as its runs.
    */
   live?: boolean;
+  /** A live kind: when it acts, in place of a schedule ("As messages arrive" when left out). */
+  liveText?: string;
   /** A live kind: what keeps it from working right now, if anything (shown on each of its plugins). */
   notice?: () => Promise<string | null>;
   /**

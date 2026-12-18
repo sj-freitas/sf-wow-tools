@@ -19,11 +19,14 @@ import {
   type EventText,
 } from './EventFields';
 import { errorText } from './labels';
+import { LootField } from './LootField';
+import { useRaidConfigs } from './useRaidConfigs';
 import {
   createEvent,
   fetchEvent,
   fetchSignupSettings,
   updateEvent,
+  type EventLoot,
   type SignupSettings,
   type RaidSize,
 } from './signupApi';
@@ -69,6 +72,10 @@ export function EventFormPage({
   const [flags, setFlags] = useState<GuildAttribute[]>([]);
   // How many people it is for: what the setup's Autosort fills the groups up to.
   const [raidSize, setRaidSize] = useState<RaidSize>(40);
+  // "Soft-reserve" (on by default), the raids' loot systems, and the event's sheet when it has one.
+  const [lootEnabled, setLootEnabled] = useState(true);
+  const raidConfigs = useRaidConfigs(guild.id);
+  const [loot, setLoot] = useState<EventLoot | null>(null);
   const [date, setDate] = useState('');
   const [time, setTime] = useState('20:00');
   // When raid invites start (optional): shown on the post, and GuildAssistant RaidSort's Auto-Invite uses it.
@@ -88,6 +95,7 @@ export function EventFormPage({
     text,
     criteria,
     raidSize,
+    lootEnabled,
     date,
     time,
     inviteTime,
@@ -130,6 +138,8 @@ export function EventFormPage({
           allowedAttributeIds: event.criteria.allowedAttributeIds,
         });
         setRaidSize(event.raidSize);
+        setLootEnabled(event.lootEnabled);
+        setLoot(event.loot);
         setDate(event.local.date);
         setTime(event.local.time);
         setInviteTime(event.inviteTime ?? '');
@@ -176,6 +186,7 @@ export function EventFormPage({
             minLevel: criteria.minLevel === '' ? ('' as const) : Number(criteria.minLevel),
             allowedAttributeIds: criteria.allowedAttributeIds,
             raidSize,
+            lootEnabled,
           }
         : { minLevel: '' as const, allowedAttributeIds: [] }),
       ...(!editing && settings?.isOfficer && channel ? { channel: splitChannelKey(channel) } : {}),
@@ -220,6 +231,17 @@ export function EventFormPage({
           onChange={setCriteria}
           flags={flags}
           usesCharacters={text.kind === 'CHARACTERS'}
+        />
+        <LootField
+          guild={guild}
+          configs={raidConfigs}
+          checked={lootEnabled}
+          onChange={setLootEnabled}
+          usesCharacters={text.kind === 'CHARACTERS'}
+          location={text.location}
+          title={text.title}
+          loot={loot}
+          timezone={serverTimezone}
         />
         <label className="field">
           Date
