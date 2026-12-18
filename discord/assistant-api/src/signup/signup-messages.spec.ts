@@ -198,6 +198,26 @@ describe('renderSetupMessage', () => {
     assert.equal(message.mention, false);
   });
 
+  it('puts the groups two to a row, so each gets half the width', () => {
+    const five = [1, 2, 3, 4, 5].map((group) =>
+      entry({ id: `g${group}`, groupNumber: group, groupSlot: 0, role: null }),
+    );
+    const fields = fieldsOf(renderSetupMessage(EVENT, five, { mention: false })) as (Field & {
+      inline: boolean;
+    })[];
+    const BREAK = { name: '\u200b', value: '\u200b', inline: false };
+    assert.deepEqual(fields, [
+      { name: 'Group 1:', value: 'Char g1', inline: true },
+      { name: 'Group 2:', value: 'Char g2', inline: true },
+      BREAK,
+      { name: 'Group 3:', value: 'Char g3', inline: true },
+      { name: 'Group 4:', value: 'Char g4', inline: true },
+      BREAK,
+      // The last row keeps its blank line, before the raid roles or the bench.
+      { name: 'Group 5:', value: 'Char g5' + GAP, inline: true },
+    ]);
+  });
+
   it('mentions the placed players when asked', () => {
     const message = renderSetupMessage(EVENT, entries, { mention: true });
     assert.equal(message.content, '<@u-b> <@u-a>');
@@ -275,7 +295,7 @@ describe('renderSetupMessage', () => {
       assert.match(fields[0].value, /Two/);
       assert.doesNotMatch(fields[0].value, /One/);
       // Its own leader; the shared bench; pings its own players only.
-      assert.ok(fields.some((field) => /Raid leader: Two/.test(field.value)));
+      assert.ok(fields.some((field) => /\*\*Raid leader:\*\* Two/.test(field.value)));
       assert.equal(fields.at(-1)?.name, 'Bench (1):');
       assert.equal(message.content, '<@u-b>');
     });
@@ -495,9 +515,9 @@ describe('raid roles in the setup', () => {
       {
         name: '​',
         value: [
-          '<:lead:1> Raid leader: Lead',
-          '<:ml:3> Master Looter: Looter',
-          '<:assist:2> Assists: Helper, Both',
+          '<:lead:1> **Raid leader:** Lead',
+          '<:ml:3> **Master Looter:** Looter',
+          '<:assist:2> **Assists:** Helper, Both',
         ].join('\n'),
         inline: false,
       },
@@ -513,7 +533,7 @@ describe('raid roles in the setup', () => {
     );
     assert.equal(
       fieldsOf(message)[1].value,
-      '<:lead:1> Raid leader: Both\n<:assist:2> Assists: Helper',
+      '<:lead:1> **Raid leader:** Both\n<:assist:2> **Assists:** Helper',
     );
   });
 

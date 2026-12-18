@@ -130,6 +130,28 @@ const personLine = (entry: EntryView, number: number, dot: ClassDot): string =>
 /** An empty cell, to keep the role columns two to a row. */
 const SPACER = { name: '\u200b', value: '\u200b', inline: true };
 
+/**
+ * A full-width empty field, to end a row of inline fields early. Discord puts up to three inline
+ * fields in a row and shares the width between however many the row has, so a row of two gives
+ * each half the width.
+ */
+const ROW_BREAK = { name: '\u200b', value: '\u200b', inline: false };
+
+/**
+ * A raid setup's groups, two to a row: each gets half the width, so a long name stays on one line
+ * (at three to a row, "Solace Cinderwoods" broke in two). The break between rows is the space
+ * between them; the last row ends with a blank line, before the raid roles or the bench.
+ */
+function groupRows(
+  groups: readonly { name: string; value: string }[],
+): NonNullable<APIEmbed['fields']> {
+  const lastRow = Math.floor((groups.length - 1) / 2) * 2;
+  return groups.flatMap((group, index) => [
+    { ...group, value: group.value + (index >= lastRow ? GAP : ''), inline: true },
+    ...(index % 2 === 1 && index < groups.length - 1 ? [ROW_BREAK] : []),
+  ]);
+}
+
 /** The role names the role columns are titled with. */
 const ROLE_TITLES: Record<Role, string> = Object.fromEntries(
   ROLE_CATEGORIES.map(({ role, label }) => [role, label.split(' ').slice(1).join(' ')]),
@@ -284,8 +306,8 @@ function lootLine(loot: PostLoot, look: Look): string {
 
 /**
  * Under the setup's groups, who of the placed has a raid role, one line each and left out when
- * nobody has it: "👑 Raid leader: Name", "💰 Master Looter: Name", "🥈 Assists: Name, Name" (the
- * leader isn't repeated as an assist). Apart from the groups, whose columns are narrow, so an icon
+ * nobody has it: "👑 **Raid leader:** Name", "💰 **Master Looter:** Name", "🥈 **Assists:** Name,
+ * Name" (the leader isn't repeated as an assist), each label bold so it reads at a glance. Apart from the groups, whose columns are narrow, so an icon
  * after a name never wraps onto a line of its own. '' on members events (no raid roles).
  */
 function raidRoles(
@@ -319,7 +341,7 @@ function raidRoles(
   const lines: string[] = [];
   for (const { icon, label, people } of roles) {
     if (people.length === 0) continue;
-    const prefix = `${icon} ${label}: `;
+    const prefix = `${icon} **${label}:** `;
     // Whatever room the lines before it leave, so a long list of assists is cut, not refused.
     const room = MAX_FIELD - lines.reduce((length, line) => length + line.length + 1, 0);
     lines.push(prefix + nameList(people.map(entryName), room - prefix.length, ', '));
@@ -390,6 +412,7 @@ export function renderSetupMessage(
   const dot = dotOf(look);
   const fields: NonNullable<APIEmbed['fields']> = [];
   const placed: EntryView[] = [];
+  const groups: { name: string; value: string }[] = [];
   for (let group = 1; group <= event.kind.groupCount; group++) {
     const members = entries
       .filter((entry) => entry.groupNumber === group && (entry.team ?? 1) === team.number)
@@ -403,20 +426,15 @@ export function renderSetupMessage(
         .join(' '),
     );
     const label = groupLabel(event.kind, group);
-    // "Group 1:", or for one unlimited group (a members event's invited) "Invited (7):", spread
-    // over columns since it can be long. A blank line under each keeps the rows apart.
-    fields.push(
-      ...(event.kind.groupSize === null
-        ? columns(`${label} (${members.length}):`, lines)
-        : [
-            {
-              name: `${label}:`,
-              value: nameList(lines, MAX_FIELD - GAP.length) + GAP,
-              inline: true,
-            },
-          ]),
-    );
+    // "Group 1:", two to a row; or for one unlimited group (a members event's invited)
+    // "Invited (7):", spread over columns since it can be long.
+    if (event.kind.groupSize === null) {
+      fields.push(...columns(`${label} (${members.length}):`, lines));
+    } else {
+      groups.push({ name: `${label}:`, value: nameList(lines, MAX_FIELD - GAP.length) });
+    }
   }
+  fields.push(...groupRows(groups));
   const roles = raidRoles(event, placed, look);
   // A field of its own across the whole width, under the last row of groups.
   if (roles !== '') fields.push({ name: '\u200b', value: roles, inline: false });

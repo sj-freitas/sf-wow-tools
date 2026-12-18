@@ -1239,10 +1239,11 @@ up in `src/signup/event-kinds.ts`, which is the config for both:
   the invited) like the raid setup. No assignments.
 
 **Lead and loot** (Characters events only; Members events have none, `hasRaidRoles` in
-`event-kinds.ts`). The setup post lists them under the groups, one line each: the leader's crown
-and "Raid leader" (the event's creator unless changed), the bag and "Master Looter", and a silver
-crown and "Assists" (not after names, where a narrow column wrapped the icon onto a line of its
-own). The website's Raid setup tab shows them by names. Officers get assist
+`event-kinds.ts`). The setup post lists them under the groups, one line each with its label in
+bold: the leader's crown and "Raid leader" (the event's creator unless changed), the bag and
+"Master Looter", and a silver crown and "Assists" (not after names, where a narrow column wrapped
+the icon onto a line of its own). The groups are two to a row (an empty full-width field ends each
+row, so each group gets half the width and a long name stays on one line). The website's Raid setup tab shows them by names. Officers get assist
 when they sign up; on the Raid setup tab organisers change the leader, the master
 looter (optional) and who has assist, saved with the setup (`signup_events.leader_discord_user_id`,
 `master_looter_discord_user_id`, `signup_entries.assist`). A name's menu in the setup also has
