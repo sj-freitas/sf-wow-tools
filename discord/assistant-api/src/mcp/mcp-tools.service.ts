@@ -174,6 +174,32 @@ export class McpToolsService {
     );
 
     server.registerTool(
+      'delete_post_from_discord',
+      {
+        title: 'Delete a post from Discord',
+        description:
+          'Deletes the messages a post has in Discord. The post itself stays, with its text and schedule, so it can be sent again with update_post postNow. This is the only way to add a message to a post that is already in Discord: delete it, add the message, post it again. The old messages go for good, with their links, pins and reactions. Officers only. Ask the user first and pass confirm: true once they agreed.',
+        inputSchema: {
+          postId: z.string(),
+          confirm: z
+            .boolean()
+            .describe('Must be true: the user agreed to delete the messages in Discord'),
+        },
+      },
+      (args) =>
+        run(async () => {
+          await this.assertOfficerOfPost(userId, args.postId);
+          if (args.confirm !== true) {
+            throw new BadRequestException(
+              'Confirm deleting the messages in Discord: pass confirm: true.',
+            );
+          }
+          await this.tasks.deletePost(args.postId);
+          return { ok: true, message: 'It is no longer in Discord; the post can be sent again.' };
+        }),
+    );
+
+    server.registerTool(
       'list_plugins',
       {
         title: 'List plugins',

@@ -1555,7 +1555,9 @@ an AI app (Claude, an IDE, …) can work with a guild as the user who connected 
 to log in with Discord and approve the connection.
 
 - **Tools:** `list_guilds`, `get_roster`, `list_channels`, `list_posts`, `get_post`,
-  `create_post`, `update_post`, `list_plugins`, `set_plugin_enabled`, `run_plugin_now` (needs
+  `create_post`, `update_post`, `delete_post_from_discord` (needs `confirm: true`: the messages
+  go for good, but the post stays and can be sent again, which is how a message is added to a post
+  that is already up), `list_plugins`, `set_plugin_enabled`, `run_plugin_now` (needs
   `confirm: true`: it does what the plugin does, now). Each checks access like the
   matching backoffice endpoint (members read the roster; Officers manage posts and plugins) and
   calls the same service (`McpToolsService`).
