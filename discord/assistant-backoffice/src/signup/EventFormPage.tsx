@@ -20,7 +20,7 @@ import {
 } from './EventFields';
 import { errorText } from './labels';
 import { LootField } from './LootField';
-import { useRaidConfigs } from './useRaidConfigs';
+import { useLoot } from './useLoot';
 import {
   createEvent,
   fetchEvent,
@@ -75,7 +75,7 @@ export function EventFormPage({
   // "Soft-reserve": its Loot System (none by default), the guild's Loot Systems and raids, and the
   // event's sheet when it has one.
   const [lootPluginId, setLootPluginId] = useState<string | null>(null);
-  const raidConfigs = useRaidConfigs(guild.id);
+  const lootInfo = useLoot(guild.id);
   const [loot, setLoot] = useState<EventLoot | null>(null);
   const [date, setDate] = useState('');
   const [time, setTime] = useState('20:00');
@@ -235,7 +235,7 @@ export function EventFormPage({
         />
         <LootField
           guild={guild}
-          configs={raidConfigs}
+          info={lootInfo}
           value={lootPluginId}
           onChange={setLootPluginId}
           usesCharacters={text.kind === 'CHARACTERS'}

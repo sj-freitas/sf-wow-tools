@@ -79,11 +79,15 @@ export interface ProfessionListenerConfig {
 }
 
 /**
- * Loot System (event sign-ups' kind, its form is in ../signup): a group of soft-reserves on
- * softres.it, its settings and the Recurring Event plugins whose events use it.
+ * Loot System (event sign-ups' kind, its form is in ../signup): a group of raids with its own loot
+ * system (soft-reserves on softres.it so far), settings, link text and the Recurring Event plugins
+ * whose events use it.
  */
 export interface LootSystemConfig {
+  /** Which loot system: only softres.it so far. */
   lootSystem: 'SOFTRES';
+  /** The link's text on the sign-up posts; empty: the plugin's name. */
+  linkText: string;
   /** Per character, 1-10. */
   softReserves: number;
   /** Minutes before the first of its raids in the lockout, 0-1440. */

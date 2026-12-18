@@ -508,7 +508,7 @@ const liveStatus = (plugin: Plugin): string =>
 
 /** A Loot System's line: its soft-reserves and the Recurring Events whose events use it. */
 function lootSummary(config: LootSystemConfig, plugins: Plugin[]): string {
-  const reserves = `${config.softReserves} soft-reserve${config.softReserves === 1 ? '' : 's'}`;
+  const reserves = `${config.softReserves} soft-reserve${config.softReserves === 1 ? '' : 's'} on softres.it`;
   const names = plugins
     .filter((plugin) => config.recurringEventIds.includes(plugin.id))
     .map((plugin) => plugin.name);

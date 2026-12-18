@@ -864,21 +864,8 @@
   flex-shrink: 0;
 }
 
-/* Raid Instance Config: one card per raid, its fields and its latest sheet. */
-.raid-config-fields {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
-  gap: 1rem;
-}
-.raid-config-reset {
-  display: flex;
-  gap: 0.5rem;
-}
-.raid-config-reset > * {
-  flex: 1 1 0;
-  min-width: 0;
-}
-.raid-config-sheet {
+/* A Loot System's sheets on its form: long links and errors wrap, never scroll sideways. */
+.loot-sheets {
   overflow-wrap: anywhere;
 }
 

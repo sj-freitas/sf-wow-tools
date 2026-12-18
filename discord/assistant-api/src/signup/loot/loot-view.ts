@@ -6,6 +6,8 @@ export interface EventLoot {
   raidName: string;
   /** The sheet on softres.it. */
   url: string;
+  /** The link's text on the post: its Loot System's link text, or its name. */
+  linkText: string;
   softReserves: number;
   closesAt: Date;
   closed: boolean;
@@ -23,6 +25,7 @@ export const eventLootView = (
     ? {
         raidName: event.lootSheet.raidName,
         url: softresUrl(event.lootSheet.externalId),
+        linkText: event.lootSheet.linkText,
         softReserves: event.lootSheet.softReserves,
         closesAt: event.lootSheet.closesAt,
         closed: event.lootSheet.closedShown || event.lootSheet.closesAt <= now,

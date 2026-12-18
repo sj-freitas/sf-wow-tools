@@ -41,10 +41,31 @@ const MAIN = {
 describe('LootSystemPlugin', () => {
   it('takes its settings and the Recurring Events it covers', async () => {
     const { plugin, context } = setup();
-    assert.deepEqual(await plugin.def.parseConfig({ ...MAIN, softReserves: '3' }, context()), {
+    assert.deepEqual(
+      await plugin.def.parseConfig(
+        { ...MAIN, softReserves: '3', linkText: ' Main SRs ' },
+        context(),
+      ),
+      { lootSystem: 'SOFTRES', linkText: 'Main SRs', ...MAIN },
+    );
+    // A plugin saved before the choice: softres.it, and its name as the link text.
+    assert.deepEqual(await plugin.def.parseConfig(MAIN, context()), {
       lootSystem: 'SOFTRES',
+      linkText: '',
       ...MAIN,
     });
+  });
+
+  it('refuses a loot system there isn’t, and a long link text', async () => {
+    const { plugin, context } = setup();
+    await assert.rejects(
+      plugin.def.parseConfig({ ...MAIN, lootSystem: 'DKP' }, context()),
+      /only softres\.it/,
+    );
+    await assert.rejects(
+      plugin.def.parseConfig({ ...MAIN, linkText: 'x'.repeat(81) }, context()),
+      /at most 80 characters/,
+    );
   });
 
   it('refuses numbers out of range', async () => {

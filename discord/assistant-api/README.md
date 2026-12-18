@@ -1353,34 +1353,37 @@ own form, everyone's list), **Raid setup**, **Assignments**, and **Not signed up
 
 **Loot (soft-reserves)** (`src/signup/loot/`, from the guild's **Loot System** plugins).
 
-- **A Loot System plugin is a group** (`config`: `loot-rules.ts`'s `LootGroupConfig`): its own
-  soft-reserves per character (1-10), how many minutes before the raid its sheet closes (0-1440)
-  and the reminder goes out (1-1440), and the Recurring Event plugins it covers
-  (`recurringEventIds`; one Loot System each at most, checked when saved). A main raid on
-  Wednesday and Sunday is one, an alt raid on Tuesday in the same instance another: their reserves
-  never mix. Only softres.it so far (`lootSystem: 'SOFTRES'`).
+- **A Loot System plugin is a group** (`config`: `loot-rules.ts`'s `LootGroupConfig`): its loot
+  system (`lootSystem`, from `LOOT_SYSTEMS`: only `SOFTRES`, soft-reserves on softres.it, so far),
+  its soft-reserves per character (1-10), how many minutes before the raid its sheet closes
+  (0-1440) and the reminder goes out (1-1440), the link text its events' posts show (`linkText`,
+  empty = its name), and the Recurring Event plugins it covers (`recurringEventIds`; one Loot
+  System each at most, checked when saved). A main raid on Wednesday and Sunday is one, an alt
+  raid on Tuesday in the same instance another: their reserves never mix. Its form (Plugins tab)
+  also lists its newest sheet per raid, with the manage link.
 - **An event uses one** (`signup_events.loot_plugin_id`, a plain id like `allowed_attribute_ids`,
   so sign-ups stay removable): a Recurring Event's events get the Loot System that covers it when
   posted; the website's event form has a **Soft-reserve** picker (None, or one of the guild's Loot
   Systems; read-only on a Recurring Event's form, which names the one that covers it), and the MCP
   `create_event` takes `lootSystemId`. None by default. Changing it unlinks the event from its
   sheet. The event's raid is read from its location, then its name, as Autosort does (`raidOf`),
-  and needs to be one softres.it has (Forever's three, `loot-rules.ts`).
-- **Raid Instance Config** (the website's tab of that name, `/<guild>/signup/raids`, Officers;
-  table `signup_raid_configs`): for each raid of the guild's game version, when its lockout resets
-  (a weekday and time in server time, Wednesday 05:00 by default, as in the EU), and each Loot
-  System's newest sheet for it.
+  and needs to be one its loot system has (softres.it: Forever's three, `loot-rules.ts`).
+- **Lockouts** reset weekly at a fixed time per region, in its server time (`loot-rules.ts`
+  `LOCKOUT_RESETS`, not a setting): EU on Wednesday at 05:00, US on Tuesday at 08:00 Pacific
+  (Blizzard's usual US reset, not checked on Forever). A region added to `regions.ts` needs one.
 - **One sheet per Loot System, raid and lockout** (`signup_loot_sheets`, `plugin_id`): its posted
   characters events of the raid in one lockout share it (Wednesday's and Sunday's raids of one
   week), so reserves carry over. It closes `closeMinutes` before the first of them (moved earlier
   if an earlier one joins). A paused Loot System makes, closes and reminds nothing until resumed.
 - **The worker** (`LootService.tick`, from the sign-ups' scheduler each minute) links events to
-  their sheet, makes the sheets on softres.it (retried every 5 minutes, the reason shown on the
-  tab), marks them closed, and keeps each event's post up to date: a line in its header ("🎁
-  Soft-reserve 3 per character on softres.it, closes in 2 hours", then "Soft-reserves closed") and
-  a **Soft-reserve** link button. What it does is logged as the plugin's runs.
-- **The reminder:** its Loot System's `remindMinutes` before each event, while its sheet is open, the bot replies to
-  the sign-up post mentioning who still has to reserve: everyone signed up, the bench too, and the
+  their sheet, makes the sheets on softres.it (retried every 5 minutes, the reason shown with the
+  Loot System's sheets), marks them closed, and keeps each event's post up to date: a line in its
+  header, the Master Looter icon and the Loot System's link to the sheet ("💰 [Main
+  raid](https://softres.it/raid/…)", "· closed" once it is), and a **Soft-reserve** link button.
+  Each sheet keeps the link text (`signup_loot_sheets.link_text`), and the worker redraws the
+  posts when the plugin's name or link text changes. What it does is logged as the plugin's runs.
+- **The reminder:** its Loot System's `remindMinutes` before each event, while its sheet is open,
+  the bot replies to the sign-up post mentioning who still has to reserve: everyone signed up, the bench too, and the
   late and tentative once they are in a team's groups, never the absent. Someone has reserved when
   softres.it has their Discord id or the full name of one of their characters in the guild (never
   the first name alone). The reply is edited as people reserve ("All soft-reserves are in, thank
@@ -1390,12 +1393,14 @@ own form, everyone's list), **Raid setup**, **Assignments**, and **Not signed up
   2026); `softres-client.ts` uses what its own pages use, checked by hand on 2026-12-18: `POST
   /api/raid` makes a sheet with no account (protected by the bot's Discord application id, set to
   lock itself at the closing time) and answers its admin token, kept in `signup_loot_sheets`
-  (Officers get the sheet's manage link on the tab); `GET /api/raid/:id` reads the reserves.
+  (Officers get the sheet's manage link on its Loot System's form); `GET /api/raid/:id` reads the
+  reserves.
   Moving the closing time opens the manage link (a session and its XSRF cookie) and saves the
   form (`PUT /raid/:id`), as the site does.
-- **API:** `GET /api/guilds/:guildId/signup/raid-configs` (anyone in the guild: the Loot Systems,
-  the raids, their resets and newest sheets) and `PUT …/raid-configs/:raidName` (Officers: the
-  reset). A Loot System's settings are saved as a plugin's (`/api/guilds/:guildId/plugins`).
+- **API:** `GET /api/guilds/:guildId/signup/loot` (anyone in the guild: the Loot Systems, the
+  loot systems and the raids each has, the region's lockout reset, and each Loot System's newest
+  sheet per raid, manage links for Officers). A Loot System's settings are saved as a plugin's
+  (`/api/guilds/:guildId/plugins`).
 
 **Plugins** are not implemented, only planned for: `plugins.ts` describes them (automatic
 assignments and setups, guild-wide or per instance, run by the worker in the hour before the event,
@@ -1430,8 +1435,8 @@ feature out:
    there); remove `create-event` from `src/bot/commands.json` and run `npm run commands:register`.
    The MCP event tools and the Recurring Event and Loot System plugin kinds live in `src/signup/`
    and go with it.
-3. In the backoffice: delete `src/signup/` and the `signup/*` route and the Events and Raid
-   Instance Config tabs in `GuildShell.tsx`, and the Recurring Event and Loot System branches in
+3. In the backoffice: delete `src/signup/` and the `signup/*` route and the Events tab in
+   `GuildShell.tsx`, and the Recurring Event and Loot System branches in
    `src/plugins/PluginFormPage.tsx` (their configs in `pluginsApi.ts` and the `describe` cases in
    `PluginsPage.tsx` may stay).
 

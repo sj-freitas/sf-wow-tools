@@ -172,25 +172,6 @@ enum SignupLootSystem {
   @@map("signup_loot_system")
 }
 
-// A guild's settings for one of its game version's raids (the Raid Instance Config tab, Officers):
-// when its lockout resets. One row per raid, by its name as the game config writes it ("Hyjal
-// Summit"); no row = resetting on Wednesday at 05:00.
-model SignupRaidConfig {
-  id           String   @id @default(uuid()) @db.Uuid
-  guildId      String   @map("guild_id") @db.Uuid
-  guild        Guild    @relation(fields: [guildId], references: [id], onDelete: Cascade)
-  raidName     String   @map("raid_name")
-  // The lockout resets each week on this ISO weekday (1-7) at "HH:mm", in the guild's server time.
-  // A Loot System's events of the raid within one lockout share its sheet. (The soft-reserves'
-  // settings are each Loot System plugin's own.)
-  resetWeekday Int      @default(3) @map("reset_weekday")
-  resetTime    String   @default("05:00") @map("reset_time")
-  updatedAt    DateTime @updatedAt @map("updated_at")
-
-  @@unique([guildId, raidName])
-  @@map("signup_raid_configs")
-}
-
 // A raid's loot sheet for one lockout (a softres.it raid), shared by the guild's events of that
 // raid in it. The worker makes it for the first event that needs it (`externalId` null until
 // softres.it answers; `error` says why it didn't), and softres.it locks it on its own at
@@ -204,13 +185,16 @@ model SignupLootSheet {
   // `SignupEvent.lootPluginId`; a removed plugin's sheets stay, unused.
   pluginId        String           @map("plugin_id") @db.Uuid
   raidName        String           @map("raid_name")
-  // When the lockout began (its weekly reset).
+  // When the lockout began: the region's weekly reset (loot-rules.ts `LOCKOUT_RESETS`).
   lockoutStartsAt DateTime         @map("lockout_starts_at")
   system          SignupLootSystem
   // softres.it's raid id and the token that manages it (Officers see the link that uses it).
   externalId      String?          @map("external_id")
   adminToken      String?          @map("admin_token")
   softReserves    Int              @map("soft_reserves")
+  // The link's text on the events' posts: its Loot System's link text, or its name (the worker
+  // keeps it in step with the plugin, and redraws the posts when it changes).
+  linkText        String           @default("") @map("link_text")
   closesAt        DateTime         @map("closes_at")
   // Whether the events' posts already say it is closed (the worker sets it once it has).
   closedShown     Boolean          @default(false) @map("closed_shown")

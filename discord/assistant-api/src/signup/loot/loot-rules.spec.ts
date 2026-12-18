@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
   hasReserved,
+  lockoutResetOf,
   lockoutStartOf,
+  lootSystemRaids,
   mustReserve,
   nameKey,
   renderReminder,
@@ -24,6 +26,19 @@ describe('loot rules', () => {
     });
     assert.equal(softresRaidOf('Forever', 'Molten Core'), null);
     assert.equal(softresRaidOf('Classic', 'Hyjal Summit'), null);
+    assert.deepEqual(lootSystemRaids('SOFTRES', 'Forever'), [
+      'Barrow Deeps',
+      "Onyxia's Lair",
+      'Hyjal Summit',
+    ]);
+    assert.deepEqual(lootSystemRaids('SOFTRES', 'Classic'), []);
+  });
+
+  it('resets lockouts per region: EU on Wednesday, US on Tuesday', () => {
+    assert.deepEqual(lockoutResetOf('EU'), { weekday: 3, time: '05:00' });
+    assert.deepEqual(lockoutResetOf('US'), { weekday: 2, time: '08:00' });
+    // An unknown region: the default region's.
+    assert.deepEqual(lockoutResetOf('Mars'), lockoutResetOf('EU'));
   });
 
   describe('lockouts (Wednesday 05:00 server time)', () => {

@@ -24,7 +24,7 @@ import {
   type EventText,
 } from './EventFields';
 import { LootField } from './LootField';
-import { useRaidConfigs } from './useRaidConfigs';
+import { useLoot } from './useLoot';
 import './signup.css';
 import { Select } from '../Select';
 
@@ -60,10 +60,10 @@ export function RecurringEventForm({
   // How many people each event is for (a plugin saved before sizes: 40).
   const [raidSize, setRaidSize] = useState<RaidSize>(config?.raidSize ?? 40);
   // The Loot System that covers it (its events use that one's soft-reserves): set on that plugin.
-  const raidConfigs = useRaidConfigs(guild.id);
+  const lootInfo = useLoot(guild.id);
   const lootPluginId =
-    raidConfigs?.groups.find((group) => editing && group.recurringEventIds.includes(editing.id))
-      ?.id ?? null;
+    lootInfo?.groups.find((group) => editing && group.recurringEventIds.includes(editing.id))?.id ??
+    null;
   const [flags, setFlags] = useState<GuildAttribute[]>([]);
   useEffect(() => {
     fetchAttributes(guild.id)
@@ -156,7 +156,7 @@ export function RecurringEventForm({
           />
           <LootField
             guild={guild}
-            configs={raidConfigs}
+            info={lootInfo}
             value={lootPluginId}
             usesCharacters={text.kind === 'CHARACTERS'}
             location={text.location}

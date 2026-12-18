@@ -60,8 +60,9 @@ const at = (iso: string) => new Date(`2026-12-23T${iso}:00Z`);
 describe('LootService (the Loot System plugin’s work)', () => {
   let events: Row[];
   let sheets: Row[];
-  let configs: Row[];
   let plugins: Row[];
+  // An EU guild: its lockouts reset on Wednesday at 05:00 server time.
+  let guild: typeof GUILD;
   let runs: Row[];
   let sent: { channelId: string; message: RichMessage }[];
   let edited: { messageId: string; content: string }[];
@@ -127,6 +128,7 @@ describe('LootService (the Loot System plugin’s work)', () => {
 
   beforeEach(() => {
     events = [event('wed')];
+    guild = GUILD;
     sheets = [];
     runs = [];
     sent = [];
@@ -134,10 +136,6 @@ describe('LootService (the Loot System plugin’s work)', () => {
     refreshed = [];
     made = [];
     reserves = [];
-    // Hyjal resets on Wednesday at 05:00 (the default too).
-    configs = [
-      { guildId: GUILD.id, raidName: 'Hyjal Summit', resetWeekday: 3, resetTime: '05:00' },
-    ];
     // The guild's Loot Systems: the main raid's, with its own settings.
     plugins = [lootSystem('main', 'Main raid', { softReserves: 3, closeMinutes: 5 })];
     const prisma = {
@@ -152,11 +150,7 @@ describe('LootService (the Loot System plugin’s work)', () => {
           return Promise.resolve(data);
         },
       },
-      guild: { findUnique: () => Promise.resolve(GUILD) },
-      signupRaidConfig: {
-        findMany: ({ where }: { where: Row }) =>
-          Promise.resolve(configs.filter((c) => matches(c, where))),
-      },
+      guild: { findUnique: () => Promise.resolve(guild) },
       signupEvent: {
         findMany: ({ where }: { where: Row }) =>
           Promise.resolve(events.map(joined).filter((e) => matches(e, where))),
@@ -262,6 +256,8 @@ describe('LootService (the Loot System plugin’s work)', () => {
     assert.deepEqual(sheets[0].lockoutStartsAt, new Date('2026-12-23T04:00:00Z'));
     assert.deepEqual(sheets[0].closesAt, at('18:55'));
     assert.equal(events[0].lootSheetId, sheets[0].id);
+    // Its posts link it as the Loot System's name.
+    assert.equal(sheets[0].linkText, 'Main raid');
     assert.deepEqual(made, [
       {
         edition: 'forever',
@@ -278,6 +274,23 @@ describe('LootService (the Loot System plugin’s work)', () => {
     assert.equal(sent.length, 0);
     assert.match(String(runs[0].result), /Made the Hyjal Summit soft-reserve sheet/);
     assert.equal(runs[0].pluginId, 'main');
+  });
+
+  it('starts a US guild’s lockout on Tuesday at 08:00 Pacific', async () => {
+    guild = { ...GUILD, region: 'US' };
+    await service.tick(at('12:00'));
+    assert.deepEqual(sheets[0].lockoutStartsAt, new Date('2026-12-22T16:00:00Z'));
+  });
+
+  it('shows a new link text on the posts once the Loot System’s changes', async () => {
+    await service.tick(at('12:00'));
+    refreshed = [];
+    await service.tick(at('12:01'));
+    assert.deepEqual(refreshed, []);
+    (plugins[0].config as Row).linkText = 'Hyjal SRs';
+    await service.tick(at('12:02'));
+    assert.equal(sheets[0].linkText, 'Hyjal SRs');
+    assert.deepEqual(refreshed, ['wed']);
   });
 
   it('shares the sheet with the Sunday raid of the same lockout', async () => {

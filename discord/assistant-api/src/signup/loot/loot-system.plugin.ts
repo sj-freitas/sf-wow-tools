@@ -1,7 +1,7 @@
 import { BadRequestException, Injectable, type OnModuleInit } from '@nestjs/common';
 import { PrismaService } from '../../database/prisma.service';
 import { PluginKindRegistry, type PluginKindDef } from '../../plugins/plugin-kinds';
-import { LOOT_LIMITS, lootGroupConfigOf, type LootGroupConfig } from './loot-rules';
+import { isLootSystem, LOOT_LIMITS, lootGroupConfigOf, type LootGroupConfig } from './loot-rules';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -32,7 +32,7 @@ export class LootSystemPlugin implements OnModuleInit {
     kind: 'LOOT_SYSTEM',
     label: 'Loot System',
     description:
-      'Soft-reserves on softres.it for a group of raids: the Recurring Events it covers share one sheet per raid and lockout, linked on their posts, closed before the raid, with a reminder that mentions who hasn’t reserved. Add one per group that keeps its own reserves (a main raid, an alt raid).',
+      'A loot system for a group of raids, for now soft-reserves on softres.it: the Recurring Events it covers share one sheet per raid and lockout, linked on their posts, closed before the raid, with a reminder that mentions who hasn’t reserved. Add one per group that keeps its own reserves (a main raid, an alt raid).',
     live: true,
     liveText: 'Every minute',
     parseConfig: (input, context) => this.parseConfig(input, context.guildId, context.pluginId),
@@ -41,8 +41,9 @@ export class LootSystemPlugin implements OnModuleInit {
   };
 
   /**
-   * Checks what the form sent: the numbers within `LOOT_LIMITS`, and Recurring Event plugins of
-   * the guild that no other Loot System covers (an event would not know whose sheet it uses).
+   * Checks what the form sent: a loot system there is (`LOOT_SYSTEMS`), the link text and numbers
+   * within `LOOT_LIMITS`, and Recurring Event plugins of the guild that no other Loot System
+   * covers (an event would not know whose sheet it uses).
    */
   private async parseConfig(
     input: unknown,
@@ -50,8 +51,16 @@ export class LootSystemPlugin implements OnModuleInit {
     pluginId: string | undefined,
   ): Promise<LootGroupConfig> {
     const value = (input ?? {}) as Record<string, unknown>;
-    if (value.lootSystem !== undefined && value.lootSystem !== 'SOFTRES') {
-      throw new BadRequestException('Only softres.it is supported so far.');
+    // Left out (a plugin saved before the choice): softres.it, the only one there was.
+    const lootSystem = value.lootSystem ?? 'SOFTRES';
+    if (!isLootSystem(lootSystem)) {
+      throw new BadRequestException('Pick a loot system: only softres.it is supported so far.');
+    }
+    const linkText = typeof value.linkText === 'string' ? value.linkText.trim() : '';
+    if (linkText.length > LOOT_LIMITS.linkText.max) {
+      throw new BadRequestException(
+        `The link text can be at most ${LOOT_LIMITS.linkText.max} characters.`,
+      );
     }
     const whole = (raw: unknown, label: string, limits: { min: number; max: number }) => {
       const number = typeof raw === 'string' && raw.trim() !== '' ? Number(raw) : raw;
@@ -94,7 +103,8 @@ export class LootSystemPlugin implements OnModuleInit {
       }
     }
     return {
-      lootSystem: 'SOFTRES',
+      lootSystem,
+      linkText,
       softReserves: whole(value.softReserves, 'Soft-reserves', LOOT_LIMITS.softReserves),
       closeMinutes: whole(value.closeMinutes, 'Closing', LOOT_LIMITS.closeMinutes),
       remindMinutes: whole(value.remindMinutes, 'The reminder', LOOT_LIMITS.remindMinutes),

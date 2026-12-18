@@ -4,28 +4,27 @@ import { OneLine } from '../OneLine';
 import { Select } from '../Select';
 import { formatWhen } from '../time';
 import { raidOf } from './raids';
-import type { EventLoot, RaidConfigs } from './signupApi';
+import type { EventLoot, LootInfo } from './signupApi';
 
 /** What the field will do, in one line: the Loot System picked and the raid it found. */
 function noteOf({
-  configs,
+  info,
   value,
   raidName,
   usesCharacters,
   readOnly,
 }: {
-  configs: RaidConfigs | null | undefined;
+  info: LootInfo | null | undefined;
   value: string | null;
   raidName: string | null;
   usesCharacters: boolean;
   readOnly: boolean;
 }): string {
-  if (configs === undefined) return '';
-  if (configs === null) return 'Couldn’t read the guild’s Loot Systems.';
+  if (info === undefined) return '';
+  if (info === null) return 'Couldn’t read the guild’s Loot Systems.';
   if (!usesCharacters) return 'Only for events people sign up to with characters.';
-  if (configs.groups.length === 0)
-    return 'Add a Loot System on the Plugins tab to use soft-reserves.';
-  const group = configs.groups.find((g) => g.id === value);
+  if (info.groups.length === 0) return 'Add a Loot System on the Plugins tab to use soft-reserves.';
+  const group = info.groups.find((g) => g.id === value);
   if (readOnly) {
     return group
       ? `Set on the Loot System “${group.name}” (Plugins tab), which covers this Recurring Event.`
@@ -34,11 +33,12 @@ function noteOf({
   if (value === null) return 'No soft-reserves.';
   if (!group) return 'That Loot System is gone: pick another.';
   if (!raidName) return 'Name the raid in Location to use soft-reserves.';
-  if (!configs.raids.find((raid) => raid.raidName === raidName)?.softresSupported) {
-    return `softres.it doesn’t have ${raidName}.`;
+  const system = info.systems.find((s) => s.id === group.lootSystem);
+  if (!system?.raids.includes(raidName)) {
+    return `${system?.name ?? 'Its loot system'} doesn’t have ${raidName}.`;
   }
   if (!group.enabled) return `${group.name} is paused: no sheet until it is resumed.`;
-  return `${raidName}: ${group.softReserves} soft-reserve${group.softReserves === 1 ? '' : 's'} per character on softres.it, ${group.name}’s sheet for the lockout.`;
+  return `${raidName}: ${group.softReserves} soft-reserve${group.softReserves === 1 ? '' : 's'} per character on ${system.name}, ${group.name}’s sheet for the lockout.`;
 }
 
 /**
@@ -52,7 +52,7 @@ function noteOf({
  */
 export function LootField({
   guild,
-  configs,
+  info,
   value,
   onChange,
   usesCharacters,
@@ -62,7 +62,8 @@ export function LootField({
   timezone,
 }: {
   guild: { gameVersion: string };
-  configs: RaidConfigs | null | undefined;
+  /** The guild's Loot Systems (`useLoot`). */
+  info: LootInfo | null | undefined;
   /** The Loot System's plugin id, null for none. */
   value: string | null;
   /** Left out: read-only (a Recurring Event's form). */
@@ -78,10 +79,10 @@ export function LootField({
 }) {
   const games = useGames();
   const raidName = raidOf(games, guild.gameVersion, location, title)?.name ?? null;
-  const groups = configs?.groups ?? [];
+  const groups = info?.groups ?? [];
   const readOnly = !onChange;
   const locked = readOnly || !usesCharacters || groups.length === 0;
-  const note = noteOf({ configs, value, raidName, usesCharacters, readOnly });
+  const note = noteOf({ info, value, raidName, usesCharacters, readOnly });
   return (
     <div className="field field-wide signup-loot">
       <span className="field-label">
@@ -105,7 +106,7 @@ export function LootField({
           </option>
         ))}
         {/* One that is gone still shows, so the form doesn't change it on its own. */}
-        {value !== null && configs && !groups.some((group) => group.id === value) && (
+        {value !== null && info && !groups.some((group) => group.id === value) && (
           <option value={value}>Removed Loot System</option>
         )}
       </Select>

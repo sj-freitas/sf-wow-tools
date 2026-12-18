@@ -123,6 +123,29 @@ describe('renderEventMessage', () => {
     );
   });
 
+  it('links its Loot System’s sheet under the date, with the Master Looter icon', () => {
+    const loot = {
+      raidName: 'Hyjal Summit',
+      url: 'https://softres.it/raid/abc123',
+      linkText: 'Main [raid]',
+      softReserves: 3,
+      closesAt: new Date('2026-10-21T18:55:00Z'),
+      closed: false,
+    };
+    const header = (closed: boolean, look = {}) =>
+      (
+        renderEventMessage({ ...EVENT, loot: { ...loot, closed } }, [], look).embeds?.[0]
+          .description ?? ''
+      ).split('\n')[1];
+    // The brackets would end the link's text early.
+    assert.equal(
+      header(false, { masterLooter: '<:ml:3>' }),
+      '<:ml:3> [Main raid](https://softres.it/raid/abc123)',
+    );
+    // Without the bot's icon, the plain emoji; and it says once it closed.
+    assert.equal(header(true), '💰 [Main raid](https://softres.it/raid/abc123) · closed');
+  });
+
   it('disables the answer buttons once closed, but not the links', () => {
     const buttons = buttonsOf(renderEventMessage({ ...EVENT, closed: true }, []));
     assert.deepEqual(

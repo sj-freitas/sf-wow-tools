@@ -267,20 +267,28 @@ export interface EventLoot {
   raidName: string;
   /** The sheet on softres.it. */
   url: string;
+  /** The link's text on the post: its Loot System's link text, or its name. */
+  linkText: string;
   softReserves: number;
   closesAt: string;
   closed: boolean;
 }
 
+/** The loot systems a Loot System plugin can use (the API's loot-rules.ts `LOOT_SYSTEMS`). */
+export type LootSystemId = 'SOFTRES';
+
 /**
- * A Loot System plugin (the API's loot/loot.service.ts): a group of soft-reserves on softres.it
- * with its own settings and the Recurring Events it covers. Events use one.
+ * A Loot System plugin (the API's loot/loot.service.ts): a group with its own loot system,
+ * settings and the Recurring Events it covers. Events use one.
  */
 export interface LootGroup {
   id: string;
   name: string;
   /** Paused: it makes no sheets or reminders until resumed. */
   enabled: boolean;
+  lootSystem: LootSystemId;
+  /** The link's text on its events' posts; empty: its name. */
+  linkText: string;
   /** Per character. */
   softReserves: number;
   /** The sheet closes this many minutes before the first of its raids in the lockout. */
@@ -291,10 +299,22 @@ export interface LootGroup {
   recurringEventIds: string[];
 }
 
-/** A Loot System's sheet for a raid's lockout. */
+/** A loot system a Loot System can use, and the raids it has. */
+export interface LootSystemInfo {
+  id: LootSystemId;
+  /** "softres.it". */
+  name: string;
+  /** "Soft-reserve on softres.it". */
+  label: string;
+  /** The raids of the guild's game version it has, as the game config writes them. */
+  raids: string[];
+}
+
+/** A Loot System's newest sheet for a raid. */
 export interface LootSheet {
-  /** The Loot System's name. */
-  group: string;
+  /** The Loot System plugin it belongs to. */
+  pluginId: string;
+  raidName: string;
   /** The lockout's first day, "Wed 23 Dec". */
   lockout: string;
   url: string | null;
@@ -307,28 +327,15 @@ export interface LootSheet {
   error: string | null;
 }
 
-/** A raid on the Raid Instance Config tab (the API's loot/loot.service.ts). */
-export interface RaidLootConfig {
-  /** As the game config writes it ("Hyjal Summit"). */
-  raidName: string;
-  /** softres.it has this raid, so it can have soft-reserves. */
-  softresSupported: boolean;
-  /** The lockout resets weekly on this ISO weekday (1-7) at "HH:mm", server time. */
-  resetWeekday: number;
-  resetTime: string;
-  /** Each Loot System's newest sheet for it. */
-  sheets: LootSheet[];
-}
-
-export interface RaidConfigs {
-  canEdit: boolean;
+/** The guild's loot, as the event and Loot System forms read it (the API's `LootDto`). */
+export interface LootInfo {
   /** The guild's Loot Systems, oldest first. */
   groups: LootGroup[];
-  raids: RaidLootConfig[];
+  systems: LootSystemInfo[];
+  /** When the raids' lockouts reset in the guild's region: ISO weekday (1-7), "HH:mm" server time. */
+  lockoutReset: { weekday: number; time: string };
+  sheets: LootSheet[];
 }
-
-/** What saving a raid's settings sends. */
-export type RaidLootConfigInput = Pick<RaidLootConfig, 'resetWeekday' | 'resetTime'>;
 
 /** The sizes an event can be for: a dungeon, and the three raid sizes. */
 export const RAID_SIZES = [5, 10, 20, 40] as const;
@@ -406,17 +413,9 @@ const ev = (guildId: string, eventId: string) => `${base(guildId)}/events/${even
 export const fetchSignupSettings = (guildId: string): Promise<SignupSettings> =>
   request('GET', `${base(guildId)}/settings`);
 
-/** Every raid's loot settings (anyone in the guild; manager links for Officers). */
-export const fetchRaidConfigs = (guildId: string): Promise<RaidConfigs> =>
-  request('GET', `${base(guildId)}/raid-configs`);
-
-/** Officers. */
-export const saveRaidConfig = (
-  guildId: string,
-  raidName: string,
-  input: RaidLootConfigInput,
-): Promise<void> =>
-  request('PUT', `${base(guildId)}/raid-configs/${encodeURIComponent(raidName)}`, input);
+/** The guild's Loot Systems and their sheets (anyone in the guild; manage links for Officers). */
+export const fetchLoot = (guildId: string): Promise<LootInfo> =>
+  request('GET', `${base(guildId)}/loot`);
 
 export const saveSignupSettings = (
   guildId: string,

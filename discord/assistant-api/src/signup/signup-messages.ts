@@ -210,7 +210,7 @@ export function renderEventMessage(
     // Just the date: Discord shows it in each reader's own timezone, and the full date on hover.
     `🗓️ ${discordTimestamp(event.startsAt, 'F')}`,
     ...(event.invitesAt ? [`📨 Invites from ${discordTimestamp(event.invitesAt, 't')}`] : []),
-    ...(event.loot ? [lootLine(event.loot)] : []),
+    ...(event.loot ? [lootLine(event.loot, look)] : []),
   ].join('\n');
   // How many are coming goes in the title (the link): "First Guild Meeting - 👥 8 (+2)".
   const count = ` - 👥 ${coming}${maybe > 0 ? ` (+${maybe})` : ''}`;
@@ -260,14 +260,13 @@ export function renderEventMessage(
 }
 
 /**
- * The soft-reserve line under the date: "🎁 Soft-reserve 3 per character on softres.it, closes
- * in 2 hours", or that it closed (the sheet still opens, to see who reserved what).
+ * The loot line under the date: the Master Looter icon and its Loot System's link to the sheet,
+ * "💰 [Main raid](https://softres.it/raid/…)" (Sérgio, 2026-12-18), and "· closed" once it is (the
+ * sheet still opens, to see who reserved what). Square brackets would end the link's text early.
  */
-function lootLine(loot: EventLoot): string {
-  const sheet = `[softres.it](${loot.url})`;
-  return loot.closed
-    ? `🎁 Soft-reserves closed (${sheet})`
-    : `🎁 Soft-reserve ${loot.softReserves} per character on ${sheet}, closes ${discordTimestamp(loot.closesAt, 'R')}`;
+function lootLine(loot: EventLoot, look: Look): string {
+  const text = loot.linkText.replace(/[[\]]/g, '').trim() || 'Soft-reserve';
+  return `${look.masterLooter || '💰'} [${text}](${loot.url})${loot.closed ? ' · closed' : ''}`;
 }
 
 /**

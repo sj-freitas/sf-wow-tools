@@ -1,5 +1,6 @@
 import type { SignupStatus } from '@prisma/client';
 import { DateTime, type WeekdayNumbers } from 'luxon';
+import { DEFAULT_REGION, isRegion, type RegionId } from '../../config/regions';
 import { discordTimestamp } from '../signup-time';
 import type { SoftresReserve } from './softres-client';
 
@@ -33,16 +34,57 @@ export function softresRaidOf(
   return version && instanceId !== undefined ? { edition: version.edition, instanceId } : null;
 }
 
+/**
+ * The loot systems a Loot System plugin can use, and what the website calls them. Only softres.it
+ * so far: the bot makes its sheets (`softres-client.ts`) for the raids `SOFTRES_RAIDS` has.
+ */
+export const LOOT_SYSTEMS = {
+  SOFTRES: { name: 'softres.it', label: 'Soft-reserve on softres.it' },
+} as const;
+
+export type LootSystemId = keyof typeof LOOT_SYSTEMS;
+
+export const isLootSystem = (value: unknown): value is LootSystemId =>
+  typeof value === 'string' && Object.hasOwn(LOOT_SYSTEMS, value);
+
+/** The raids (by the game config's name) a loot system has for a game version. */
+export function lootSystemRaids(system: LootSystemId, gameVersion: string): string[] {
+  switch (system) {
+    case 'SOFTRES':
+      return Object.keys(SOFTRES_RAIDS[gameVersion]?.instances ?? {});
+  }
+}
+
 /** Limits of a Loot System plugin's settings. */
 export const LOOT_LIMITS = {
   softReserves: { min: 1, max: 10 },
   /** Minutes before the raid; a day at most. */
   closeMinutes: { min: 0, max: 24 * 60 },
   remindMinutes: { min: 1, max: 24 * 60 },
+  /** The link's text on the posts. */
+  linkText: { max: 80 },
 } as const;
 
-/** A raid with no settings saved: its lockout resets on Wednesday at 05:00 (EU's). */
-export const DEFAULT_RESET = { resetWeekday: 3, resetTime: '05:00' };
+/** When the raids' lockouts reset each week: an ISO weekday (1-7) and "HH:mm", server time. */
+export interface LockoutReset {
+  weekday: number;
+  time: string;
+}
+
+/**
+ * When raid lockouts reset, per region, in its server time (`regions.ts`'s timezone). Fixed, not a
+ * setting: every raid of the region resets then. EU: Wednesday 05:00 (Sérgio, 2026-12-18). US:
+ * Tuesday 08:00 Pacific, Blizzard's usual US reset, not checked on Forever. A region added to
+ * `regions.ts` needs its reset here (the type asks for it).
+ */
+export const LOCKOUT_RESETS: Readonly<Record<RegionId, LockoutReset>> = {
+  EU: { weekday: 3, time: '05:00' },
+  US: { weekday: 2, time: '08:00' },
+};
+
+/** The lockout reset of a guild's region (an unknown one: the default region's). */
+export const lockoutResetOf = (region: string): LockoutReset =>
+  LOCKOUT_RESETS[isRegion(region) ? region : DEFAULT_REGION];
 
 /**
  * A Loot System plugin's config: a group of soft-reserves with its own settings and the Recurring
@@ -50,8 +92,13 @@ export const DEFAULT_RESET = { resetWeekday: 3, resetTime: '05:00' };
  * an alt raid on Tuesday in the same instance, each with its own sheet).
  */
 export interface LootGroupConfig {
-  /** Only softres.it so far. */
-  lootSystem: 'SOFTRES';
+  /** Which loot system (`LOOT_SYSTEMS`): only softres.it so far. */
+  lootSystem: LootSystemId;
+  /**
+   * The link's text on its events' posts, after the Master Looter icon: "[Main raid](sheet)".
+   * Empty: the plugin's name.
+   */
+  linkText: string;
   /** Per character. */
   softReserves: number;
   /** The sheet closes this many minutes before the first of its raids in the lockout. */
@@ -65,11 +112,16 @@ export interface LootGroupConfig {
 /** What a new Loot System starts with. */
 export const DEFAULT_LOOT_GROUP: LootGroupConfig = {
   lootSystem: 'SOFTRES',
+  linkText: '',
   softReserves: 1,
   closeMinutes: 5,
   remindMinutes: 60,
   recurringEventIds: [],
 };
+
+/** The text of a Loot System's link on the posts: its link text, or its name. */
+export const linkTextOf = (config: Pick<LootGroupConfig, 'linkText'>, name: string): string =>
+  config.linkText.trim() || name;
 
 /** A stored config read back (already checked when saved): anything missing is the default's. */
 export function lootGroupConfigOf(config: unknown): LootGroupConfig {
@@ -77,7 +129,8 @@ export function lootGroupConfigOf(config: unknown): LootGroupConfig {
   const whole = (raw: unknown, fallback: number) =>
     typeof raw === 'number' && Number.isInteger(raw) ? raw : fallback;
   return {
-    lootSystem: 'SOFTRES',
+    lootSystem: isLootSystem(value.lootSystem) ? value.lootSystem : DEFAULT_LOOT_GROUP.lootSystem,
+    linkText: typeof value.linkText === 'string' ? value.linkText : '',
     softReserves: whole(value.softReserves, DEFAULT_LOOT_GROUP.softReserves),
     closeMinutes: whole(value.closeMinutes, DEFAULT_LOOT_GROUP.closeMinutes),
     remindMinutes: whole(value.remindMinutes, DEFAULT_LOOT_GROUP.remindMinutes),
