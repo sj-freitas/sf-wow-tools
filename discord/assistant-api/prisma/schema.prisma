@@ -85,6 +85,7 @@ model Guild {
   officerConversations    OfficerConversation[]
   scheduledTasks          ScheduledTask[]
   honeypots               Honeypot[]
+  rosterSimulations       RosterSimulation[]
   // Plugins (prisma/plugins.prisma).
   plugins                 GuildPlugin[]
   problems                GuildProblem[]
@@ -574,6 +575,41 @@ model Honeypot {
   updatedAt       DateTime        @updatedAt @map("updated_at")
 
   @@map("honeypots")
+}
+
+/**
+ * A Roster Simulator: a raid setup with nobody signing up, for Officers to try compositions with.
+ * Its bench is every character of the guild's roster that passes its filters, read fresh each
+ * time it is opened, so it follows the roster; the arrangement is scratch data nothing else points
+ * at. Listed among the guild's plugins (like a Honeypot, which also keeps its own data and API),
+ * so it adds nothing to the backoffice's navigation.
+ */
+model RosterSimulation {
+  id                   String   @id @default(uuid()) @db.Uuid
+  guildId              String   @map("guild_id") @db.Uuid
+  guild                Guild    @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  name                 String
+  // How many people it is for: 5, 10, 20 or 40 (src/signup/raid-size.ts), which decides how many
+  // groups of 5 it has, exactly as an event's does.
+  raidSize             Int      @default(40) @map("raid_size")
+  // Who reaches the bench, in the same vocabulary as an event's sign-up criteria
+  // (src/signup/signup-criteria.ts): a minimum level, the guild flags one of which the character
+  // needs, and those it must have none of. Null and empty = the whole roster.
+  minLevel             Int?     @map("min_level")
+  // Guild attribute ids, as plain ids like an event's (an attribute the guild has since deleted is
+  // ignored when the filters are read, never a dangling reference).
+  allowedAttributeIds  String[] @default([]) @map("allowed_attribute_ids") @db.Uuid
+  excludedAttributeIds String[] @default([]) @map("excluded_attribute_ids") @db.Uuid
+  // Where each character sits: { "<characterId>": { "group": 1, "slot": 0 } }; everyone else is on
+  // the bench. Null and {} both mean nobody is placed. A character that has left the roster or no
+  // longer passes the filters is ignored when it is read, so nothing has to rewrite this.
+  placements           Json?
+  createdById          String?  @map("created_by_id") @db.Uuid
+  createdAt            DateTime @default(now()) @map("created_at")
+  updatedAt            DateTime @updatedAt @map("updated_at")
+
+  @@index([guildId])
+  @@map("roster_simulations")
 }
 
 model HoneypotEvent {

@@ -49,6 +49,12 @@ const HomePage = lazy(() => import('./HomePage').then((m) => ({ default: m.HomeP
 const PluginFormPage = lazy(() =>
   import('./plugins/PluginFormPage').then((m) => ({ default: m.PluginFormPage })),
 );
+const SimulatorPage = lazy(() =>
+  import('./simulator/SimulatorPage').then((m) => ({ default: m.SimulatorPage })),
+);
+const SimulatorForm = lazy(() =>
+  import('./simulator/SimulatorForm').then((m) => ({ default: m.SimulatorForm })),
+);
 const PluginsPage = lazy(() =>
   import('./plugins/PluginsPage').then((m) => ({ default: m.PluginsPage })),
 );
@@ -324,6 +330,15 @@ function GuildRoutes({ guilds, setup, currentUser, onGuildsChanged }: Props) {
           <Route
             path="plugins/edit/:id"
             element={officersOnly(<PluginFormPage guild={guild} timezone={timezone} />)}
+          />
+          {/* Roster Simulator: a plugin with its own data and pages, like Honeypot. */}
+          <Route
+            path="plugins/simulator/:id"
+            element={officersOnly(<SimulatorPage guild={guild} />)}
+          />
+          <Route
+            path="plugins/simulator/:id/edit"
+            element={officersOnly(<SimulatorForm guild={guild} />)}
           />
           <Route
             path="officer-requests"

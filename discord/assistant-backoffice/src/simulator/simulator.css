@@ -1,0 +1,28 @@
+/* Roster Simulator. The board itself is the raid setup's (signup.css), which this page imports:
+   the same groups, bench and names, so a simulation looks like the setup it stands in for. */
+
+/* The name and what it is for, with its buttons; they wrap under the title on a narrow screen
+   rather than pushing the page sideways. */
+.simulator-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: start;
+  justify-content: space-between;
+}
+
+.simulator-head h3 {
+  margin: 0 0 0.25rem;
+}
+
+.simulator-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+/* A place in a group is clickable here (the whole slot, not only the name in it), so it has to
+   look it; an empty one keeps a place's height so putting someone in moves nothing. */
+.simulator .setup-slot {
+  cursor: pointer;
+}

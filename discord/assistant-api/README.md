@@ -440,8 +440,8 @@ Officers add plugins in the backoffice's **Plugins** tab: features that run on t
 schedule (or, for a _live_ kind, as messages arrive). Each is an instance of a plugin **kind**; the tab lists the kinds to add, then the guild's
 plugins with their next run and last 5 runs, and Run now / Edit / Pause / Remove.
 
-Honeypots (below) are listed there too, as the **Honeypot** kind, though they aren't plugins in
-the API: they keep their own table and endpoints (`/api/guilds/:id/honeypots`, `/api/honeypots/:id`),
+Honeypots (below) and Roster Simulators (below) are listed there too, as the **Honeypot** and
+**Roster Simulator** kinds, though they aren't plugins in the API: they keep their own table and endpoints (`/api/guilds/:id/honeypots`, `/api/honeypots/:id`),
 so `plugin-kinds` and the MCP plugin tools don't include them. The backoffice adds Honeypot to the
 kinds to add (`/plugins/create/honeypot`) and its honeypots after the guild's plugins, each with
 Log / Go live (or Back to test mode) / Pause / Remove; they can't be edited. The old Honeypots tab's
@@ -449,6 +449,10 @@ addresses (`/honeypots`, `/honeypots/create`, `/honeypot`) lead there. The list 
 (name, type, channel, schedule, what it does, its mode) and filtered by type, Honeypot included,
 both kept in the address (`/plugins?q=raid&type=honeypot&type=channel_cleanup`); all in the
 backoffice, over what it already loaded.
+
+A Roster Simulator is added the same way (`/plugins/create/simulator`) and listed with Open /
+Filters / Remove; its own pages are `/plugins/simulator/:id` and `/plugins/simulator/:id/edit`, and
+its endpoints are `/api/guilds/:id/roster-simulations` and `/api/roster-simulations/:id`.
 
 - **Channel Clean Up** (`CHANNEL_CLEANUP`): deletes a channel's messages daily, weekly (a weekday) or
   monthly (a day 1-31; a shorter month runs on its last day), at a time in the guild's timezone.
@@ -1058,6 +1062,42 @@ Two switches on each label, both in the **Attributes** panel:
   (`GuildAttributesService.giveOnJoin`, called by `SignupJoinService`). A guild that marks "PuG"
   this way has every newcomer labelled, and, with Hidden on the same label, out of its roster.
 
+## Roster Simulator
+
+A raid setup with nobody signing up, for Officers to try compositions with: every character on the
+roster that passes the simulation's filters sits on the bench, and you put them in groups — or let
+Autosort do it — to see what the ideal composition looks like. Nothing it does reaches Discord.
+`src/roster-simulations`, table `roster_simulations`, Officers only.
+
+Each simulation keeps only three things: its **name**, how many people it is **for** (5, 10, 20 or
+40, which decides how many groups of 5 it has, exactly as an event's raid size does), and its
+**filters** — a minimum level, the guild flags one of which a character needs, and the flags it
+must have none of. Those are an event's sign-up criteria in every respect
+(`src/signup/signup-criteria.ts`, the same `EventCriteriaFields` in the backoffice), read against
+the roster instead of against who signs up, so "not PuG" or "Main, level 60 or higher" mean here
+what they mean on an event. A flag the guild has since deleted is ignored, as it is for an event.
+
+- **The bench is read fresh** every time the page loads (`RosterSimulationsService.find`), so a
+  simulation follows the roster: a character that joins, changes flags or stops passing the filters
+  is in or out the next time it is opened. Nothing is copied or frozen.
+- **The arrangement** (`placements`: `{ "<characterId>": { group, slot } }`) is scratch data nothing
+  else points at. A character that has left the roster, or no longer passes the filters, is dropped
+  as it is read, so changing the roster never has to rewrite a simulation. It is saved 700ms after
+  the last move, so a burst of moves is one write.
+- **Each character counts as the spec it mains in this guild** (`playableMainSpec` over
+  `rolesInGuild` — see "Roles and main spec (per guild)"), or as its only role when it plays one.
+- **Autosort is the raid setup's own** — `pickRaid` and `arrangeGroups` in the backoffice, which
+  take plain candidates and know nothing about events — so a simulation composes exactly as a raid
+  night does: the same seats per size, the same flex tanks and healers, the same group numbering
+  (melee and tanks, then ranged, then healers). A simulation has no sign-ups, so everyone counts as
+  available and nobody outranks anybody (an event puts Officers first).
+- **Unclaimed characters are on the bench too**: a simulation's places are keyed by character, not
+  by Discord account, so it has nothing against a character no one has claimed — and, unlike an
+  event (`signup_entries` holds one row per Discord user), it can hold two characters of the same
+  player at once, which is the point of asking "could their druid tank instead?".
+
+A guild can keep `MAX_SIMULATIONS` (20) of them.
+
 ## Officer notes about characters
 
 Officers can keep a private note about any character on their guild's roster: markdown and up to
@@ -1400,7 +1440,7 @@ own form, everyone's list), **Raid setup**, **Assignments**, and **Not signed up
   with the event's other messages when it is archived (`signup_events.loot_reminder_*`).
 - **softres.it** has no documented API (its old `/api/raid/create` and `/update` went in July
   2026); `softres-client.ts` uses what its own pages use, checked by hand on 2026-12-18: `POST
-  /api/raid` makes a sheet with no account (protected by the bot's Discord application id, set to
+/api/raid` makes a sheet with no account (protected by the bot's Discord application id, set to
   lock itself at the closing time) and answers its admin token, kept in `signup_loot_sheets`
   (Officers get the sheet's manage link on its Loot System's form); `GET /api/raid/:id` reads the
   reserves.

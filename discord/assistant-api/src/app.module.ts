@@ -8,6 +8,7 @@ import { BotModule } from './bot/bot.module';
 import { CacheModule } from './cache/cache.module';
 import { DiscordBotModule } from './discord/discord-bot.module';
 import { HoneypotModule } from './honeypot/honeypot.module';
+import { RosterSimulationsModule } from './roster-simulations/roster-simulations.module';
 import { PluginsModule } from './plugins/plugins.module';
 import { TasksModule } from './tasks/tasks.module';
 import { WorkerModule } from './worker/worker.module';
@@ -58,6 +59,7 @@ import { ProblemsModule } from './problems/problems.module';
     RealtimeModule,
     TasksModule,
     HoneypotModule,
+    RosterSimulationsModule,
     PluginsModule,
     OfficerRequestsModule,
     ModerationModule,

@@ -17,6 +17,8 @@ import { usePluginSave } from './usePluginSave';
 import { fetchPlugins, type Plugin } from './pluginsApi';
 import { HoneypotForm } from './HoneypotForm';
 import { HONEYPOT_KIND } from './honeypotKind';
+import { SIMULATOR_KIND } from './simulatorKind';
+import { SimulatorForm } from '../simulator/SimulatorForm';
 
 interface Props {
   guild: Guild;
@@ -27,11 +29,13 @@ interface Props {
  * `/plugins/create/:kind` and `/plugins/edit/:id`: the form of the plugin's kind (Channel Clean
  * Up here; Recurring Event and Loot System, which belong to event sign-ups, in ../signup; Professions List and
  * Guild Chat Profession Listener in ../professions; Honeypot, which has its own API and is only
- * created here, never edited, in ./HoneypotForm.tsx).
+ * created here, never edited, in ./HoneypotForm.tsx; Roster Simulator, which has its own API and
+ * its own pages, in ../simulator).
  */
 export function PluginFormPage({ guild, timezone }: Props) {
   const { id, kind } = useParams();
   if (!id && kind === HONEYPOT_KIND.path) return <HoneypotForm guild={guild} />;
+  if (!id && kind === SIMULATOR_KIND.path) return <SimulatorForm guild={guild} />;
   return <KindFormPage guild={guild} timezone={timezone} id={id} kind={kind} />;
 }
 

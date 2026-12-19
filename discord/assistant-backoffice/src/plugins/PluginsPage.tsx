@@ -25,6 +25,12 @@ import {
 import { WEEKDAYS } from './scheduleValue';
 import { HoneypotLog, HoneypotStatus } from './HoneypotPlugin';
 import { HONEYPOT_KIND, honeypotSummary } from './honeypotKind';
+import { SIMULATOR_KIND, simulatorSummary } from './simulatorKind';
+import {
+  deleteSimulation,
+  fetchSimulations,
+  type RosterSimulation,
+} from '../simulator/simulatorApi';
 
 interface Props {
   guild: Guild;
@@ -42,6 +48,7 @@ export function PluginsPage({ guild, timezone }: Props) {
   const [kinds, setKinds] = useState<PluginKindInfo[] | null>(null);
   const [plugins, setPlugins] = useState<Plugin[] | null>(null);
   const [honeypots, setHoneypots] = useState<Honeypot[] | null>(null);
+  const [simulations, setSimulations] = useState<RosterSimulation[] | null>(null);
   // The plugin or honeypot whose log is open (a drawer).
   const [logOf, setLogOf] = useState<{ honeypot: boolean; id: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -77,10 +84,11 @@ export function PluginsPage({ guild, timezone }: Props) {
   };
 
   const load = useCallback(() => {
-    Promise.all([fetchPlugins(guild.id), fetchHoneypots(guild.id)])
-      .then(([loadedPlugins, loadedHoneypots]) => {
+    Promise.all([fetchPlugins(guild.id), fetchHoneypots(guild.id), fetchSimulations(guild.id)])
+      .then(([loadedPlugins, loadedHoneypots, loadedSimulations]) => {
         setPlugins(loadedPlugins);
         setHoneypots(loadedHoneypots);
+        setSimulations(loadedSimulations);
         setError(null);
       })
       .catch((err: unknown) => setError(err instanceof Error ? err.message : String(err)));
@@ -155,6 +163,7 @@ export function PluginsPage({ guild, timezone }: Props) {
   const types = [
     ...(kinds ?? []).map((kind) => ({ path: kind.kind.toLowerCase(), label: kind.label })),
     { path: HONEYPOT_KIND.path, label: HONEYPOT_KIND.label },
+    { path: SIMULATOR_KIND.path, label: SIMULATOR_KIND.label },
     ...(plugins ?? []).map((plugin) => ({
       path: plugin.kind.toLowerCase(),
       label: plugin.kindLabel,
@@ -190,8 +199,15 @@ export function PluginsPage({ guild, timezone }: Props) {
       !honeypot.enabled && 'Paused',
     ]),
   );
-  const total = (plugins?.length ?? 0) + (honeypots?.length ?? 0);
-  const shownCount = shownPlugins.length + shownHoneypots.length;
+  const shownSimulations = (simulations ?? []).filter((simulation) =>
+    matches(SIMULATOR_KIND.path, [
+      simulation.name,
+      SIMULATOR_KIND.label,
+      simulatorSummary(simulation),
+    ]),
+  );
+  const total = (plugins?.length ?? 0) + (honeypots?.length ?? 0) + (simulations?.length ?? 0);
+  const shownCount = shownPlugins.length + shownHoneypots.length + shownSimulations.length;
 
   return (
     <div className="tasks">
@@ -244,27 +260,29 @@ export function PluginsPage({ guild, timezone }: Props) {
 
       <section className="plugin-catalog" aria-label="Plugins to add">
         {kinds &&
-          [...kinds.map((kind) => ({ ...kind, path: kind.kind.toLowerCase() })), HONEYPOT_KIND].map(
-            (kind) => (
-              <div key={kind.path} className="plugin-kind">
-                <div>
-                  <strong>{kind.label}</strong>
-                  <p className="muted">{kind.description}</p>
-                </div>
-                <Link
-                  className="btn btn-sm btn-primary"
-                  to={guildPath(guild, `plugins/create/${kind.path}`)}
-                >
-                  + Add
-                </Link>
+          [
+            ...kinds.map((kind) => ({ ...kind, path: kind.kind.toLowerCase() })),
+            HONEYPOT_KIND,
+            SIMULATOR_KIND,
+          ].map((kind) => (
+            <div key={kind.path} className="plugin-kind">
+              <div>
+                <strong>{kind.label}</strong>
+                <p className="muted">{kind.description}</p>
               </div>
-            ),
-          )}
+              <Link
+                className="btn btn-sm btn-primary"
+                to={guildPath(guild, `plugins/create/${kind.path}`)}
+              >
+                + Add
+              </Link>
+            </div>
+          ))}
       </section>
 
       <h4 className="plugin-list-title">This guild’s plugins</h4>
       {/* The kinds too: the type filter comes from them, and mustn't appear after the list. */}
-      {plugins === null || honeypots === null || kinds === null ? (
+      {plugins === null || honeypots === null || simulations === null || kinds === null ? (
         error ? (
           <p className="status-error">{error}</p>
         ) : (
@@ -402,6 +420,55 @@ export function PluginsPage({ guild, timezone }: Props) {
                       confirmLabel: 'Remove',
                       danger: true,
                     }).then((ok) => ok && run(deletePlugin(plugin.id)))
+                  }
+                >
+                  Remove
+                </button>
+              </div>
+            </div>
+          ))}
+          {shownSimulations.map((simulation) => (
+            <div key={simulation.id} className="task-card">
+              <div className="card-info">
+                <div className="card-head">
+                  <strong className="card-name">{simulation.name}</strong>
+                  <span className="badge">{SIMULATOR_KIND.label}</span>
+                </div>
+                <div className="muted card-meta">{simulatorSummary(simulation)}</div>
+                {/* One line whatever it says, like every other card's. */}
+                <div className="muted card-meta">
+                  <OneLine
+                    text={
+                      simulation.benchCount === 0
+                        ? 'Nobody on the roster passes its filters yet.'
+                        : `${simulation.placedCount} of ${simulation.benchCount} in the groups.`
+                    }
+                  />
+                </div>
+              </div>
+              <div className="settings-actions task-actions">
+                <Link
+                  className="btn btn-sm btn-primary"
+                  to={guildPath(guild, `plugins/simulator/${simulation.id}`)}
+                >
+                  Open
+                </Link>
+                <Link
+                  className="btn btn-sm"
+                  to={guildPath(guild, `plugins/simulator/${simulation.id}/edit`)}
+                >
+                  Filters
+                </Link>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-danger"
+                  onClick={() =>
+                    void confirm({
+                      title: 'Remove simulation',
+                      message: `Remove "${simulation.name}"? Its arrangement goes with it; the roster itself is untouched.`,
+                      confirmLabel: 'Remove',
+                      danger: true,
+                    }).then((ok) => ok && run(deleteSimulation(simulation.id)))
                   }
                 >
                   Remove
