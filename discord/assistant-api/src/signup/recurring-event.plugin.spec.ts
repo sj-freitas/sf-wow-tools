@@ -14,6 +14,7 @@ const CHANNEL = '222222222222222222';
 // Wednesday 22 October 2025, 23:00 in Paris (summer time: 21:00 UTC).
 const NOW = Date.UTC(2025, 9, 22, 21, 0);
 
+/** As a plugin saved before flags could be left out has it: no `excludedAttributeIds`. */
 const CONFIG: RecurringEventConfig = {
   serverId: SERVER,
   channelId: CHANNEL,
@@ -33,6 +34,7 @@ const CONFIG: RecurringEventConfig = {
 const FLAGS = [
   { id: 'aaaaaaaa-0000-4000-8000-000000000001', name: 'Main' },
   { id: 'aaaaaaaa-0000-4000-8000-000000000002', name: 'Switcher' },
+  { id: 'aaaaaaaa-0000-4000-8000-000000000003', name: 'PuG' },
 ];
 
 /** A message id (snowflake) from an hour before NOW, so Discord would bulk-delete it. */
@@ -189,6 +191,7 @@ describe('RecurringEventPlugin', () => {
     assert.deepEqual(await parse({ title: '  Naxxramas  ', kind: 'nonsense' }), {
       ...CONFIG,
       kind: 'CHARACTERS',
+      excludedAttributeIds: [],
     });
     await assert.rejects(parse({ channelId: '333333333333333333' }), /not a text channel/);
     await assert.rejects(parse({ title: ' ' }), /Give the event a name/);
@@ -205,11 +208,25 @@ describe('RecurringEventPlugin', () => {
       ...CONFIG,
       minLevel: 60,
       allowedAttributeIds: [FLAGS[0].id],
+      excludedAttributeIds: [],
     });
+    // Main but not PuG.
+    assert.deepEqual(
+      await parse({ allowedAttributeIds: [FLAGS[0].id], excludedAttributeIds: [FLAGS[2].id] }),
+      { ...CONFIG, allowedAttributeIds: [FLAGS[0].id], excludedAttributeIds: [FLAGS[2].id] },
+    );
     await assert.rejects(parse({ minLevel: 0 }), /whole number/);
     await assert.rejects(
       parse({ allowedAttributeIds: ['aaaaaaaa-0000-4000-8000-00000000ffff'] }),
       /not one of the guild/,
+    );
+    await assert.rejects(
+      parse({ excludedAttributeIds: ['aaaaaaaa-0000-4000-8000-00000000ffff'] }),
+      /not one of the guild/,
+    );
+    await assert.rejects(
+      parse({ allowedAttributeIds: [FLAGS[2].id], excludedAttributeIds: [FLAGS[2].id] }),
+      /both asked for and left out/,
     );
   });
 
@@ -234,10 +251,26 @@ describe('RecurringEventPlugin', () => {
 
   it('gives every event it posts the criteria from its form', async () => {
     const { run, created } = setup([]);
-    await run({}, NOW + 60_000, { ...CONFIG, minLevel: 60, allowedAttributeIds: [FLAGS[1].id] });
+    await run({}, NOW + 60_000, {
+      ...CONFIG,
+      minLevel: 60,
+      allowedAttributeIds: [FLAGS[1].id],
+      excludedAttributeIds: [FLAGS[2].id],
+    });
     assert.deepEqual(created[0].input.criteria, {
       minLevel: 60,
       allowedAttributeIds: [FLAGS[1].id],
+      excludedAttributeIds: [FLAGS[2].id],
+    });
+  });
+
+  it('leaves no flag out of the events a plugin saved before exclusions posts', async () => {
+    const { run, created } = setup([]);
+    await run({}, NOW + 60_000, { ...CONFIG, allowedAttributeIds: [FLAGS[0].id] });
+    assert.deepEqual(created[0].input.criteria, {
+      minLevel: null,
+      allowedAttributeIds: [FLAGS[0].id],
+      excludedAttributeIds: [],
     });
   });
 

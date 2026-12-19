@@ -56,6 +56,8 @@ export function RecurringEventForm({
   const [criteria, setCriteria] = useState<CriteriaValue>({
     minLevel: config?.minLevel == null ? '' : String(config.minLevel),
     allowedAttributeIds: config?.allowedAttributeIds ?? [],
+    // Missing on a plugin saved before flags could be left out.
+    excludedAttributeIds: config?.excludedAttributeIds ?? [],
   });
   // How many people each event is for (a plugin saved before sizes: 40).
   const [raidSize, setRaidSize] = useState<RaidSize>(config?.raidSize ?? 40);
@@ -115,9 +117,10 @@ export function RecurringEventForm({
             ? {
                 minLevel: criteria.minLevel === '' ? null : Number(criteria.minLevel),
                 allowedAttributeIds: criteria.allowedAttributeIds,
+                excludedAttributeIds: criteria.excludedAttributeIds,
                 raidSize,
               }
-            : { minLevel: null, allowedAttributeIds: [] }),
+            : { minLevel: null, allowedAttributeIds: [], excludedAttributeIds: [] }),
         },
       },
       {

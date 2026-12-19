@@ -14,11 +14,24 @@ import {
 const MAIN: CriteriaFlag = { id: 'a1', name: 'Main' };
 const SWITCHER: CriteriaFlag = { id: 'a2', name: 'Switcher' };
 const ALT: CriteriaFlag = { id: 'a3', name: 'Alt' };
-const FLAGS = [MAIN, SWITCHER, ALT];
+const PUG: CriteriaFlag = { id: 'a4', name: 'PuG' };
+const FLAGS = [MAIN, SWITCHER, ALT, PUG];
 
 /** The criteria as the event stores them, read against the guild's flags. */
-const criteria = (minLevel: number | null, allowed: CriteriaFlag[], flags = FLAGS) =>
-  criteriaOf({ minLevel, allowedAttributeIds: allowed.map((flag) => flag.id) }, flags);
+const criteria = (
+  minLevel: number | null,
+  allowed: CriteriaFlag[],
+  excluded: CriteriaFlag[] = [],
+  flags = FLAGS,
+) =>
+  criteriaOf(
+    {
+      minLevel,
+      allowedAttributeIds: allowed.map((flag) => flag.id),
+      excludedAttributeIds: excluded.map((flag) => flag.id),
+    },
+    flags,
+  );
 
 const character = (level: number, flags: CriteriaFlag[] = []) => ({
   level,
@@ -97,6 +110,65 @@ describe('reasonFor: flags', () => {
   });
 });
 
+describe('reasonFor: flags left out', () => {
+  it('only flags to leave out: everyone else meets them', () => {
+    const notPug = criteria(null, [], [PUG]);
+    assert.equal(isUnrestricted(notPug), false);
+    assert.equal(meetsCriteria(notPug, character(60)), true);
+    assert.equal(meetsCriteria(notPug, character(60, [MAIN, ALT])), true);
+    assert.equal(
+      reasonFor(notPug, character(60, [MAIN, PUG])),
+      'flagged Main, PuG, and the event doesn’t take PuG',
+    );
+  });
+
+  it('Main but not PuG: needs one of the asked-for flags and none of the left-out ones', () => {
+    const mainNotPug = criteria(null, [MAIN], [PUG]);
+    assert.equal(meetsCriteria(mainNotPug, character(60, [MAIN])), true);
+    assert.equal(meetsCriteria(mainNotPug, character(60, [MAIN, ALT])), true);
+    assert.equal(
+      reasonFor(mainNotPug, character(60, [MAIN, PUG])),
+      'flagged Main, PuG, and the event doesn’t take PuG',
+    );
+    assert.equal(
+      reasonFor(mainNotPug, character(60, [ALT])),
+      'flagged Alt, and the event needs Main',
+    );
+    assert.equal(
+      reasonFor(mainNotPug, character(60, [PUG])),
+      'flagged PuG, and the event needs Main and doesn’t take PuG',
+    );
+  });
+
+  it('several asked-for flags still take any one of them', () => {
+    const either = criteria(null, [MAIN, SWITCHER], [PUG]);
+    assert.equal(meetsCriteria(either, character(60, [SWITCHER])), true);
+    assert.equal(meetsCriteria(either, character(60, [SWITCHER, PUG])), false);
+  });
+
+  it('names only the left-out flags the character has', () => {
+    assert.equal(
+      reasonFor(criteria(null, [], [PUG, ALT]), character(60, [ALT])),
+      'flagged Alt, and the event doesn’t take Alt',
+    );
+  });
+
+  it('a left-out flag the guild deleted is ignored', () => {
+    const gone = criteriaOf(
+      { minLevel: null, allowedAttributeIds: [], excludedAttributeIds: ['gone'] },
+      FLAGS,
+    );
+    assert.equal(isUnrestricted(gone), true);
+    assert.equal(reasonFor(gone, { level: 60, attributeIds: ['gone'] }), null);
+  });
+
+  it('criteria saved before flags could be left out leave none out', () => {
+    const old = criteriaOf({ minLevel: null, allowedAttributeIds: [MAIN.id] }, FLAGS);
+    assert.deepEqual(old.excludedFlags, []);
+    assert.equal(meetsCriteria(old, character(60, [MAIN, PUG])), true);
+  });
+});
+
 describe('reasonFor: both', () => {
   it('says both when both fail', () => {
     assert.equal(
@@ -134,19 +206,31 @@ describe('flagList and describeCriteria', () => {
       describeCriteria(criteria(60, [MAIN, SWITCHER])),
       'Main or Switcher, level 60 or higher',
     );
+    assert.equal(describeCriteria(criteria(null, [MAIN], [PUG])), 'Main, not PuG');
+    assert.equal(describeCriteria(criteria(null, [], [PUG, ALT])), 'not Alt or PuG');
+    assert.equal(
+      describeCriteria(criteria(60, [MAIN], [PUG])),
+      'Main, not PuG, level 60 or higher',
+    );
   });
 });
 
 describe('parseCriteria', () => {
   it('nothing sent is no restriction', () => {
-    assert.deepEqual(parseCriteria({}, FLAGS), { minLevel: null, allowedAttributeIds: [] });
+    assert.deepEqual(parseCriteria({}, FLAGS), {
+      minLevel: null,
+      allowedAttributeIds: [],
+      excludedAttributeIds: [],
+    });
     assert.deepEqual(parseCriteria({ minLevel: '', allowedAttributeIds: [] }, FLAGS), {
       minLevel: null,
       allowedAttributeIds: [],
+      excludedAttributeIds: [],
     });
     assert.deepEqual(parseCriteria({ minLevel: null, allowedAttributeIds: null }, FLAGS), {
       minLevel: null,
       allowedAttributeIds: [],
+      excludedAttributeIds: [],
     });
   });
 
@@ -154,14 +238,17 @@ describe('parseCriteria', () => {
     assert.deepEqual(parseCriteria({ minLevel: 60 }, FLAGS), {
       minLevel: 60,
       allowedAttributeIds: [],
+      excludedAttributeIds: [],
     });
     assert.deepEqual(parseCriteria({ minLevel: '60' }, FLAGS), {
       minLevel: 60,
       allowedAttributeIds: [],
+      excludedAttributeIds: [],
     });
     assert.deepEqual(parseCriteria({ allowedAttributeIds: ['a1', 'a1', 'a2'] }, FLAGS), {
       minLevel: null,
       allowedAttributeIds: ['a1', 'a2'],
+      excludedAttributeIds: [],
     });
   });
 
@@ -177,5 +264,24 @@ describe('parseCriteria', () => {
       /not one of the guild/,
     );
     assert.throws(() => parseCriteria({ allowedAttributeIds: 'a1' }, FLAGS), /must be a list/);
+    assert.throws(
+      () => parseCriteria({ excludedAttributeIds: ['someone-elses'] }, FLAGS),
+      /excluded flags is not one of the guild/,
+    );
+    assert.throws(() => parseCriteria({ excludedAttributeIds: 'a4' }, FLAGS), /must be a list/);
+  });
+
+  it('takes the flags to leave out, without duplicates', () => {
+    assert.deepEqual(
+      parseCriteria({ allowedAttributeIds: ['a1'], excludedAttributeIds: ['a4', 'a4'] }, FLAGS),
+      { minLevel: null, allowedAttributeIds: ['a1'], excludedAttributeIds: ['a4'] },
+    );
+  });
+
+  it('refuses a flag both asked for and left out', () => {
+    assert.throws(
+      () => parseCriteria({ allowedAttributeIds: ['a1'], excludedAttributeIds: ['a1'] }, FLAGS),
+      /both asked for and left out/,
+    );
   });
 });

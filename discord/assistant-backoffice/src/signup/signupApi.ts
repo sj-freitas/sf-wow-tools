@@ -27,14 +27,17 @@ export interface EventLayout {
 
 /**
  * Who may sign up to an event (the API's signup-criteria.ts), each part optional. A null level and
- * an empty flag list mean anyone, as every event behaved before this existed. `allowedFlags` are
- * the chosen flags as the guild has them now, and `summary` is the whole thing in one phrase
- * ("Main or Switcher, level 60 or higher"), empty when nothing is asked for.
+ * empty flag lists mean anyone, as every event behaved before this existed. `allowedFlags` (one of
+ * which a character needs) and `excludedFlags` (none of which it may have) are the chosen flags as
+ * the guild has them now, and `summary` is the whole thing in one phrase ("Main or Switcher, not
+ * PuG, level 60 or higher"), empty when nothing is asked for.
  */
 export interface EventCriteria {
   minLevel: number | null;
   allowedAttributeIds: string[];
   allowedFlags: { id: string; name: string }[];
+  excludedAttributeIds: string[];
+  excludedFlags: { id: string; name: string }[];
   summary: string;
 }
 
@@ -251,11 +254,13 @@ export interface EventForm {
   publishDate?: string;
   publishTime?: string;
   /**
-   * Who may sign up: the lowest character level ('' for any) and the guild flags a character
-   * needs one of (empty for any). Left out altogether leaves the event's criteria unchanged.
+   * Who may sign up: the lowest character level ('' for any), the guild flags a character needs
+   * one of (empty for any) and those it must have none of (empty for none). Left out altogether
+   * leaves the event's criteria unchanged.
    */
   minLevel?: number | '';
   allowedAttributeIds?: string[];
+  excludedAttributeIds?: string[];
   /** How many people it is for; left out = 40 when creating, unchanged when editing. */
   raidSize?: RaidSize;
   /** A Loot System plugin's id, or null for none; left out = none when creating, unchanged when editing. */

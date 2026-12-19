@@ -1271,17 +1271,21 @@ and the worker tries again each minute. `/create-event` always posts at once.
 post, above the time; `/create-event location:` or the website's form.
 
 **Who can sign up** (`signup-criteria.ts`, Characters events; optional, on the website's form and
-a Recurring Event plugin's). An event can ask for a **lowest character level** and for a
-character to carry one of a chosen set of the guild's **flags** (its attributes: "Main",
-"Switcher", …). Each part is optional, and an event with neither behaves exactly as events did
-before. On the website the level is a **Level 60 only** tick box (60 being the game's cap, which
-is what a raid wants); the stored field is a minimum, so an event made through the MCP tools can
-ask for another level, and the tick box then names and keeps it.
+a Recurring Event plugin's). An event can ask for a **lowest character level**, for a character
+to carry one of a chosen set of the guild's **flags** (its attributes: "Main", "Switcher", …),
+and for it to carry none of another set ("not PuG"). Each part is optional, and an event with none
+of them behaves exactly as events did before; with only flags left out, everyone else may sign
+up. On the website the Flags dropdown cycles each flag with a click: off, ticked (one of the
+ticked ones is needed) and a red cross (left out), and sums it up as "Main, not PuG". The level
+is a **Level 60 only** tick box (60 being the game's cap, which is what a raid wants); the stored
+field is a minimum, so an event made through the MCP tools can ask for another level, and the tick
+box then names and keeps it.
 
-They are stored on the event (`signup_events.min_level`, `allowed_attribute_ids`) and always read
-as they are now, so changing them re-judges the sign-ups already made — and a flag the guild has
-since deleted simply drops out (the ids are plain ids, not a relation, so the feature stays
-removable on its own).
+They are stored on the event (`signup_events.min_level`, `allowed_attribute_ids`,
+`excluded_attribute_ids`; a Recurring Event plugin saved before flags could be left out has no
+`excludedAttributeIds` in its config, which leaves none out) and always read as they are now, so
+changing them re-judges the sign-ups already made — and a flag the guild has since deleted simply
+drops out (the ids are plain ids, not a relation, so the feature stays removable on its own).
 
 - **In Discord** the sign-up menu offers only the characters that meet them, so nothing else can
   be picked; when none of someone's does, the answer says what the event asks for. A sign-up sent
@@ -1292,7 +1296,8 @@ removable on its own).
   shows it as a note), and the event's page says who can sign up.
 
 Reasons name both sides: "level 58, and the event needs level 60", "flagged Alt, and the event
-needs Main", "not flagged, and the event needs Main or Switcher".
+needs Main", "not flagged, and the event needs Main or Switcher", "flagged Main, PuG, and the event
+doesn’t take PuG".
 
 An event is archived with **Archive event** on its page (the owner and Officers),
 or on its own when its sign-up post is deleted in Discord: the worker's live connection notices

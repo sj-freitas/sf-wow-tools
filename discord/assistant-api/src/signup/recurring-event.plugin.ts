@@ -29,11 +29,13 @@ export interface RecurringEventConfig {
   /** `ST` (the guild's server time, following its region) or an IANA zone / offset. */
   timezone: string;
   /**
-   * Who may sign up to each event it posts (signup-criteria.ts): a minimum character level and
-   * the guild flags one of which the character needs. Null and empty = anyone, as before.
+   * Who may sign up to each event it posts (signup-criteria.ts): a minimum character level, the
+   * guild flags one of which the character needs, and those it must have none of (missing on a
+   * plugin saved before flags could be left out: none). Null and empty = anyone, as before.
    */
   minLevel: number | null;
   allowedAttributeIds: string[];
+  excludedAttributeIds?: string[];
   /** How many people each event is for (raid-size.ts); 40 for a plugin saved before sizes. */
   raidSize?: RaidSize;
 }
@@ -124,6 +126,7 @@ export class RecurringEventPlugin implements OnModuleInit {
         timezone,
         minLevel: criteria.minLevel,
         allowedAttributeIds: [...criteria.allowedAttributeIds],
+        excludedAttributeIds: [...criteria.excludedAttributeIds],
         raidSize: raidSize ?? DEFAULT_RAID_SIZE,
       };
     },
@@ -189,6 +192,7 @@ export class RecurringEventPlugin implements OnModuleInit {
           criteria: {
             minLevel: config.minLevel ?? null,
             allowedAttributeIds: config.allowedAttributeIds ?? [],
+            excludedAttributeIds: config.excludedAttributeIds ?? [],
           },
           raidSize: config.raidSize ?? DEFAULT_RAID_SIZE,
           lootPluginId: await this.lootPluginOf(plugin.guildId, plugin.id),

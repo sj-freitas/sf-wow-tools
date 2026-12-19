@@ -263,9 +263,12 @@ export class SignupEventsService {
     guildId: string;
     minLevel: number | null;
     allowedAttributeIds: string[];
+    excludedAttributeIds: string[];
   }): Promise<Criteria> {
     const flags =
-      event.allowedAttributeIds.length === 0 ? [] : await this.criteriaFlags(event.guildId);
+      event.allowedAttributeIds.length === 0 && event.excludedAttributeIds.length === 0
+        ? []
+        : await this.criteriaFlags(event.guildId);
     return criteriaOf(event, flags);
   }
 
@@ -444,6 +447,7 @@ export class SignupEventsService {
         createdByName: creator.name,
         minLevel: valid.criteria?.minLevel ?? null,
         allowedAttributeIds: [...(valid.criteria?.allowedAttributeIds ?? [])],
+        excludedAttributeIds: [...(valid.criteria?.excludedAttributeIds ?? [])],
         raidSize: valid.raidSize ?? DEFAULT_RAID_SIZE,
         lootPluginId: valid.lootPluginId ?? null,
       },
@@ -500,6 +504,7 @@ export class SignupEventsService {
           ? {
               minLevel: valid.criteria.minLevel,
               allowedAttributeIds: [...valid.criteria.allowedAttributeIds],
+              excludedAttributeIds: [...(valid.criteria.excludedAttributeIds ?? [])],
             }
           : {}),
         ...(valid.raidSize !== undefined ? { raidSize: valid.raidSize } : {}),

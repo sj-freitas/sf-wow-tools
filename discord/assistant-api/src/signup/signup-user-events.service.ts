@@ -272,6 +272,8 @@ export class SignupUserEventsService {
         minLevel: criteria.minLevel,
         allowedAttributeIds: criteria.allowedFlags.map((flag) => flag.id),
         allowedFlags: criteria.allowedFlags.map((flag) => ({ id: flag.id, name: flag.name })),
+        excludedAttributeIds: criteria.excludedFlags.map((flag) => flag.id),
+        excludedFlags: criteria.excludedFlags.map((flag) => ({ id: flag.id, name: flag.name })),
         summary: describeCriteria(criteria),
       },
       // How many people it is for (raid-size.ts): what the setup's Autosort fills the groups up to.
@@ -429,8 +431,8 @@ export class SignupUserEventsService {
 
   /**
    * Date, time and timezone (`ST` for server time) from the form, plus name, description, the
-   * sign-up criteria (`minLevel` and `allowedAttributeIds`, checked against the guild's flags) and
-   * the raid size (`raidSize`).
+   * sign-up criteria (`minLevel`, `allowedAttributeIds` and `excludedAttributeIds`, checked
+   * against the guild's flags) and the raid size (`raidSize`).
    */
   async eventInput(guild: SignupGuild, body: EventBody): Promise<EventInput> {
     const zone = resolveTimezone(
@@ -467,7 +469,9 @@ export class SignupUserEventsService {
     }
     // Left out altogether: no criteria when creating, unchanged when editing.
     const criteria =
-      body.minLevel === undefined && body.allowedAttributeIds === undefined
+      body.minLevel === undefined &&
+      body.allowedAttributeIds === undefined &&
+      body.excludedAttributeIds === undefined
         ? undefined
         : parseCriteria(body, await this.events.criteriaFlags(guild.id));
     // `raidSize`: 5, 10, 20 or 40; left out, 40 when creating and unchanged when editing.

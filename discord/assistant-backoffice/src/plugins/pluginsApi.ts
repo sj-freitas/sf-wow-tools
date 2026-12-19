@@ -52,10 +52,12 @@ export interface RecurringEventConfig {
   timezone: string;
   /**
    * Who may sign up to each event it posts (the API's signup-criteria.ts): the lowest character
-   * level and the guild flags a character needs one of. Null and empty = anyone.
+   * level, the guild flags a character needs one of, and those it must have none of (missing on
+   * a plugin saved before flags could be left out: none). Null and empty = anyone.
    */
   minLevel: number | null;
   allowedAttributeIds: string[];
+  excludedAttributeIds?: string[];
   /** How many people each event is for (5, 10, 20 or 40); missing on a plugin saved before sizes = 40. */
   raidSize?: 5 | 10 | 20 | 40;
 }

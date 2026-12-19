@@ -68,6 +68,7 @@ export function EventFormPage({
   const [criteria, setCriteria] = useState<CriteriaValue>({
     minLevel: '',
     allowedAttributeIds: [],
+    excludedAttributeIds: [],
   });
   const [flags, setFlags] = useState<GuildAttribute[]>([]);
   // How many people it is for: what the setup's Autosort fills the groups up to.
@@ -137,6 +138,7 @@ export function EventFormPage({
         setCriteria({
           minLevel: event.criteria.minLevel === null ? '' : String(event.criteria.minLevel),
           allowedAttributeIds: event.criteria.allowedAttributeIds,
+          excludedAttributeIds: event.criteria.excludedAttributeIds,
         });
         setRaidSize(event.raidSize);
         setLootPluginId(event.lootPluginId);
@@ -186,10 +188,11 @@ export function EventFormPage({
         ? {
             minLevel: criteria.minLevel === '' ? ('' as const) : Number(criteria.minLevel),
             allowedAttributeIds: criteria.allowedAttributeIds,
+            excludedAttributeIds: criteria.excludedAttributeIds,
             raidSize,
             lootPluginId,
           }
-        : { minLevel: '' as const, allowedAttributeIds: [] }),
+        : { minLevel: '' as const, allowedAttributeIds: [], excludedAttributeIds: [] }),
       ...(!editing && settings?.isOfficer && channel ? { channel: splitChannelKey(channel) } : {}),
       ...(!editing ? { type: text.kind } : {}),
       ...(canSchedule && postLater ? { publishDate, publishTime } : {}),

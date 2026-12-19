@@ -124,6 +124,9 @@ model SignupEvent {
   // Plain ids, not a relation, so sign-ups stay removable on their own (no new reference from
   // schema.prisma); an id whose attribute is gone is ignored when the criteria are checked.
   allowedAttributeIds       String[]           @default([]) @map("allowed_attribute_ids") @db.Uuid
+  // Guild attribute ids the character must have none of ("not PuG"); with no allowed ones, everyone
+  // else may sign up. Plain ids, like the allowed ones; empty for every event made before.
+  excludedAttributeIds      String[]           @default([]) @map("excluded_attribute_ids") @db.Uuid
   // How many people it is for: 5, 10, 20 or 40 (src/signup/raid-size.ts). The setup has as many
   // groups of 5 as that takes (2 for 10, 4 for 20, 8 for 40; `layoutOf` in event-kinds.ts), per
   // team; Autosort fills them with the tanks, healers and DPS the size wants. Unused on a members

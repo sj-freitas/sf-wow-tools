@@ -1,7 +1,7 @@
 import { EVENT_KIND_LABELS, RAID_SIZES, type EventKind, type RaidSize } from './signupApi';
 import { Help } from '../Help';
-import { MultiSelect } from '../MultiSelect';
 import { Select } from '../Select';
+import { TriStateSelect } from '../TriStateSelect';
 import { ATTRIBUTE_COLORS, type GuildAttribute } from '../types';
 
 export const MAX_TITLE = 100;
@@ -124,20 +124,23 @@ export function RaidSizeField({
 }
 
 /**
- * Who may sign up, as the form holds it: the lowest level ('' for any) and the flags a character
- * needs one of (empty for any). Shared by the event form and Recurring Event plugins.
+ * Who may sign up, as the form holds it: the lowest level ('' for any), the flags a character
+ * needs one of (empty for any) and those it must have none of (empty for none). Shared by the
+ * event form and Recurring Event plugins.
  */
 export interface CriteriaValue {
   minLevel: string;
   allowedAttributeIds: string[];
+  excludedAttributeIds: string[];
 }
 
 /**
  * The event's sign-up criteria: **Level 60 only** (a tick box; the API stores it as the lowest
  * level, so an event made through the MCP tools could ask for another, which the tick box then
- * names and keeps) and which of the guild's flags may come. Both optional; with neither, anyone
- * signs up, as before they existed. Always shown (locked on a members event, where people sign up
- * as themselves), so picking a type moves nothing.
+ * names and keeps) and the guild's flags, each off, ticked (a character needs one of the ticked
+ * ones) or crossed out (it must have none of those): "Main, not PuG". Both optional; with neither,
+ * anyone signs up, as before they existed. Always shown (locked on a members event, where people
+ * sign up as themselves), so picking a type moves nothing.
  */
 export function EventCriteriaFields({
   value,
@@ -179,7 +182,7 @@ export function EventCriteriaFields({
         </label>
         <label className="field">
           Flags
-          <MultiSelect
+          <TriStateSelect
             options={flags.map((flag) => ({
               value: flag.id,
               label: flag.name,
@@ -190,10 +193,13 @@ export function EventCriteriaFields({
                 />
               ),
             }))}
-            value={value.allowedAttributeIds}
-            onChange={(ids) => set({ allowedAttributeIds: ids })}
+            value={{ included: value.allowedAttributeIds, excluded: value.excludedAttributeIds }}
+            onChange={({ included, excluded }) =>
+              set({ allowedAttributeIds: included, excludedAttributeIds: excluded })
+            }
             placeholder={locked ? 'Not used' : flags.length === 0 ? 'No flags yet' : 'Any'}
             disabled={locked || flags.length === 0}
+            hint="Click once for only these, twice for not these."
           />
         </label>
       </div>

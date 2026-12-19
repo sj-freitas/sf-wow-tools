@@ -1,9 +1,10 @@
 import { BadRequestException } from '@nestjs/common';
 
 /**
- * Who may sign up to an event. An event can ask for a minimum character level and for one of a
- * set of the guild's flags (its attributes: "Main", "Switcher", …); each part is optional, and an
- * event with neither behaves exactly as events did before.
+ * Who may sign up to an event. An event can ask for a minimum character level, for one of a set of
+ * the guild's flags (its attributes: "Main", "Switcher", …), and for none of another set ("not
+ * PuG"); each part is optional, and an event with none of them behaves exactly as events did
+ * before. With only flags to leave out, everyone else may sign up.
  *
  * The criteria are always read as they are now, never as they were when someone signed up, so
  * changing them re-judges every sign-up already made (`reasonFor` is the sentence the backoffice's
@@ -24,6 +25,11 @@ export interface EventCriteria {
   minLevel: number | null;
   /** Guild attribute ids; the character needs at least one of them. */
   allowedAttributeIds: readonly string[];
+  /**
+   * Guild attribute ids the character must have none of. Missing on criteria saved before they
+   * could leave flags out (a Recurring Event plugin's config), which leave none out.
+   */
+  excludedAttributeIds?: readonly string[];
 }
 
 /** A guild flag (one of its attributes) as the reasons name it. */
@@ -37,6 +43,8 @@ export interface Criteria {
   minLevel: number | null;
   /** Only flags that still exist, in the guild's own order; empty = no flag restriction. */
   allowedFlags: readonly CriteriaFlag[];
+  /** The flags it leaves out, likewise; empty = none. */
+  excludedFlags: readonly CriteriaFlag[];
   /** Every flag the guild has, to name the ones a character carries in a reason. */
   guildFlags: readonly CriteriaFlag[];
 }
@@ -53,7 +61,9 @@ export const MAX_LEVEL = 255;
 
 /** No criteria at all: every character may sign up, as before this existed. */
 export const isUnrestricted = (criteria: Criteria): boolean =>
-  criteria.minLevel === null && criteria.allowedFlags.length === 0;
+  criteria.minLevel === null &&
+  criteria.allowedFlags.length === 0 &&
+  criteria.excludedFlags.length === 0;
 
 /**
  * The event's criteria against the guild's flags as they are now: ids whose flag is gone are
@@ -64,9 +74,11 @@ export const criteriaOf = (
   guildFlags: readonly CriteriaFlag[] = [],
 ): Criteria => {
   const wanted = new Set(stored.allowedAttributeIds);
+  const unwanted = new Set(stored.excludedAttributeIds ?? []);
   return {
     minLevel: stored.minLevel,
     allowedFlags: guildFlags.filter((flag) => wanted.has(flag.id)),
+    excludedFlags: guildFlags.filter((flag) => unwanted.has(flag.id)),
     guildFlags,
   };
 };
@@ -78,10 +90,14 @@ export function flagList(flags: readonly { name: string }[]): string {
   return `${names.slice(0, -1).join(', ')} or ${names[names.length - 1]}`;
 }
 
-/** The criteria in one phrase, for the event's page ("Main or Switcher, level 60 or higher"). */
+/**
+ * The criteria in one phrase, for the event's page: "Main or Switcher, level 60 or higher",
+ * "Main, not PuG", "not PuG or Alt".
+ */
 export function describeCriteria(criteria: Criteria): string {
   return [
     criteria.allowedFlags.length > 0 ? flagList(criteria.allowedFlags) : '',
+    criteria.excludedFlags.length > 0 ? `not ${flagList(criteria.excludedFlags)}` : '',
     criteria.minLevel !== null ? `level ${criteria.minLevel} or higher` : '',
   ]
     .filter((part) => part !== '')
@@ -97,15 +113,22 @@ export function reasonFor(criteria: Criteria, character: CriteriaCharacter): str
   if (criteria.minLevel !== null && character.level < criteria.minLevel) {
     reasons.push(`level ${character.level}, and the event needs level ${criteria.minLevel}`);
   }
-  if (criteria.allowedFlags.length > 0) {
-    const has = new Set(character.attributeIds);
-    if (!criteria.allowedFlags.some((flag) => has.has(flag.id))) {
-      // Its own flags by name, so the reason says what it is as well as what was asked for.
-      const mine = criteria.guildFlags.filter((flag) => has.has(flag.id));
-      const what =
-        mine.length > 0 ? `flagged ${mine.map((f) => f.name).join(', ')}` : 'not flagged';
-      reasons.push(`${what}, and the event needs ${flagList(criteria.allowedFlags)}`);
-    }
+  const has = new Set(character.attributeIds);
+  // None of the flags it needs one of, and those it carries that the event leaves out.
+  const lacks =
+    criteria.allowedFlags.length > 0 && !criteria.allowedFlags.some((flag) => has.has(flag.id));
+  const barred = criteria.excludedFlags.filter((flag) => has.has(flag.id));
+  if (lacks || barred.length > 0) {
+    // Its own flags by name, so the reason says what it is as well as what was asked for.
+    const mine = criteria.guildFlags.filter((flag) => has.has(flag.id));
+    const what = mine.length > 0 ? `flagged ${mine.map((f) => f.name).join(', ')}` : 'not flagged';
+    const asks = [
+      lacks ? `needs ${flagList(criteria.allowedFlags)}` : '',
+      barred.length > 0 ? `doesn’t take ${flagList(barred)}` : '',
+    ]
+      .filter((part) => part !== '')
+      .join(' and ');
+    reasons.push(`${what}, and the event ${asks}`);
   }
   return reasons.length === 0 ? null : reasons.join('; ');
 }
@@ -115,13 +138,15 @@ export const meetsCriteria = (criteria: Criteria, character: CriteriaCharacter):
 
 /**
  * The criteria as a form sends them (the event form and the Recurring Event plugin's):
- * `minLevel` a whole number, '' or null, and `allowedAttributeIds` a list of attribute ids.
- * `guildFlags` are the guild's own, and an id that isn't one of them is refused.
+ * `minLevel` a whole number, '' or null, and `allowedAttributeIds` and `excludedAttributeIds`
+ * lists of attribute ids (either left out = empty, as a form saved before exclusions sends).
+ * `guildFlags` are the guild's own, and an id that isn't one of them is refused, as is a flag both
+ * asked for and left out.
  */
 export function parseCriteria(
-  body: { minLevel?: unknown; allowedAttributeIds?: unknown },
+  body: { minLevel?: unknown; allowedAttributeIds?: unknown; excludedAttributeIds?: unknown },
   guildFlags: readonly CriteriaFlag[],
-): EventCriteria {
+): Required<EventCriteria> {
   let minLevel: number | null = null;
   const raw = body.minLevel;
   if (raw !== undefined && raw !== null && raw !== '') {
@@ -133,16 +158,23 @@ export function parseCriteria(
     }
     minLevel = level;
   }
-  const sent = body.allowedAttributeIds;
-  if (sent !== undefined && sent !== null && !Array.isArray(sent)) {
-    throw new BadRequestException('The allowed flags must be a list.');
-  }
   const known = new Set(guildFlags.map((flag) => flag.id));
-  const allowedAttributeIds = [
-    ...new Set(((sent as unknown[]) ?? []).filter((id): id is string => typeof id === 'string')),
-  ];
-  if (allowedAttributeIds.some((id) => !known.has(id))) {
-    throw new BadRequestException('One of the allowed flags is not one of the guild’s.');
+  const ids = (sent: unknown, what: string): string[] => {
+    if (sent !== undefined && sent !== null && !Array.isArray(sent)) {
+      throw new BadRequestException(`The ${what} flags must be a list.`);
+    }
+    const list = [
+      ...new Set(((sent as unknown[]) ?? []).filter((id): id is string => typeof id === 'string')),
+    ];
+    if (list.some((id) => !known.has(id))) {
+      throw new BadRequestException(`One of the ${what} flags is not one of the guild’s.`);
+    }
+    return list;
+  };
+  const allowedAttributeIds = ids(body.allowedAttributeIds, 'allowed');
+  const excludedAttributeIds = ids(body.excludedAttributeIds, 'excluded');
+  if (excludedAttributeIds.some((id) => allowedAttributeIds.includes(id))) {
+    throw new BadRequestException('A flag can’t be both asked for and left out.');
   }
-  return { minLevel, allowedAttributeIds };
+  return { minLevel, allowedAttributeIds, excludedAttributeIds };
 }

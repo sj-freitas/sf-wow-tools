@@ -57,7 +57,12 @@ const CHARACTERS: CharacterOption[] = [
 ];
 
 /** No sign-up criteria: what every event had before they existed. */
-const NO_CRITERIA: Criteria = { minLevel: null, allowedFlags: [], guildFlags: [] };
+const NO_CRITERIA: Criteria = {
+  minLevel: null,
+  allowedFlags: [],
+  excludedFlags: [],
+  guildFlags: [],
+};
 
 function makeEvent(over: Partial<EventRow> = {}): EventRow {
   return {
@@ -91,6 +96,7 @@ function makeEvent(over: Partial<EventRow> = {}): EventRow {
     blessings: null,
     minLevel: null,
     allowedAttributeIds: [],
+    excludedAttributeIds: [],
     raidSize: 40,
     lootPluginId: null,
     lootSheetId: null,
@@ -575,7 +581,7 @@ describe('SignupCommand', () => {
     });
 
     it('the menu offers only the characters that meet the event’s criteria', async () => {
-      criteria = { minLevel: 60, allowedFlags: [], guildFlags: [] };
+      criteria = { minLevel: 60, allowedFlags: [], excludedFlags: [], guildFlags: [] };
       characters = [
         { ...CHARACTERS[0], level: 58, criteriaReason: 'level 58, and the event needs level 60' },
         CHARACTERS[1],
@@ -593,6 +599,7 @@ describe('SignupCommand', () => {
       criteria = {
         minLevel: 60,
         allowedFlags: [{ id: 'a1', name: 'Main' }],
+        excludedFlags: [],
         guildFlags: [{ id: 'a1', name: 'Main' }],
       };
       characters = CHARACTERS.map((character) => ({
@@ -602,7 +609,10 @@ describe('SignupCommand', () => {
       const reply = command.join(interaction(customId(PREFIX.join, ID)));
       assert.ok(typeof reply === 'object' && 'defer' in reply);
       const message = (await reply.work()) as ReplyMessage;
-      assert.match(message.content ?? '', /takes only Main, level 60 or higher/);
+      assert.match(
+        message.content ?? '',
+        /Who can sign up to \*\*Naxxramas\*\*: Main, level 60 or higher\./,
+      );
       // No menu: there is nothing to pick, only the links to the website.
       assert.equal((message.components as { components: unknown[] }[]).length, 1);
     });

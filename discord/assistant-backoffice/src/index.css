@@ -840,6 +840,39 @@ tbody tr:last-child td {
 .dropdown-item:hover {
   background: color-mix(in srgb, var(--accent) 14%, var(--surface-menu));
 }
+/* TriStateSelect: an option's checkbox is off, ticked (only those) or a red cross (not those).
+   The checkbox stays in every state and the cross covers it, so the row never changes size. */
+.tri-check {
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+  margin-inline: 0.15rem;
+}
+.tri-check input {
+  margin: 0;
+}
+.tri-exclude .tri-check input {
+  opacity: 0;
+}
+.tri-check-cross {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 3px;
+  background: var(--danger);
+  color: #ffffff;
+  pointer-events: none;
+}
+.tri-check-cross svg {
+  width: 100%;
+  height: 100%;
+  stroke-width: 3;
+}
+.tri-check input:focus-visible + .tri-check-cross {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
 /* A dropdown button's chevron: pointing down, up while open. */
 .select-chevron {
   display: inline-flex;

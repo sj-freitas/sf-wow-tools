@@ -262,7 +262,7 @@ export function EventPage({ guild }: { guild: Guild }) {
             {/* Who may sign up, when the event asks for anything (organisers see the fields). */}
             {event.layout.usesCharacters && event.criteria.summary && (
               <p className="signup-when">
-                <TagIcon /> Only {event.criteria.summary} can sign up
+                <TagIcon /> Can sign up: {event.criteria.summary}
               </p>
             )}
             <p className="muted">{byLine}</p>

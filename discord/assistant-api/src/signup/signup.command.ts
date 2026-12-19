@@ -445,7 +445,7 @@ export class SignupCommand {
         content: opening(
           intro,
           all.length > 0 && !isUnrestricted(criteria)
-            ? `**${event.title}** takes only ${describeCriteria(criteria)}, and none of your characters on ${guild.realm} does. Ask an Officer if you think you should be in.`
+            ? `Who can sign up to **${event.title}**: ${describeCriteria(criteria)}. None of your characters on ${guild.realm} can. Ask an Officer if you think you should be in.`
             : none,
         ),
         components: [links],
