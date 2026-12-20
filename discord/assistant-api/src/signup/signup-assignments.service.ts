@@ -41,7 +41,10 @@ import {
 import { renderAssignmentMessage } from './signup-messages';
 import { teamCount } from './teams';
 
+/** How many images of their own an officer can hang on an assignment. */
 export const MAX_ASSIGNMENT_IMAGES = 4;
+/** On top of those: the maps Autosort draws for a boss (`map`), which are its own. */
+export const MAX_DRAWN_IMAGES = 2;
 const MAX_ASSIGNMENT_TITLE = 100;
 /** An assignment's notes (Markdown, Discord only): room for the lines too in one message. */
 export const MAX_ASSIGNMENT_NOTES = 1000;
@@ -174,7 +177,9 @@ export class SignupAssignmentsService {
           ),
         ]
       : [];
-    if (imageIds.length > MAX_ASSIGNMENT_IMAGES) {
+    // Only a bound on the list: the officer's own four are counted in `assertImagesUsable`,
+    // which can tell them from the maps Autosort drew.
+    if (imageIds.length > MAX_ASSIGNMENT_IMAGES + MAX_DRAWN_IMAGES) {
       throw new BadRequestException(
         `An assignment can have at most ${MAX_ASSIGNMENT_IMAGES} images.`,
       );
@@ -399,7 +404,7 @@ export class SignupAssignmentsService {
   ): Promise<string[]> {
     if (assignment.maps.length === 0 || !gameVersion) return [];
     const ids: string[] = [];
-    for (const plan of assignment.maps) {
+    for (const plan of assignment.maps.slice(0, MAX_DRAWN_IMAGES)) {
       let data: Buffer | null = null;
       try {
         data = drawPlannedMap(gameVersion, plan);
@@ -762,7 +767,7 @@ export class SignupAssignmentsService {
     if (imageIds.some((id) => !UUID.test(id))) throw new BadRequestException('Unknown image.');
     const found = await this.prisma.signupImage.findMany({
       where: { id: { in: [...imageIds] }, eventId },
-      select: { assignmentId: true },
+      select: { assignmentId: true, generated: true },
     });
     const usable = found.filter(
       (image) => image.assignmentId === null || image.assignmentId === assignmentId,
@@ -770,6 +775,12 @@ export class SignupAssignmentsService {
     if (usable.length !== imageIds.length) {
       throw new BadRequestException(
         'One of the images is not available any more. Upload it again.',
+      );
+    }
+    // The maps Autosort drew don't count: they are its, and they come and go with every run.
+    if (found.filter((image) => !image.generated).length > MAX_ASSIGNMENT_IMAGES) {
+      throw new BadRequestException(
+        `An assignment can have at most ${MAX_ASSIGNMENT_IMAGES} images.`,
       );
     }
   }
