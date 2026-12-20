@@ -72,6 +72,8 @@ Interrupt (spell name): name, name", and "Add Dispel before". The job first, the
 
 How and when ("once they've moved left") is the strategy, said in the posts, not the assignment.
 
+- **In Discord only**: a job the post carries as a picture isn't said in the raid warning as well
+  (the `map` script's tanks). The raid's file can put it in game too (`inGame`).
 - **In game**, one raid warning per boss: the boss in brackets, its raid marker, then each job,
   " / " between them, players by character name (first and last):
   `[Kathris the Haunted] {diamond} Interrupt (Shriek): Wwolf Grimm, Effe Ill / Dispel Curse: Dat Otus, Kumen Lunaris`.
@@ -83,8 +85,10 @@ How and when ("once they've moved left") is the strategy, said in the posts, not
 section here ("Marker: Diamond"). Sérgio chose Old Gloomlurker Triangle and Kathris Diamond, and
 the Totems Square ("since it's blue like shamans"); the others are mine, and he kept them.
 Otherwise markers tag only bosses (2026-12-16: "Use target markers only for boss tagging"), so
-tanks get none. The one exception he asked for is where the groups stand, Onyxia's sides
-(2026-12-18: "1,3,5,7 = left {Star}"); Onyxia has no marker of its own beside them.
+tanks get none. Two exceptions he asked for: where the groups stand, Onyxia's sides (2026-12-18:
+"1,3,5,7 = left {Star}"), and the Council of Thorns' four tanks, each tagged on the fight's map
+(2026-12-20: "You can add a raid marker to that tank too"). Neither boss has a marker of its own
+beside them.
 
 **Which bosses, for now** (2026-12-16): a raid's file can list the bosses Autosort assigns, in
 the order they're posted ("Assigned for now"). The others keep their assignments here for later.
@@ -121,6 +125,7 @@ its README has the options):
 | n hunters (any class): Job                        | `task`, `classes: ['Hunter']`, `count: n`, `task: 'Job'`                   |
 | n ranged (or melee, healers): Job                 | `task`, `roles`, `count`, `task`                                           |
 | Tanks: X, Y                                       | `tanks`, `targets: ['X', 'Y']`; the first is the main tank, no markers     |
+| n tanks on the map `m.png`: X {Diamond}, Y …      | `map`, `image: 'm.png'`, `spots: [{ target: 'X', x, y, marker: 'DIAMOND' }, …]`, the first the main tank; Discord only unless `inGame` |
 | Sides: odd groups X on Star, even Y on Square     | `sides`, `odd: { side: 'X', marker: 'STAR' }`, `even` the same             |
 | n (class): Job on the main tank                   | `task`, `classes`, `count`, `task`, `on: 'main tank'`                      |
 | Tank swap on X                                    | `tank-swap`, `on: 'X'`                                                     |
@@ -128,6 +133,11 @@ its README has the options):
 | Assigned for now: A, B (the raid's)               | the raid's `assign: ['A', 'B']`, in that order                             |
 
 Anything else: ask, then add a script if it needs one (README: "Adding a script").
+
+A **map** is a picture of the fight in `discord/assistant-api/src/game/forever/maps/`, and the
+spots' `x` and `y` are that picture's own pixels, from its top left. Autosort draws each tank's
+name on their spot and puts the picture under the boss's post in Discord. A marker without an
+icon in `raid-markers/` is written out instead ("Circle Shivan Darkwhisp").
 
 ## Applying it
 

@@ -134,6 +134,12 @@ export interface AssignmentLine {
   entryIds: string[];
   task: string;
   target: AssignmentTarget;
+  /**
+   * Said in Discord only, and left out of the raid warnings in game (`raidWarning.ts`) and of
+   * what Raid Sort exports. Autosort marks the lines of a boss whose assignment carries a
+   * picture: the map under the post already says who tanks what.
+   */
+  discordOnly?: boolean;
 }
 
 export interface Assignment {

@@ -44,18 +44,35 @@ export function AssignmentBody({
 }) {
   if (view === 'game') {
     const warnings = raidWarnings(assignment, entries);
-    if (warnings.length === 0) return <p className="muted">Nothing to post in game.</p>;
+    // Lines Autosort marked for Discord alone: say so, or they look as though they went missing.
+    const held = assignment.lines.filter((line) => line.discordOnly).length;
+    const heldNote = held > 0 && (
+      <p className="muted">
+        {held === 1 ? 'One line is' : `${held} lines are`} shown in Discord only.
+      </p>
+    );
+    if (warnings.length === 0) {
+      return (
+        <>
+          <p className="muted">Nothing to post in game.</p>
+          {heldNote}
+        </>
+      );
+    }
     return (
-      <ol className="raid-warnings">
-        {warnings.map((text, i) => (
-          <li key={i}>
-            <span className="raid-warning-text">
-              <WarningText text={text} gameVersion={gameVersion} />
-            </span>
-            <WarningSize text={text} />
-          </li>
-        ))}
-      </ol>
+      <>
+        <ol className="raid-warnings">
+          {warnings.map((text, i) => (
+            <li key={i}>
+              <span className="raid-warning-text">
+                <WarningText text={text} gameVersion={gameVersion} />
+              </span>
+              <WarningSize text={text} />
+            </li>
+          ))}
+        </ol>
+        {heldNote}
+      </>
     );
   }
   const lines = assignment.lines.filter(

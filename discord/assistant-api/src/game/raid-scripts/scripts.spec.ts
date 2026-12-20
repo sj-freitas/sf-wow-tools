@@ -412,6 +412,108 @@ describe('the task script', () => {
   });
 });
 
+describe('the map script', () => {
+  const use = {
+    script: 'map',
+    image: 'council-of-thorns.png',
+    spots: [
+      { target: 'Baelin Ashleaf', x: 383, y: 512, marker: 'DIAMOND' },
+      { target: 'Mave Whisperwind', x: 548, y: 190, marker: 'CIRCLE' },
+      { target: 'Lady Starsong', x: 930, y: 148 },
+    ],
+  } as const;
+
+  it('gives a tank each spot in order and asks for the map with their names on it', () => {
+    const { lines, notes, maps } = run(use, [
+      player('Warr', 'Warrior', 'TANK', 1),
+      player('Bear', 'Druid', 'TANK', 1),
+      player('Pala', 'Paladin', 'TANK', 2),
+      player('Rogue', 'Rogue', 'MELEE_DPS', 2),
+    ]);
+    assert.deepEqual(
+      lines.map((line) => [line.task, line.entryIds, line.target, line.discordOnly]),
+      [
+        ['Tank Baelin Ashleaf', ['id-Warr'], { kind: 'marker', marker: 'DIAMOND' }, true],
+        ['Tank Mave Whisperwind', ['id-Bear'], { kind: 'marker', marker: 'CIRCLE' }, true],
+        ['Tank Lady Starsong', ['id-Pala'], null, true],
+      ],
+    );
+    assert.deepEqual(notes, []);
+    assert.deepEqual(maps, [
+      {
+        image: 'council-of-thorns.png',
+        size: undefined,
+        labels: [
+          { x: 383, y: 512, name: 'Warr', marker: 'DIAMOND' },
+          { x: 548, y: 190, name: 'Bear', marker: 'CIRCLE' },
+          { x: 930, y: 148, name: 'Pala', marker: null },
+        ],
+      },
+    ]);
+  });
+
+  it('takes a DPS whose character tanks for a spot the tanks do not fill, and says so', () => {
+    const { lines, notes, maps } = run(use, [
+      player('Warr', 'Warrior', 'TANK', 1),
+      player('Bear', 'Druid', 'TANK', 1),
+      player('Flex', 'Warrior', 'MELEE_DPS', 2, ['MELEE_DPS', 'TANK']),
+      player('Holy', 'Priest', 'HEALER', 2, ['HEALER', 'TANK']),
+    ]);
+    assert.deepEqual(lines[2], {
+      entryIds: ['id-Flex'],
+      task: 'Tank Lady Starsong',
+      target: null,
+      discordOnly: true,
+    });
+    // A healer is never pulled onto a boss, whatever their character plays.
+    assert.deepEqual(notes, ['Flex tanks Lady Starsong as a flex (signed up as DPS).']);
+    assert.equal(maps?.[0].labels[2].name, 'Flex');
+  });
+
+  it('leaves a spot nobody can tank off the map, and says which', () => {
+    const { lines, notes, maps } = run(use, [player('Warr', 'Warrior', 'TANK', 1)]);
+    assert.equal(lines.length, 1);
+    assert.deepEqual(notes, ['Nobody to tank Mave Whisperwind and Lady Starsong.']);
+    assert.equal(maps?.[0].labels.length, 1);
+  });
+
+  it('asks for no map at all when nobody can tank anything', () => {
+    const { lines, maps } = run(use, [player('Rogue', 'Rogue', 'MELEE_DPS', 1)]);
+    assert.deepEqual(lines, []);
+    assert.deepEqual(maps, []);
+  });
+
+  it('can say its lines in game too', () => {
+    const { lines } = run({ ...use, inGame: true }, [player('Warr', 'Warrior', 'TANK', 1)]);
+    assert.equal(lines[0].discordOnly, undefined);
+  });
+
+  it('is titled Tanks, like the tanks script', () => {
+    assert.equal(scriptTitle(use), 'Tanks');
+  });
+
+  it('checks its map, its spots and its size', () => {
+    assert.deepEqual(scriptUseProblems(use), []);
+    assert.deepEqual(scriptUseProblems({ ...use, size: 24, inGame: false }), []);
+    assert.match(scriptUseProblems({ ...use, image: '../secrets.png' }).join(), /maps folder/);
+    assert.match(scriptUseProblems({ ...use, image: 'map.jpg' }).join(), /maps folder/);
+    assert.match(scriptUseProblems({ ...use, spots: [] }).join(), /spots must be a list/);
+    assert.match(
+      scriptUseProblems({ ...use, spots: [{ target: 'Baelin', x: 1 }] }).join(),
+      /spots\[0\] must have x and y/,
+    );
+    assert.match(
+      scriptUseProblems({
+        ...use,
+        spots: [{ target: 'Baelin', x: 1, y: 2, marker: 'BLUE' }],
+      }).join(),
+      /spots\[0\]\.marker must be a raid marker/,
+    );
+    assert.match(scriptUseProblems({ ...use, size: 2 }).join(), /size must be from/);
+    assert.match(scriptUseProblems({ ...use, where: 'left' }).join(), /no option "where"/);
+  });
+});
+
 describe('checking a script in a raid config', () => {
   it('knows the scripts and their options', () => {
     assert.deepEqual(scriptUseProblems({ script: 'tanks', targets: ['Bandalar'] }), []);

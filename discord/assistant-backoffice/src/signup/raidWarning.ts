@@ -132,8 +132,9 @@ export function raidWarnings(
   const start = warningStart(assignment);
   const room = MAX_CHAT - chatBytes(start) - 1;
   // Each piece with what goes before it: a line set apart by " / ", and the rest of a line cut in
-  // pieces simply going on.
+  // pieces simply going on. A Discord-only line is not said in game at all.
   const parts = assignment.lines.flatMap((line) => {
+    if (line.discordOnly) return [];
     const text = warningLine(line, entries);
     if (text === null) return [];
     return cut(text, room).map((piece, i) => ({ piece, before: i > 0 ? ' ' : ' / ' }));

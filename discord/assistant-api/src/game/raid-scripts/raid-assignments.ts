@@ -4,6 +4,7 @@ import { raidKey, type RaidConfig } from '../game-config';
 import {
   runScript,
   scriptTitle,
+  type PlannedMap,
   type RaidPlayer,
   type RaidRules,
   type ScriptLine,
@@ -33,6 +34,12 @@ export interface PlannedAssignment {
   /** The boss's raid marker, after its name in the raid warning; null for none. */
   marker: Marker | null;
   lines: AssignmentLine[];
+  /**
+   * Pictures to draw under it in Discord (the `map` script): the version's map with a name on
+   * each spot. Drawn by `map-drawing.ts` when the assignment is written, never here — a script
+   * and this plan are plain data.
+   */
+  maps: PlannedMap[];
 }
 
 export interface RaidPlan {
@@ -132,12 +139,14 @@ export function planRaidAssignments(
   for (const part of parts) {
     if (part.uses.length === 0) continue;
     const lines: ScriptLine[] = [];
+    const maps: PlannedMap[] = [];
     const titles: string[] = [];
     // Whoever an earlier script named is picked last by the next: one job each, where possible.
     const taken = new Set<string>();
     for (const use of part.uses) {
       const output = runScript(use, { ...rules, players, taken });
       for (const line of output.lines) line.entryIds.forEach((id) => taken.add(id));
+      maps.push(...(output.maps ?? []));
       if (output.lines.length > 0) {
         lines.push(...output.lines);
         const title = scriptTitle(use);
@@ -145,7 +154,7 @@ export function planRaidAssignments(
       }
       notes.push(...output.notes.map((note) => `${part.label}: ${note}`));
     }
-    if (lines.length === 0) continue;
+    if (lines.length === 0 && maps.length === 0) continue;
     if (lines.length > MAX_LINES)
       notes.push(`${part.label}: only the first ${MAX_LINES} lines fit.`);
     assignments.push({
@@ -156,6 +165,7 @@ export function planRaidAssignments(
       title: titles.map((title, i) => (i === 0 ? title : title.toLowerCase())).join(', '),
       marker: part.marker,
       lines: named(lines.slice(0, MAX_LINES)),
+      maps,
     });
   }
   return { assignments, notes };

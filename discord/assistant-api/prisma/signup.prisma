@@ -330,6 +330,10 @@ model SignupImage {
   contentType  String            @map("content_type")
   size         Int
   data         Bytes
+  // Drawn by Autosort rather than uploaded by an officer: a fight's map with the tanks' names on
+  // it (the `map` script). Every run draws it again, so the old one goes and the officer's own
+  // images are left where they are.
+  generated    Boolean           @default(false)
   createdAt    DateTime          @default(now()) @map("created_at")
 
   @@index([eventId, assignmentId])

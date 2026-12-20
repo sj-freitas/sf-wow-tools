@@ -81,6 +81,43 @@ export interface ScriptOutput {
   lines: ScriptLine[];
   /** What it couldn't do, as a sentence each: "Nobody to interrupt Shriek." */
   notes: string[];
+  /** Pictures to draw under the assignment in Discord (`map`), as plain data: see `PlannedMap`. */
+  maps?: PlannedMap[];
+}
+
+/**
+ * A picture a script asks for: which of the version's maps, and the name to write on each spot.
+ * Plain data, like everything a script gives back — the drawing is the API's
+ * (`game/raid-scripts/map-drawing.ts`), so a guild's own script could ask for one from a sandbox
+ * too.
+ */
+export interface PlannedMap {
+  /** The file in the version's `maps/` folder: "council-of-thorns.png". */
+  image: string;
+  /** The height of a capital letter on it, in the map's own pixels; the drawing picks one if not. */
+  size?: number;
+  labels: readonly PlannedMapLabel[];
+}
+
+export interface PlannedMapLabel {
+  /** Where on the map, in its own pixels. */
+  x: number;
+  y: number;
+  /** Whose name to write there. */
+  name: string;
+  /** The raid marker drawn before the name, as its icon where the version has one. */
+  marker: Marker | null;
+}
+
+/** A place on a fight's map, what is tanked there, and the raid marker that tags its tank. */
+export interface MapSpot {
+  /** What is tanked there: "Baelin Ashleaf". */
+  target: string;
+  /** Where the tank's name goes, in the map's own pixels. */
+  x: number;
+  y: number;
+  /** The raid marker for that tank. Markers otherwise tag bosses only. */
+  marker?: Marker;
 }
 
 /** A base script used in a raid's config: its name and its options. `title` replaces its own. */
@@ -124,6 +161,24 @@ export type ScriptUse = { title?: string } & (
       debuff?: string;
       /** How many remove it, 1 to 3 (2 by default): 1 for a dedicated dispeller. */
       count?: number;
+    }
+  | {
+      /**
+       * The fight's map with a tank's name drawn on each spot, under the assignment in Discord
+       * (Sérgio, 2026-12-20, for the Council of Thorns). A tank per spot, in the order they are
+       * written, the first being the main tank; a spot can carry a raid marker, which is the one
+       * place a marker tags a player and not a boss. Its lines are Discord's alone unless
+       * `inGame` says otherwise: the picture says it, so the raid warning needn't.
+       */
+      script: 'map';
+      /** The file in the version's `maps/` folder: "council-of-thorns.png". */
+      image: string;
+      /** Up to 8 places on it, each tanked by one tank. */
+      spots: readonly MapSpot[];
+      /** The height of a capital letter on the map, in its own pixels (30 by default). */
+      size?: number;
+      /** Say its lines in the raid warning too, not in Discord alone. */
+      inGame?: boolean;
     }
   | {
       /** `count` players (1 by default) of the version's `interrupts`, best first. */
@@ -321,6 +376,71 @@ const tankSwap: BaseScript<Extract<ScriptUse, { script: 'tank-swap' }>> = {
   },
 };
 
+/** The smallest and largest cap height a map's names may be drawn at, in the map's pixels. */
+const MAP_SIZE = { min: 8, max: 120 } as const;
+/** A map file has to look like one: a plain `.png` name in the version's own folder. */
+const MAP_FILE = /^[\w-]+\.png$/;
+
+const spotProblems = (value: unknown, i: number): string[] => {
+  const spot = value as Partial<MapSpot> | null;
+  const where = `spots[${i}]`;
+  if (!spot || typeof spot !== 'object') return [`${where} must be a spot on the map`];
+  const number = (at: unknown) => typeof at === 'number' && Number.isFinite(at) && at >= 0;
+  return [
+    ...(text(spot.target) && spot.target.length <= MAX_TASK
+      ? []
+      : [`${where}.target must say what is tanked there`]),
+    ...(number(spot.x) && number(spot.y) ? [] : [`${where} must have x and y on the map`]),
+    ...(spot.marker === undefined || isMarker(spot.marker)
+      ? []
+      : [`${where}.marker must be a raid marker`]),
+  ];
+};
+
+const map: BaseScript<Extract<ScriptUse, { script: 'map' }>> = {
+  options: ['image', 'spots', 'size', 'inGame'],
+  title: () => 'Tanks',
+  problems: ({ image, spots, size, inGame }) => [
+    ...(typeof image === 'string' && MAP_FILE.test(image)
+      ? []
+      : ['image must be a .png in the version’s maps folder']),
+    ...(Array.isArray(spots) && spots.length > 0 && spots.length <= MAX_TARGETS
+      ? spots.flatMap((spot, i) => spotProblems(spot, i))
+      : [`spots must be a list of 1 to ${MAX_TARGETS} places on the map`]),
+    ...(size === undefined ||
+    (typeof size === 'number' && size >= MAP_SIZE.min && size <= MAP_SIZE.max)
+      ? []
+      : [`size must be from ${MAP_SIZE.min} to ${MAP_SIZE.max}`]),
+    ...(inGame === undefined || typeof inGame === 'boolean'
+      ? []
+      : ['inGame must be true or false']),
+  ],
+  run: ({ image, spots, size, inGame }, { players }) => {
+    const available = tanksOf(players);
+    const lines: ScriptLine[] = [];
+    const labels: PlannedMapLabel[] = [];
+    const notes: string[] = [];
+    const untanked: string[] = [];
+    spots.forEach((spot, i) => {
+      const tank = available[i];
+      if (!tank) {
+        untanked.push(spot.target);
+        return;
+      }
+      lines.push({
+        entryIds: [tank.player.entryId],
+        task: `Tank ${spot.target}`,
+        target: spot.marker ? { kind: 'marker', marker: spot.marker } : null,
+        ...(inGame ? {} : { discordOnly: true as const }),
+      });
+      labels.push({ x: spot.x, y: spot.y, name: tank.player.name, marker: spot.marker ?? null });
+      if (tank.flex) notes.push(flexNote(tank.player.name, `tanks ${spot.target}`));
+    });
+    if (untanked.length > 0) notes.push(`Nobody to tank ${listed(untanked)}.`);
+    return { lines, notes, maps: labels.length > 0 ? [{ image, size, labels }] : [] };
+  },
+};
+
 const sideProblems = (name: string, value: unknown): string[] => {
   const side = value as Partial<Side> | null;
   return side && typeof side === 'object' && text(side.side) && isMarker(side.marker)
@@ -507,6 +627,7 @@ const task: BaseScript<Extract<ScriptUse, { script: 'task' }>> = {
 
 const BASE_SCRIPTS: { [N in ScriptName]: BaseScript<Extract<ScriptUse, { script: N }>> } = {
   tanks,
+  map,
   'tank-swap': tankSwap,
   sides,
   cures,

@@ -10,6 +10,7 @@ import {
   type GameRole,
   type ServerConfig,
 } from './game-config';
+import { readMaps, type FightMapFile } from './maps';
 
 /**
  * The versions of the game, found by looking at the directories next to this file: every
@@ -45,25 +46,48 @@ export function loadGames(root: string = __dirname): GameConfig[] {
     );
     const { icons: markers, problems: markerProblems } = readMarkerIcons(join(root, directory));
     const { icons: roles, problems: roleProblems } = readRoleIcons(join(root, directory));
-    const iconProblems = [...classIconProblems, ...markerProblems, ...roleProblems];
+    const { maps, problems: mapProblems } = readMaps(join(root, directory));
+    const iconProblems = [...classIconProblems, ...markerProblems, ...roleProblems, ...mapProblems];
     if (iconProblems.length > 0) {
       throw new Error(
         `The class icons of "${directory}" are not valid: ${iconProblems.join('; ')}.`,
       );
     }
+    const missing = mapsWanted(game).filter((name) => !maps.has(name));
+    if (missing.length > 0) {
+      throw new Error(
+        `The raids of "${directory}" want maps it hasn't: ${missing.join(', ')} (in maps/).`,
+      );
+    }
     classIconsByGame.set(game, icons);
     markerIconsByGame.set(game, markers);
     roleIconsByGame.set(game, roles);
+    mapsByGame.set(game, maps);
     games.push(game);
   }
   if (games.length === 0) throw new Error(`No game config was found in ${root}.`);
   return games;
 }
 
+/** Every fight map a version's raids ask for by name, so a missing one is caught at start-up. */
+const mapsWanted = (game: GameConfig): string[] => [
+  ...new Set(
+    (game.raids ?? []).flatMap((raid) =>
+      [
+        ...(raid.assignments ?? []),
+        ...(raid.bosses ?? []).flatMap((boss) => boss.assignments ?? []),
+      ]
+        .filter((use) => use.script === 'map')
+        .map((use) => use.image),
+    ),
+  ),
+];
+
 /** Each loaded version's class icons (see class-icons.ts), kept out of the config itself. */
 const classIconsByGame = new WeakMap<GameConfig, Map<string, ClassIcon>>();
 const markerIconsByGame = new WeakMap<GameConfig, Map<string, ClassIcon>>();
 const roleIconsByGame = new WeakMap<GameConfig, Map<string, ClassIcon>>();
+const mapsByGame = new WeakMap<GameConfig, Map<string, FightMapFile>>();
 
 let loaded: GameConfig[] | null = null;
 
@@ -91,6 +115,12 @@ export function markerIcon(gameVersion: string, marker: string): ClassIcon | nul
 export function roleIcon(gameVersion: string, role: string): ClassIcon | null {
   const game = gameAnyCase(gameVersion);
   return (game && roleIconsByGame.get(game)?.get(role)) ?? null;
+}
+
+/** A version's fight map by file name (`src/game/<version>/maps/council-of-thorns.png`). */
+export function fightMapFile(gameVersion: string, name: string): FightMapFile | null {
+  const game = gameAnyCase(gameVersion);
+  return (game && mapsByGame.get(game)?.get(name)) ?? null;
 }
 
 /** Any casing: the website may only have the version from an address (`forever`). */

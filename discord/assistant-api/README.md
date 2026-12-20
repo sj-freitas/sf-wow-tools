@@ -792,7 +792,11 @@ wrong. The shape (volatile: expect it to grow):
   paladins the resistance auras that raid wants (the backoffice's `src/signup/raids.ts` and
   `buffs.md`) and writes each boss's assignments (`POST …/events/:eventId/raid-assignments`).
   No two raids may share a name or alias, no raid may list a boss twice, and an unknown script
-  or option stops the API starting.
+  or option stops the API starting. A boss can also be given the **fight's map with its tanks'
+  names drawn on it** (the `map` script, Hyjal's Council of Thorns): the pictures live in
+  `src/game/<version>/maps/`, the raid's config says where each name goes in the map's own
+  pixels, and Autosort hangs the drawn copy under the boss's post in Discord. Those lines are
+  Discord's alone — the picture says it, so the raid warning in game doesn't repeat it.
 - `cures` (optional): which classes remove each kind of debuff (`curse`, `poison`, `disease`,
   `magic`), for the raids' `cures` scripts. Forever's are Classic's spells, not checked in game.
 - `allowedServers`: the servers a guild can be on, **per region** (`EU`, `US`, the regions of
@@ -1392,7 +1396,10 @@ own form, everyone's list), **Raid setup**, **Assignments**, and **Not signed up
   text for now) and has lines giving players a task, optionally aimed at a raid marker (Skull,
   Cross, … shown as text for now) or another player — "Darkshivan heals Tearyn", "Darkshivan tanks
   [Cross]", "Darkshivan moves to the end of the room" — plus up to 4 images and a per-assignment
-  "mention the players" toggle. Each is its own message in the event's channel, posted in order
+  "mention the players" toggle. A line can be **Discord's alone**, left out of the raid warning
+  in game and of the addon export; Autosort marks the ones a drawn map already says. An image is
+  either one an officer uploaded or one Autosort drew (a fight's map), and a drawn one is
+  replaced on every run while the uploaded ones stay. Each is its own message in the event's channel, posted in order
   (Everyone, then raids, then bosses). While they're posted, editing one edits its message and
   deleting one deletes its message; **Remove from Discord** deletes all the messages but keeps
   the assignments, which can be posted again.

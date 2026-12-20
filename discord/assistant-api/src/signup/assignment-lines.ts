@@ -39,11 +39,23 @@ export interface AssignmentLine {
   entryIds: string[];
   task: string;
   target: AssignmentTarget;
+  /**
+   * Said in Discord only, and left out of the raid warning in game (the backoffice's
+   * `raidWarning.ts`). What a picture carries is Discord's alone: the `map` script writes the
+   * tanks' names onto the fight's map and marks its lines this way, so the warning isn't filled
+   * with what the picture already says. A raid's config can put them in game all the same
+   * (`inGame`).
+   */
+  discordOnly?: boolean;
 }
 
 export const MAX_LINES = 30;
 export const MAX_TASK_LENGTH = 200;
 const MAX_PLAYERS_PER_LINE = 40;
+
+/** Only set when it is true, so a line that isn't Discord's alone is stored as it always was. */
+const onlyDiscord = (value: unknown): { discordOnly?: true } =>
+  value === true ? { discordOnly: true } : {};
 
 export const isMarker = (value: unknown): value is Marker =>
   typeof value === 'string' && (MARKERS as readonly string[]).includes(value);
@@ -93,7 +105,7 @@ export function parseLines(
     const target = parseTarget(line.target, entryIds);
     if (typeof target === 'string') return target;
     if (players.length === 0 && task === '' && target === null) continue;
-    lines.push({ entryIds: players, task, target });
+    lines.push({ entryIds: players, task, target, ...onlyDiscord(line.discordOnly) });
   }
   if (lines.length > MAX_LINES) return `An assignment can have at most ${MAX_LINES} lines.`;
   return lines;
@@ -110,7 +122,14 @@ export function readLines(value: unknown): AssignmentLine[] {
       : [];
     const task = typeof line.task === 'string' ? line.task : '';
     const target = parseTarget(line.target, null);
-    return [{ entryIds, task, target: typeof target === 'string' ? null : target }];
+    return [
+      {
+        entryIds,
+        task,
+        target: typeof target === 'string' ? null : target,
+        ...onlyDiscord(line.discordOnly),
+      },
+    ];
   });
 }
 
@@ -186,7 +205,7 @@ export function remapLines(
       target = mapped === null ? null : { kind: 'player', entryId: mapped };
     }
     if (entryIds.length === 0 && line.task === '' && target === null) continue;
-    result.push({ entryIds, task: line.task, target });
+    result.push({ entryIds, task: line.task, target, ...onlyDiscord(line.discordOnly) });
   }
   return { lines: result, dropped };
 }

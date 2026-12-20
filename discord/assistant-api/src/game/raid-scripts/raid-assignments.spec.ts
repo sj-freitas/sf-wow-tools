@@ -193,9 +193,12 @@ describe("Forever's raids", () => {
   const tasks = (assignment: { lines: { entryIds: string[]; task: string }[] }) =>
     assignment.lines.map((line) => `${line.entryIds.join(', ')} ${line.task}`);
 
-  it("plan Hyjal's seven bosses for now, in Sérgio's order: two per dispel, healers first", () => {
+  it("plan every Hyjal boss with assignments, in Sérgio's order: two per dispel, healers first", () => {
     const plan = planRaidAssignments(raidOf(forever.raids, 'Hyjal')!, twenty(), rules);
-    assert.deepEqual(plan.notes, []);
+    // This twenty has two tanks, and the Council wants four.
+    assert.deepEqual(plan.notes, [
+      'Council of Thorns: Nobody to tank Lady Starsong and Elder Sendariel.',
+    ]);
     assert.deepEqual(
       plan.assignments.map((a) => [a.scopeLabel, a.marker, ...tasks(a)]),
       [
@@ -218,37 +221,107 @@ describe("Forever's raids", () => {
           'id-Paladin2, id-Priest18 Dispel Magic (Lunar and Umbral Mark)',
         ],
         ['Elder Minderel', 'STAR', 'id-Druid11, id-Druid16 Dispel Curse'],
+        [
+          'Council of Thorns',
+          null,
+          'id-Warrior1 Tank Baelin Ashleaf',
+          'id-Druid6 Tank Mave Whisperwind',
+          'id-Priest7, id-Paladin2 Dispel Magic',
+          'id-Shaman3, id-Shaman8, id-Shaman12, id-Shaman17 Poison Cleansing Totem',
+        ],
+        [
+          'The Wild King',
+          null,
+          'id-Shaman3, id-Shaman8, id-Shaman12, id-Shaman17 Poison Cleansing Totem',
+        ],
       ],
     );
-    // Two at most, never by group.
+    // Two at most, never by group — the Poison Cleansing Totem aside, which is one a group.
     for (const assignment of plan.assignments) {
       for (const line of assignment.lines) {
+        if (line.task === 'Poison Cleansing Totem') continue;
         assert.ok(line.entryIds.length <= 2, line.task);
         assert.doesNotMatch(line.task, /group/);
       }
     }
   });
 
-  it('keep Council of Thorns and the Wild King for later: poisons are each group’s shaman', () => {
-    const hyjal = raidOf(forever.raids, 'Hyjal')!;
-    const plan = planRaidAssignments({ ...hyjal, assign: undefined }, twenty(), rules);
-    const later = plan.assignments.filter((a) =>
-      ['Council of Thorns', 'The Wild King'].includes(a.scopeLabel),
+  /** The Council's assignment for a raid with these tanks (and twelve DPS behind them). */
+  const council = (tanks: RaidPlayer[]) => {
+    const rest = twenty().filter((player) => player.role !== 'TANK');
+    const plan = planRaidAssignments(raidOf(forever.raids, 'Hyjal')!, [...tanks, ...rest], rules);
+    return plan.assignments.find((a) => a.scopeLabel === 'Council of Thorns')!;
+  };
+
+  it('give the Council of Thorns a tank a spot, in order, each marked, on the map', () => {
+    const tanks = ['Beef', 'Second', 'Third', 'Fourth'].map((name, i) =>
+      member(name, 'Warrior', 'TANK', i + 1),
     );
+    const thorns = council(tanks);
+    // The spots in the raid's order: Baelin first, so the raid's first tank holds the buster.
     assert.deepEqual(
-      later.map((a) => [a.scopeLabel, ...tasks(a)]),
+      thorns.lines.slice(0, 4).map((line) => [line.task, line.target, line.entryIds[0]]),
+      [
+        ['Tank Baelin Ashleaf', { kind: 'marker', marker: 'DIAMOND' }, 'id-Beef'],
+        ['Tank Mave Whisperwind', { kind: 'marker', marker: 'CIRCLE' }, 'id-Second'],
+        ['Tank Lady Starsong', { kind: 'marker', marker: 'STAR' }, 'id-Third'],
+        ['Tank Elder Sendariel', { kind: 'marker', marker: 'TRIANGLE' }, 'id-Fourth'],
+      ],
+    );
+    // Discord's alone: the picture says it, so the raid warning doesn't repeat it.
+    assert.ok(thorns.lines.slice(0, 4).every((line) => line.discordOnly === true));
+    assert.ok(thorns.lines.slice(4).every((line) => line.discordOnly === undefined));
+    assert.deepEqual(
+      thorns.maps.map((map) => [map.image, map.size, map.labels]),
       [
         [
-          'Council of Thorns',
-          'id-Priest7, id-Paladin2 Dispel Magic',
-          'id-Shaman3, id-Shaman8, id-Shaman12, id-Shaman17 Poison Cleansing Totem',
-        ],
-        [
-          'The Wild King',
-          'id-Shaman3, id-Shaman8, id-Shaman12, id-Shaman17 Poison Cleansing Totem',
+          'council-of-thorns.png',
+          24,
+          [
+            { x: 383, y: 512, name: 'Beef', marker: 'DIAMOND' },
+            { x: 548, y: 190, name: 'Second', marker: 'CIRCLE' },
+            { x: 930, y: 148, name: 'Third', marker: 'STAR' },
+            { x: 825, y: 655, name: 'Fourth', marker: 'TRIANGLE' },
+          ],
         ],
       ],
     );
+  });
+
+  it('give the Council’s fourth spot to a DPS whose character tanks, and say so', () => {
+    const tanks = ['Beef', 'Second', 'Third'].map((name, i) =>
+      member(name, 'Warrior', 'TANK', i + 1),
+    );
+    const offspec: RaidPlayer = {
+      ...member('Offspec', 'Druid', 'MELEE_DPS', 4),
+      characterRoles: ['MELEE_DPS', 'TANK'],
+    };
+    const thorns = council([...tanks, offspec]);
+    assert.deepEqual(
+      thorns.lines.slice(0, 4).map((line) => [line.task, line.entryIds[0]]),
+      [
+        ['Tank Baelin Ashleaf', 'id-Beef'],
+        ['Tank Mave Whisperwind', 'id-Second'],
+        ['Tank Lady Starsong', 'id-Third'],
+        ['Tank Elder Sendariel', 'id-Offspec'],
+      ],
+    );
+    const plan = planRaidAssignments(
+      raidOf(forever.raids, 'Hyjal')!,
+      [...tanks, offspec, ...twenty().filter((player) => player.role !== 'TANK')],
+      rules,
+    );
+    assert.deepEqual(plan.notes, [
+      'Council of Thorns: Offspec tanks Elder Sendariel as a flex (signed up as DPS).',
+    ]);
+  });
+
+  it('keep the Council’s poisons on each group’s shaman', () => {
+    const thorns = council([member('Beef', 'Warrior', 'TANK', 1)]);
+    assert.deepEqual(tasks(thorns).slice(1), [
+      'id-Priest7, id-Paladin2 Dispel Magic',
+      'id-Shaman3, id-Shaman8, id-Shaman12, id-Shaman17 Poison Cleansing Totem',
+    ]);
   });
 
   it('plan Onyxia: odd groups left on Star, even right on Square, the tanks, Fear Ward on the MT', () => {

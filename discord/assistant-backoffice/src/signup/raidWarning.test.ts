@@ -147,4 +147,16 @@ describe('raid warnings', () => {
   it('says nothing for an assignment with nothing left to say', () => {
     assert.deepEqual(raidWarnings(boss([line(['gone'], '')]), ENTRIES), []);
   });
+
+  it('leaves out a line that is Discord’s alone: the picture there already says it', () => {
+    const thorns = boss([
+      { ...line(['wwolf'], 'Tank Baelin Ashleaf'), discordOnly: true },
+      line(['dat', 'kumen'], 'Dispel Magic'),
+    ]);
+    assert.deepEqual(raidWarnings(thorns, ENTRIES), [
+      '[Kathris the Haunted] {diamond} Dispel Magic: Dat Otus, Kumen Lunaris',
+    ]);
+    // Every line held back: nothing to say in game at all.
+    assert.deepEqual(raidWarnings(boss([thorns.lines[0]]), ENTRIES), []);
+  });
 });

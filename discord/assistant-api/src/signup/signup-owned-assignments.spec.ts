@@ -21,6 +21,15 @@ interface Row {
   editedManually: boolean;
   messageId: string | null;
   position: number;
+  images?: { id: string; generated: boolean }[];
+}
+
+/** An image of the event, as the fake store holds one. */
+interface Image {
+  id: string;
+  assignmentId: string | null;
+  generated: boolean;
+  size: number;
 }
 
 const EVENT = { id: 'event-1', guildId: 'guild-1', channelId: 'channel-1' } as EventRow;
@@ -169,6 +178,8 @@ describe('a raid’s assignments (Autosort runs the raid’s scripts)', () => {
   let rows: Row[];
   let deletedMessages: string[];
   let service: SignupAssignmentsService;
+  /** The event's images, as the fake store holds them. */
+  let images: Image[];
 
   const raidRow = (id: string, editedManually: boolean, messageId: string | null = null): Row => ({
     id,
@@ -187,11 +198,13 @@ describe('a raid’s assignments (Autosort runs the raid’s scripts)', () => {
     title: `Tanks for ${id}`,
     marker: null,
     lines: [],
+    maps: [],
   });
 
   beforeEach(() => {
     rows = [];
     deletedMessages = [];
+    images = [];
     let next = 0;
     const findMany = ({
       where,
@@ -207,7 +220,7 @@ describe('a raid’s assignments (Autosort runs the raid’s scripts)', () => {
                 ? row.pluginKey === where.pluginKey
                 : (row.pluginKey ?? '').startsWith(where.pluginKey.startsWith)),
           )
-          .map((row) => Object.assign(row, { images: [] as { id: string }[], notes: '' })),
+          .map((row) => Object.assign(row, { images: row.images ?? [], notes: '' })),
       );
     service = new SignupAssignmentsService(
       {
@@ -233,7 +246,42 @@ describe('a raid’s assignments (Autosort runs the raid’s scripts)', () => {
           },
           count: () => Promise.resolve(0),
         },
-        signupImage: { updateMany: () => Promise.resolve({ count: 0 }) },
+        signupImage: {
+          findMany: ({ where }: { where: { id: { in: string[] } } }) =>
+            Promise.resolve(images.filter((image) => where.id.in.includes(image.id))),
+          updateMany: ({
+            where,
+            data,
+          }: {
+            where: { assignmentId?: string | null; id?: { in?: string[]; notIn?: string[] } };
+            data: { assignmentId: string | null };
+          }) => {
+            for (const image of images) {
+              const byId = where.id?.in
+                ? where.id.in.includes(image.id)
+                : where.id?.notIn
+                  ? !where.id.notIn.includes(image.id)
+                  : true;
+              const byAssignment =
+                where.assignmentId === undefined || image.assignmentId === where.assignmentId;
+              if (byId && byAssignment) image.assignmentId = data.assignmentId;
+            }
+            return Promise.resolve({ count: 0 });
+          },
+          create: ({ data }: { data: { generated: boolean; size: number } }) => {
+            const image: Image = {
+              id: `0000000${images.length + 1}-0000-4000-8000-000000000000`,
+              assignmentId: null,
+              ...data,
+            };
+            images.push(image);
+            return Promise.resolve(image);
+          },
+          deleteMany: ({ where }: { where: { id: { in: string[] } } }) => {
+            images = images.filter((image) => !where.id.in.includes(image.id));
+            return Promise.resolve({ count: 0 });
+          },
+        },
       } as unknown as PrismaService,
       {} as DiscordBotService,
       {
@@ -289,6 +337,49 @@ describe('a raid’s assignments (Autosort runs the raid’s scripts)', () => {
         ['kathris', 5],
       ],
     );
+  });
+
+  it('draws the map a boss asked for, keeps the officer’s own images, and drops the old map', async () => {
+    const previous = raidRow('thorns', false);
+    const before: Image[] = [
+      { id: 'aaaaaaaa-0000-4000-8000-000000000000', assignmentId: 'thorns', generated: true },
+      { id: 'bbbbbbbb-0000-4000-8000-000000000000', assignmentId: 'thorns', generated: false },
+    ].map((image) => ({ ...image, size: 10 }));
+    images.push(...before);
+    previous.images = before.map(({ id, generated }) => ({ id, generated }));
+    rows.push(previous);
+    const withMap = {
+      ...planned('thorns'),
+      maps: [
+        {
+          image: 'council-of-thorns.png',
+          size: 24,
+          labels: [{ x: 383, y: 512, name: 'Shivan Darkwhisp', marker: 'DIAMOND' as const }],
+        },
+      ],
+    };
+    await service.saveRaidAssignments(EVENT, [withMap], false, 1, 'Forever');
+    // The map this run drew, and the officer's own image; the map from the run before has gone.
+    assert.deepEqual(
+      images.map((image) => [image.generated, image.assignmentId]),
+      [
+        [false, 'thorns'],
+        [true, 'thorns'],
+      ],
+    );
+    assert.ok(
+      images.find((image) => image.generated)!.size > 1000,
+      'the drawn map should have something in it',
+    );
+  });
+
+  it('draws nothing when the event’s guild is on a version without that map', async () => {
+    const withMap = {
+      ...planned('thorns'),
+      maps: [{ image: 'council-of-thorns.png', labels: [{ x: 1, y: 1, name: 'A', marker: null }] }],
+    };
+    await service.saveRaidAssignments(EVENT, [withMap], false, 1, 'Nowhere');
+    assert.deepEqual(images, []);
   });
 
   it('overwrites those edited by hand when asked to', async () => {

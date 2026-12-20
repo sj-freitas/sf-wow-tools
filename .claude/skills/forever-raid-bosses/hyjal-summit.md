@@ -9,16 +9,16 @@ do" is them, shortened; read them whole with the Guild Assistant connector (`lis
 query "Hyjal", then `get_post`). Where a post only says "dispel", the debuff's type is Wowhead's
 Forever spell data, marked _(Wowhead)_. Sérgio's chat notes are dated where they're used.
 
-**Assigned for now** (Sérgio, 2026-12-16: "for now let's only include assignments for (in
-order)"): Old Gloomlurker, Kathris the Haunted, Ancient of Decay, Time-Lost Battalion, Sylvestris
-Dusksong, Anara Chillwind, Elder Minderel. Council of Thorns and The Wild King keep their
-assignments below for later.
+**Assigned** (Sérgio, 2026-12-20: "I want to re enable all boss assignments for Hyjal"): every
+boss below that has assignments. In the order their posts go out: Old Gloomlurker, Kathris the
+Haunted, Ancient of Decay, Time-Lost Battalion, Sylvestris Dusksong, Anara Chillwind, Elder
+Minderel (his order, 2026-12-16), then Rootspire's Council of Thorns and The Wild King.
 
 **In the posts, not assigned:** what Sérgio kept out on 2026-12-14 ("remove all boss specific
 assignments except dispels, and for Old Gloomlurker (2 hunters to spot) and Kathris the Haunted
 interrupts"). Each would need an Assignments line here to be assigned:
 
-- every boss's tanks and taunt swaps;
+- every boss's tanks and taunt swaps, except the Council of Thorns' four (below);
 - Council of Thorns: an interrupter (a shaman, and the protection warrior) on Mave Whisperwind's
   Tranquility, and hunters to Tranquilizing Shot Baelin;
 - Elder Minderel: kiters for the Druids of the Claw ("Assign decursers and kiters");
@@ -180,7 +180,21 @@ What we do: one shared health pool, a tank each.
   threat, and save the big AoE for when several are up. Hurricane every 30 s: move at once, tanks
   too. Barkskin: the ranged swap if few Treants are up; the melee finish them.
 
+Marker: none. The four below tag the tanks instead, which is this fight only.
+
 Assignments:
+- 4 tanks on the map `council-of-thorns.png`, Discord only: Baelin Ashleaf {Diamond}, Mave
+  Whisperwind {Circle}, Lady Starsong {Star}, Elder Sendariel {Triangle}. Sérgio, 2026-12-20:
+  "This fight requires 4 tanks, it's the council fight where we need a beefy tank on Baelin and
+  other tanks don't matter so much", "Automatically draw the tank names onto this image", "You can
+  add a raid marker to that tank too. Diamond, Circle, Star and Triangle."
+  - Baelin is written first, so he gets the raid's **main tank** — its first tank, by group and
+    place. Nothing tells the API which tank is the beefy one: put them first in group 1.
+  - The names are drawn on the map, and the lines are Discord's alone: the raid warning in game
+    doesn't repeat them.
+- With only 3 tanks, the fourth spot goes to someone in the raid whose character tanks, and
+  Autosort says who in its note (Sérgio, 2026-12-20: "If the raid has only 3 tanks, promote
+  someone with the tank offspec in that raid group"). Never a healer.
 - Dispel magic: Moonfire. _(Wowhead: magic)_
 - Cure poison: Mass Insect Swarm.
 

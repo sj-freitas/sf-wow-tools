@@ -11,8 +11,8 @@ export default defineRaid({
   aliases: ['Hyjal'],
   // Nature, shadow and fire damage (the forever-buffs skill): the resistance auras, in this order.
   resistances: ['nature', 'shadow', 'fire'],
-  // Only these for now, in this order (Sérgio, 2026-12-16). Council of Thorns and the Wild King
-  // keep their assignments below for when they're back.
+  // Every boss that has assignments, in the order their posts go out: Sérgio's seven
+  // (2026-12-16), then Rootspire's two, which he turned back on (2026-12-20).
   assign: [
     'Old Gloomlurker',
     'Kathris the Haunted',
@@ -21,6 +21,8 @@ export default defineRaid({
     'Sylvestris Dusksong',
     'Anara Chillwind',
     'Elder Minderel',
+    'Council of Thorns',
+    'The Wild King',
   ],
   // Each boss's marker tags its raid warning: Old Gloomlurker's and Kathris's are Sérgio's
   // (2026-12-16), the others picked from those left, and he kept them.
@@ -89,10 +91,25 @@ export default defineRaid({
     },
     // Rootspire, once every other boss is dead
     {
-      // Moonfire is Lady Starsong's; its type is Wowhead's (magic). It comes off the tank
-      // instantly.
+      // Four tanks, one a council member each (Sérgio, 2026-12-20). The spots are in the order
+      // the tanks are taken, so Baelin — the tank buster, which wants the beefy one — gets the
+      // main tank, the raid's first; the other three matter less. With only three tanks in the
+      // raid the fourth spot goes to someone whose character tanks, and Autosort says so.
+      // The map's coordinates are council-of-thorns.png's own pixels. Moonfire is Lady
+      // Starsong's; its type is Wowhead's (magic), and it comes off the tank instantly.
       name: 'Council of Thorns',
       assignments: [
+        {
+          script: 'map',
+          image: 'council-of-thorns.png',
+          size: 24,
+          spots: [
+            { target: 'Baelin Ashleaf', x: 383, y: 512, marker: 'DIAMOND' },
+            { target: 'Mave Whisperwind', x: 548, y: 190, marker: 'CIRCLE' },
+            { target: 'Lady Starsong', x: 930, y: 148, marker: 'STAR' },
+            { target: 'Elder Sendariel', x: 825, y: 655, marker: 'TRIANGLE' },
+          ],
+        },
         { script: 'cures', type: 'magic', debuff: 'Moonfire' },
         { script: 'cures', type: 'poison', debuff: 'Mass Insect Swarm' },
       ],

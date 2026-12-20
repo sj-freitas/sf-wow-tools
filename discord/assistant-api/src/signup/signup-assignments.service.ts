@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import type { Role, SignupAssignment, SignupAssignmentScope } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
 import { DiscordBotService, type BotFile } from '../discord/discord-bot.service';
@@ -22,6 +22,7 @@ import {
   raidOf,
   type PlannedAssignment,
 } from '../game/raid-scripts/raid-assignments';
+import { drawPlannedMap } from '../game/raid-scripts/map-drawing';
 import type { RaidPlayer } from '../game/raid-scripts/scripts';
 import {
   planTotems,
@@ -120,6 +121,8 @@ export const byPostingOrder = (
  */
 @Injectable()
 export class SignupAssignmentsService {
+  private readonly logger = new Logger(SignupAssignmentsService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly discord: DiscordBotService,
@@ -327,7 +330,13 @@ export class SignupAssignmentsService {
           interrupts: game?.interrupts,
         })
       : { assignments: [], notes: [] };
-    const saved = await this.saveRaidAssignments(event, plan.assignments, replaceEdited, team);
+    const saved = await this.saveRaidAssignments(
+      event,
+      plan.assignments,
+      replaceEdited,
+      team,
+      gameVersion,
+    );
     return {
       raid: raid?.name ?? null,
       ...saved,
@@ -378,6 +387,42 @@ export class SignupAssignmentsService {
   }
 
   /**
+   * Draws the pictures a boss's `map` assignments asked for (the fight's map with the tanks'
+   * names on their spots) and keeps them as images of the event, ready to be hung on the
+   * assignment. Returns their ids, in the order they were planned. A map that can't be drawn is
+   * left out rather than failing Autosort: the lines still say who tanks what.
+   */
+  private async drawMaps(
+    eventId: string,
+    assignment: PlannedAssignment,
+    gameVersion: string | undefined,
+  ): Promise<string[]> {
+    if (assignment.maps.length === 0 || !gameVersion) return [];
+    const ids: string[] = [];
+    for (const plan of assignment.maps) {
+      let data: Buffer | null = null;
+      try {
+        data = drawPlannedMap(gameVersion, plan);
+      } catch (error) {
+        this.logger.warn(`Drawing ${plan.image} for ${assignment.key} failed: ${String(error)}`);
+      }
+      if (!data || data.length > MAX_IMAGE_BYTES) continue;
+      const image = await this.prisma.signupImage.create({
+        data: {
+          eventId,
+          contentType: 'image/png',
+          size: data.length,
+          data: new Uint8Array(data),
+          generated: true,
+        },
+        select: { id: true },
+      });
+      ids.push(image.id);
+    }
+    return ids;
+  }
+
+  /**
    * Writes a raid's assignments (the setup's Autosort, `raid-assignments.ts`), each as one it owns
    * under its key: the one written before is replaced, unless it was edited by hand since and
    * `replaceEdited` is false (then it is kept, and its title returned in `kept`). One a raid wrote
@@ -389,10 +434,13 @@ export class SignupAssignmentsService {
     planned: readonly PlannedAssignment[],
     replaceEdited: boolean,
     team = 1,
+    gameVersion?: string,
   ): Promise<{ written: number; kept: string[]; removed: number }> {
     const before = await this.prisma.signupAssignment.findMany({
       where: { eventId: event.id, team, pluginKey: { startsWith: RAID_ASSIGNMENT_PREFIX } },
-      include: { images: { select: { id: true }, orderBy: { createdAt: 'asc' } } },
+      include: {
+        images: { select: { id: true, generated: true }, orderBy: { createdAt: 'asc' } },
+      },
     });
     const kept: string[] = [];
     let written = 0;
@@ -402,6 +450,9 @@ export class SignupAssignmentsService {
         kept.push(`${previous.scopeLabel}: ${previous.title}`);
         continue;
       }
+      const uploaded = (previous?.images ?? []).filter((image) => !image.generated);
+      const drawnBefore = (previous?.images ?? []).filter((image) => image.generated);
+      const drawn = await this.drawMaps(event.id, assignment, gameVersion);
       await this.saveOwned(event, assignment.key as `${typeof RAID_ASSIGNMENT_PREFIX}${string}`, {
         team,
         scope: assignment.scope,
@@ -412,8 +463,14 @@ export class SignupAssignmentsService {
         notes: previous?.notes ?? '',
         mentions: previous?.mentions ?? false,
         marker: assignment.marker,
-        imageIds: previous?.images.map((image) => image.id) ?? [],
+        // The map this run drew comes first, then whatever the organiser put there.
+        imageIds: [...drawn, ...uploaded.map((image) => image.id)],
       });
+      if (drawnBefore.length > 0) {
+        await this.prisma.signupImage.deleteMany({
+          where: { id: { in: drawnBefore.map((image) => image.id) } },
+        });
+      }
       written++;
     }
     const planned1 = new Set(planned.map((assignment) => assignment.key));
