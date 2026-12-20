@@ -13,6 +13,7 @@ import {
   assignmentImageUrl,
   deleteAssignment,
   postAssignments,
+  redrawAssignmentMap,
   removeAssignmentPosts,
   reorderAssignments,
   type Assignment,
@@ -256,6 +257,19 @@ export function AssignmentsTab({
                     >
                       Edit
                     </button>
+                    {assignment.canRedrawMap && (
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        disabled={busy}
+                        title="Draw the fight’s map again from this assignment’s lines"
+                        onClick={() =>
+                          run(() => redrawAssignmentMap(guild.id, event.id, assignment.id))
+                        }
+                      >
+                        Redraw map
+                      </button>
+                    )}
                     <button
                       type="button"
                       className="btn btn-sm"

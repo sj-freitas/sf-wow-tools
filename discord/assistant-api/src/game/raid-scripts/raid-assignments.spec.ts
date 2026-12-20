@@ -3,7 +3,7 @@ import { describe, it } from 'node:test';
 import type { Role } from '@prisma/client';
 import type { RaidConfig } from '../game-config';
 import { getGame } from '../games';
-import { planRaidAssignments, raidOf } from './raid-assignments';
+import { bossHasMap, mapsFromNames, planRaidAssignments, raidOf } from './raid-assignments';
 import type { RaidPlayer } from './scripts';
 
 const RAIDS: RaidConfig[] = [
@@ -314,6 +314,40 @@ describe("Forever's raids", () => {
     assert.deepEqual(plan.notes, [
       'Council of Thorns: Offspec tanks Elder Sendariel as a flex (signed up as DPS).',
     ]);
+  });
+
+  it('can draw the Council’s map again from names given by what is tanked', () => {
+    const hyjal = raidOf(forever.raids, 'Hyjal')!;
+    assert.ok(bossHasMap(hyjal, 'Council of Thorns'));
+    assert.ok(!bossHasMap(hyjal, 'Kathris the Haunted'));
+    assert.ok(!bossHasMap(hyjal, 'No Such Boss'));
+    const names: Record<string, string> = {
+      'Baelin Ashleaf': 'Swapped In',
+      'Lady Starsong': 'Mírel Dawnsong',
+    };
+    // Only the spots a name was given for; the others are left off the picture.
+    assert.deepEqual(
+      mapsFromNames(hyjal, 'Council of Thorns', (target) => names[target] ?? null),
+      [
+        {
+          image: 'council-of-thorns.png',
+          size: 24,
+          labels: [
+            { x: 383, y: 512, name: 'Swapped In', marker: 'DIAMOND' },
+            { x: 930, y: 148, name: 'Mírel Dawnsong', marker: 'STAR' },
+          ],
+        },
+      ],
+    );
+    // Nobody on any spot: nothing to draw at all.
+    assert.deepEqual(
+      mapsFromNames(hyjal, 'Council of Thorns', () => null),
+      [],
+    );
+    assert.deepEqual(
+      mapsFromNames(hyjal, 'Kathris the Haunted', () => 'Someone'),
+      [],
+    );
   });
 
   it('keep the Council’s poisons on each group’s shaman', () => {

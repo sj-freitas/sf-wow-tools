@@ -11,19 +11,21 @@ import {
   parseLines,
   readLines,
   remapLines,
+  whoByTask,
   type AssignmentLine,
   type Marker,
 } from './assignment-lines';
 import { formatCharacterName } from '../characters/character-name';
 import { getGame } from '../game/games';
 import {
+  mapsFromNames,
   planRaidAssignments,
   RAID_ASSIGNMENT_PREFIX,
   raidOf,
   type PlannedAssignment,
 } from '../game/raid-scripts/raid-assignments';
 import { drawPlannedMap } from '../game/raid-scripts/map-drawing';
-import type { RaidPlayer } from '../game/raid-scripts/scripts';
+import type { PlannedMap, RaidPlayer } from '../game/raid-scripts/scripts';
 import {
   planTotems,
   TOTEMS_MARKER,
@@ -137,7 +139,9 @@ export class SignupAssignmentsService {
     return this.prisma.signupAssignment
       .findMany({
         where: { eventId },
-        include: { images: { select: { id: true }, orderBy: { createdAt: 'asc' } } },
+        include: {
+          images: { select: { id: true, generated: true }, orderBy: { createdAt: 'asc' } },
+        },
       })
       .then((rows) => rows.sort(byPostingOrder));
   }
@@ -392,6 +396,53 @@ export class SignupAssignmentsService {
   }
 
   /**
+   * **Redraw**: draws a boss's picture again from the assignment's **own lines**, so a tank
+   * swapped there by hand is the one on the map. Each spot takes whoever the line "Tank
+   * <what is tanked>" names first; a spot with no such line, or whose player has gone, is left
+   * off. Replaces the picture drawn before and edits the message where it is posted.
+   */
+  async redrawMap(event: EventRow, assignmentId: string, gameVersion: string): Promise<void> {
+    const assignment = await this.prisma.signupAssignment.findFirst({
+      where: { id: assignmentId, eventId: event.id },
+      include: {
+        images: { select: { id: true, generated: true }, orderBy: { createdAt: 'asc' } },
+      },
+    });
+    if (!assignment) throw new NotFoundException('Unknown assignment.');
+    const raid = raidOf(getGame(gameVersion)?.raids, event.location, event.title);
+    if (!raid) throw new BadRequestException('This event names no raid, so it has no map.');
+    const byId = new Map(event.entries.map((entry) => [entry.id, entry]));
+    // What each line says, by its task: "tank baelin ashleaf" → the first player still signed up.
+    const named = whoByTask(readLines(assignment.lines), (id) => {
+      const entry = byId.get(id);
+      if (!entry) return null;
+      return entry.character ? formatCharacterName(entry.character) : entry.discordName;
+    });
+    const maps = mapsFromNames(
+      raid,
+      assignment.scopeLabel,
+      (target) => named.get(`tank ${target}`.toLowerCase()) ?? null,
+    );
+    if (maps.length === 0) {
+      throw new BadRequestException(
+        'Nothing to draw: the lines name nobody to tank what the map shows.',
+      );
+    }
+    const drawn = await this.drawMaps(event.id, maps, assignment.scopeLabel, gameVersion);
+    if (drawn.length === 0) throw new BadRequestException('The map could not be drawn.');
+    const before = assignment.images.filter((image) => image.generated).map((image) => image.id);
+    await this.attachImages(event.id, assignmentId, [
+      ...assignment.images.filter((image) => !image.generated).map((image) => image.id),
+      ...drawn,
+    ]);
+    if (before.length > 0) {
+      await this.prisma.signupImage.deleteMany({ where: { id: { in: before } } });
+    }
+    if (assignment.messageId) await this.post(event, assignmentId);
+    this.realtime.publish(event.guildId, 'signup');
+  }
+
+  /**
    * Draws the pictures a boss's `map` assignments asked for (the fight's map with the tanks'
    * names on their spots) and keeps them as images of the event, ready to be hung on the
    * assignment. Returns their ids, in the order they were planned. Only ever called for an
@@ -400,17 +451,19 @@ export class SignupAssignmentsService {
    */
   private async drawMaps(
     eventId: string,
-    assignment: PlannedAssignment,
+    maps: readonly PlannedMap[],
+    /** Only for the log, when one can't be drawn: the boss's name. */
+    where: string,
     gameVersion: string | undefined,
   ): Promise<string[]> {
-    if (assignment.maps.length === 0 || !gameVersion) return [];
+    if (maps.length === 0 || !gameVersion) return [];
     const ids: string[] = [];
-    for (const plan of assignment.maps.slice(0, MAX_DRAWN_IMAGES)) {
+    for (const plan of maps.slice(0, MAX_DRAWN_IMAGES)) {
       let data: Buffer | null = null;
       try {
         data = drawPlannedMap(gameVersion, plan);
       } catch (error) {
-        this.logger.warn(`Drawing ${plan.image} for ${assignment.key} failed: ${String(error)}`);
+        this.logger.warn(`Drawing ${plan.image} for ${where} failed: ${String(error)}`);
       }
       if (!data || data.length > MAX_IMAGE_BYTES) continue;
       const image = await this.prisma.signupImage.create({
@@ -463,7 +516,9 @@ export class SignupAssignmentsService {
       // again for a new one. One for a map the boss no longer asks for goes.
       const keptMaps = assignment.maps.length > 0 ? drawnBefore.map((image) => image.id) : [];
       const drawn =
-        keptMaps.length > 0 ? keptMaps : await this.drawMaps(event.id, assignment, gameVersion);
+        keptMaps.length > 0
+          ? keptMaps
+          : await this.drawMaps(event.id, assignment.maps, assignment.scopeLabel, gameVersion);
       await this.saveOwned(event, assignment.key as `${typeof RAID_ASSIGNMENT_PREFIX}${string}`, {
         team,
         scope: assignment.scope,
@@ -474,7 +529,8 @@ export class SignupAssignmentsService {
         notes: previous?.notes ?? '',
         mentions: previous?.mentions ?? false,
         marker: assignment.marker,
-        // The map this run drew comes first, then whatever the organiser put there.
+        // The picture and whatever the organiser put there; they show in the order they were
+        // added, oldest first, which is the order Discord gets them in.
         imageIds: [...drawn, ...uploaded.map((image) => image.id)],
       });
       const gone = drawnBefore.filter((image) => !drawn.includes(image.id));

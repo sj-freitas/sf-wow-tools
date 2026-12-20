@@ -797,8 +797,9 @@ wrong. The shape (volatile: expect it to grow):
   `src/game/<version>/maps/`, the raid's config says where each name goes in the map's own
   pixels, and Autosort hangs the drawn copy under the boss's post in Discord. Those lines are
   Discord's alone — the picture says it, so the raid warning in game doesn't repeat it. The
-  picture is drawn once and then left alone: a later run keeps it, and taking it off the
-  assignment and running Autosort again is how a new one is drawn.
+  picture is drawn once and then left alone: a later run keeps it. **Redraw map** on the
+  assignment draws it again from that assignment's own lines, so swapping who is on a line and
+  pressing it is how the tanks on the picture are changed.
 - `cures` (optional): which classes remove each kind of debuff (`curse`, `poison`, `disease`,
   `magic`), for the raids' `cures` scripts. Forever's are Classic's spells, not checked in game.
 - `allowedServers`: the servers a guild can be on, **per region** (`EU`, `US`, the regions of

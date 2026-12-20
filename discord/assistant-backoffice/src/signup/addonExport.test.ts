@@ -50,6 +50,7 @@ const assignment = (
   mentions: false,
   marker: null,
   imageIds: [],
+  canRedrawMap: false,
   postUrl: null,
   pluginKey: null,
   editedManually: false,

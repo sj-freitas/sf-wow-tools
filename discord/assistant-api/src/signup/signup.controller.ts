@@ -710,6 +710,24 @@ export class SignupController {
     );
   }
 
+  /**
+   * Draws the boss's map again from this assignment's own lines, so a tank swapped by hand is the
+   * one on the picture, and replaces the one drawn before (editing its message where it is
+   * posted). The assignment keeps everything else.
+   */
+  @Post('events/:eventId/assignments/:assignmentId/map')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async redrawAssignmentMap(
+    @Req() req: AuthenticatedRequest,
+    @Param('guildId') guildId: string,
+    @Param('eventId') eventId: string,
+    @Param('assignmentId') assignmentId: string,
+  ): Promise<void> {
+    const { guild, event } = await this.eventContext(req, guildId, eventId, 'organize');
+    assertHasAssignments(event);
+    await this.assignments.redrawMap(event, assignmentId, guild.gameVersion);
+  }
+
   /** Deletes the assignment, and its message if it is posted. */
   @Delete('events/:eventId/assignments/:assignmentId')
   @HttpCode(HttpStatus.NO_CONTENT)

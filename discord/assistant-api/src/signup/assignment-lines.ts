@@ -133,6 +133,27 @@ export function readLines(value: unknown): AssignmentLine[] {
   });
 }
 
+/**
+ * The first player each line names, by the line's task in lower case: "tank baelin ashleaf" →
+ * "Shivan Darkwhisp". How a fight's map finds who is on each spot when it is drawn again from an
+ * assignment's own lines (Redraw), so a tank swapped there by hand is the one on the picture.
+ * A player `nameOf` doesn't know (no longer signed up) is passed over, and so is a line left with
+ * nobody.
+ */
+export function whoByTask(
+  lines: readonly AssignmentLine[],
+  nameOf: (entryId: string) => string | null,
+): Map<string, string> {
+  const named = new Map<string, string>();
+  for (const line of lines) {
+    const task = line.task.trim().toLowerCase();
+    if (task === '' || named.has(task)) continue;
+    const name = line.entryIds.map(nameOf).find((found) => found !== null && found !== '');
+    if (name) named.set(task, name);
+  }
+  return named;
+}
+
 /** Every sign-up entry an assignment's lines mention (players and target players). */
 export const entriesIn = (lines: readonly AssignmentLine[]): string[] => [
   ...new Set(

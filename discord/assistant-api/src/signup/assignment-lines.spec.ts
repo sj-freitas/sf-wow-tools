@@ -6,6 +6,7 @@ import {
   parseLines,
   readLines,
   remapLines,
+  whoByTask,
   renderLine,
 } from './assignment-lines';
 
@@ -161,5 +162,41 @@ describe('remapLines', () => {
       { entryIds: [], task: 'everyone stacks', target: null },
     ]);
     assert.equal(dropped, 3);
+  });
+});
+
+describe('who each line names, by its task (for drawing a map again)', () => {
+  const nameOf = (id: string) =>
+    ({ shivan: 'Shivan Darkwhisp', tearyn: 'Tearyn Moonbrook' })[id] ?? null;
+  const line = (entryIds: string[], task: string) => ({ entryIds, task, target: null });
+
+  it('takes the first player of each line, by its task in lower case', () => {
+    const named = whoByTask(
+      [line(['shivan'], 'Tank Baelin Ashleaf'), line(['tearyn'], '  Tank Mave Whisperwind ')],
+      nameOf,
+    );
+    assert.deepEqual(
+      [...named],
+      [
+        ['tank baelin ashleaf', 'Shivan Darkwhisp'],
+        ['tank mave whisperwind', 'Tearyn Moonbrook'],
+      ],
+    );
+  });
+
+  it('passes over a player who is no longer signed up, and a line nobody is left on', () => {
+    const named = whoByTask(
+      [line(['gone', 'tearyn'], 'Tank Baelin Ashleaf'), line(['gone'], 'Tank Lady Starsong')],
+      nameOf,
+    );
+    assert.deepEqual([...named], [['tank baelin ashleaf', 'Tearyn Moonbrook']]);
+  });
+
+  it('keeps the first of two lines with the same task, and skips one with none', () => {
+    const named = whoByTask(
+      [line([], ''), line(['shivan'], 'Tank X'), line(['tearyn'], 'tank x')],
+      nameOf,
+    );
+    assert.deepEqual([...named], [['tank x', 'Shivan Darkwhisp']]);
   });
 });

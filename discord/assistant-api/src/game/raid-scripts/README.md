@@ -56,8 +56,11 @@ Node's zlib behind it (`../images/`: a PNG reader and writer, a stroke font, a f
 helpers). Autosort hangs the picture on the assignment as an image it owns (`generated` on
 `signup_images`), **drawn once and then left alone** (Sérgio, 2026-12-20): a later run keeps the
 picture that is there, whoever is in the groups by then, so a sign-off changes the lines but not
-the picture. Take the picture off the assignment and run Autosort again for a new one. The images
-an officer uploaded are left where they are, and a drawn one doesn't count towards their four. A line can be `discordOnly`, which keeps it out of the raid
+the picture. **Redraw map** on the assignment draws it again (`POST
+…/assignments/:id/map`) — from the assignment's **own lines**, not from the groups, so a tank
+swapped there by hand is the one on the picture: each spot takes whoever the line "Tank &lt;what is
+tanked&gt;" names first, and a spot with no such line is left off. The images an officer uploaded
+are left where they are, and a drawn one doesn't count towards their four. A line can be `discordOnly`, which keeps it out of the raid
 warning in game and out of what Raid Sort exports: what a picture says needn't be read out too.
 
 A line names the job, then who (Sérgio, 2026-12-16: less verbose). A dispel's debuff is said

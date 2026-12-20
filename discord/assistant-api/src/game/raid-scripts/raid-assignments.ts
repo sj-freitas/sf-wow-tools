@@ -102,6 +102,42 @@ function named(lines: readonly ScriptLine[]): AssignmentLine[] {
   );
 }
 
+/** The `map` assignments a boss has, if the raid has that boss. */
+const mapsOf = (raid: RaidConfig, bossName: string) => {
+  const boss = (raid.bosses ?? []).find(
+    (candidate) => raidKey(candidate.name) === raidKey(bossName),
+  );
+  return (boss?.assignments ?? []).filter(
+    (use): use is Extract<ScriptUse, { script: 'map' }> => use.script === 'map',
+  );
+};
+
+/** Whether this raid's boss has a picture at all: whether Redraw is worth offering. */
+export const bossHasMap = (raid: RaidConfig, bossName: string): boolean =>
+  mapsOf(raid, bossName).length > 0;
+
+/**
+ * The pictures a boss wants, with a name on each spot taken from `nameOn` rather than from the
+ * groups: the Redraw on an assignment, which reads its own lines, so a tank swapped there by hand
+ * is the one drawn. A spot `nameOn` has nobody for is left off.
+ */
+export function mapsFromNames(
+  raid: RaidConfig,
+  bossName: string,
+  nameOn: (target: string) => string | null,
+): PlannedMap[] {
+  return mapsOf(raid, bossName)
+    .map((use) => ({
+      image: use.image,
+      ...(use.size === undefined ? {} : { size: use.size }),
+      labels: use.spots.flatMap((spot) => {
+        const name = nameOn(spot.target);
+        return name ? [{ x: spot.x, y: spot.y, name, marker: spot.marker ?? null }] : [];
+      }),
+    }))
+    .filter((map) => map.labels.length > 0);
+}
+
 /**
  * Runs the raid's scripts on who is in the groups (in group and slot order), with the version's
  * rules on who removes and interrupts what (`rules`: its `cures`, `cureTotems`, `interrupts`).

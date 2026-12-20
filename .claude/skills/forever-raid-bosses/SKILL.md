@@ -137,9 +137,9 @@ Anything else: ask, then add a script if it needs one (README: "Adding a script"
 A **map** is a picture of the fight in `discord/assistant-api/src/game/forever/maps/`, and the
 spots' `x` and `y` are that picture's own pixels, from its top left. Autosort draws each tank's
 name on their spot and puts the picture under the boss's post in Discord. It is drawn once and
-then left as it is: take it off the assignment and run Autosort again for a new one. A marker
-the version has no icon for in `raid-markers/` is left off the picture; the line still names
-it.
+then left as it is; **Redraw map** on the assignment draws it again from that assignment's own
+lines, so switching who is on a line changes who is on the picture. A marker the version has no
+icon for in `raid-markers/` is left off the picture; the line still names it.
 
 ## Applying it
 

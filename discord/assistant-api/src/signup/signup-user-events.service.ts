@@ -7,6 +7,8 @@ import {
 import type { Prisma, SignupStatus } from '@prisma/client';
 import { DateTime } from 'luxon';
 import { formatCharacterName } from '../characters/character-name';
+import { getGame } from '../game/games';
+import { bossHasMap, raidOf } from '../game/raid-scripts/raid-assignments';
 import { timezoneOfRegion } from '../config/regions';
 import { PrismaService } from '../database/prisma.service';
 import { RealtimeService } from '../realtime/realtime.service';
@@ -249,6 +251,8 @@ export class SignupUserEventsService {
     ]);
     const mine = event.entries.find((entry) => entry.discordUserId === user.discordId);
     const serverTime = timezoneOfRegion(guild.region);
+    // Which bosses have a picture Autosort can draw: those assignments offer Redraw.
+    const raid = raidOf(getGame(guild.gameVersion)?.raids, event.location, event.title);
     return {
       id: event.id,
       kind: event.kind,
@@ -347,6 +351,9 @@ export class SignupUserEventsService {
         mentions: assignment.mentions,
         marker: isMarker(assignment.marker) ? assignment.marker : null,
         imageIds: assignment.images.map((image) => image.id),
+        // Whether the fight's map can be drawn again from this assignment's own lines.
+        canRedrawMap:
+          raid !== null && assignment.scope === 'BOSS' && bossHasMap(raid, assignment.scopeLabel),
         postUrl: assignment.messageId
           ? messageUrl(event.serverId, event.channelId, assignment.messageId)
           : null,

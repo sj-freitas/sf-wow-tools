@@ -157,6 +157,11 @@ export interface Assignment {
   /** The raid marker after its name in the raid warning ("[Totems] {square}"); null for none. */
   marker: Marker | null;
   imageIds: string[];
+  /**
+   * Whether this boss has a map Autosort can draw (the raid's config), so the assignment offers
+   * **Redraw map**: the fight's picture, drawn again from the assignment's own lines.
+   */
+  canRedrawMap: boolean;
   /** Its message in Discord; null when not posted. */
   postUrl: string | null;
   pluginKey: string | null;
@@ -618,6 +623,16 @@ export const deleteAssignment = (
   eventId: string,
   assignmentId: string,
 ): Promise<void> => request('DELETE', `${ev(guildId, eventId)}/assignments/${assignmentId}`);
+
+/**
+ * Draws the boss's map again from the assignment's own lines, so a tank swapped there by hand is
+ * the one on the picture, and replaces the one drawn before (`canRedrawMap`).
+ */
+export const redrawAssignmentMap = (
+  guildId: string,
+  eventId: string,
+  assignmentId: string,
+): Promise<void> => request('POST', `${ev(guildId, eventId)}/assignments/${assignmentId}/map`);
 
 export const reorderAssignments = (
   guildId: string,
