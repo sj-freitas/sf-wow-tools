@@ -29,19 +29,23 @@ describe('drawing what a map assignment asked for', () => {
     return plan.assignments.find((a) => a.scopeLabel === 'Council of Thorns')!;
   };
 
+  // Drawing the whole 1200x675 map costs about a second, and the test files run side by side:
+  // one drawing, read by every check here. That the drawing is the same every time, and what it
+  // puts on a plate, are checked on a small picture in `images/images.spec.ts`.
+  const png = drawPlannedMap('Forever', thorns().maps[0]);
+
   it("draws the Council's four tanks onto Forever's map", () => {
-    const [plan] = thorns().maps;
-    const png = drawPlannedMap('Forever', plan);
     assert.ok(png, 'the map should be drawn');
     const drawn = decodePng(png);
     assert.equal(drawn.width, 1200);
     assert.equal(drawn.height, 675);
-    // Each spot is darkened by its plate, and the map away from them is left as it was.
+    // Each spot is darkened by its plate, and the map away from them is left as it was. Read
+    // just inside the plate's top edge: its middle is the marker's icon or a letter.
     const rgb = (image: { data: Uint8ClampedArray }, x: number, y: number) => [
       ...image.data.slice((y * 1200 + x) * 4, (y * 1200 + x) * 4 + 3),
     ];
-    for (const { x, y } of plan.labels) {
-      const [red, green, blue] = rgb(drawn, x, y);
+    for (const { x, y } of thorns().maps[0].labels) {
+      const [red, green, blue] = rgb(drawn, x, y - 18);
       assert.ok(
         red + green + blue < 500,
         `the plate at ${String(x)},${String(y)} should darken the map`,
@@ -51,11 +55,8 @@ describe('drawing what a map assignment asked for', () => {
     assert.deepEqual(rgb(drawn, 1150, 350), rgb(map, 1150, 350));
   });
 
-  it('is small enough to send to Discord, and the same every time', () => {
-    const [plan] = thorns().maps;
-    const once = drawPlannedMap('Forever', plan)!;
-    assert.ok(once.length < 2 * 1024 * 1024, `${String(once.length)} bytes is too big for a post`);
-    assert.ok(once.equals(drawPlannedMap('Forever', plan)!));
+  it('is small enough to send to Discord', () => {
+    assert.ok(png!.length < 2 * 1024 * 1024, `${String(png!.length)} bytes is too big for a post`);
   });
 
   it('has nothing to draw for a map the version hasn’t', () => {
