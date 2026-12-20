@@ -54,8 +54,10 @@ each spot on it, in the map's own pixels. The plan is plain data; `map-drawing.t
 PNG from the version's `maps/` folder (`../maps.ts`) and its marker icons, with nothing but
 Node's zlib behind it (`../images/`: a PNG reader and writer, a stroke font, a few drawing
 helpers). Autosort hangs the picture on the assignment as an image it owns (`generated` on
-`signup_images`), drawn again on every run and removed with the one before; the images an officer
-uploaded are left where they are. A line can be `discordOnly`, which keeps it out of the raid
+`signup_images`), **drawn once and then left alone** (Sérgio, 2026-12-20): a later run keeps the
+picture that is there, whoever is in the groups by then, so a sign-off changes the lines but not
+the picture. Take the picture off the assignment and run Autosort again for a new one. The images
+an officer uploaded are left where they are, and a drawn one doesn't count towards their four. A line can be `discordOnly`, which keeps it out of the raid
 warning in game and out of what Raid Sort exports: what a picture says needn't be read out too.
 
 A line names the job, then who (Sérgio, 2026-12-16: less verbose). A dispel's debuff is said

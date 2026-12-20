@@ -339,7 +339,26 @@ describe('a raid’s assignments (Autosort runs the raid’s scripts)', () => {
     );
   });
 
-  it('draws the map a boss asked for, keeps the officer’s own images, and drops the old map', async () => {
+  /** A boss whose assignment asks for Forever's Council of Thorns map. */
+  const withMap = (name: string) => ({
+    ...planned(name),
+    maps: [
+      {
+        image: 'council-of-thorns.png',
+        size: 24,
+        labels: [{ x: 383, y: 512, name: 'Shivan Darkwhisp', marker: 'DIAMOND' as const }],
+      },
+    ],
+  });
+
+  it('draws the map a boss asked for the first time it writes the assignment', async () => {
+    await service.saveRaidAssignments(EVENT, [withMap('thorns')], false, 1, 'Forever');
+    assert.equal(images.length, 1);
+    assert.equal(images[0].generated, true);
+    assert.ok(images[0].size > 1000, 'the drawn map should have something in it');
+  });
+
+  it('leaves the picture it drew before alone, and the officer’s own images with it', async () => {
     const previous = raidRow('thorns', false);
     const before: Image[] = [
       { id: 'aaaaaaaa-0000-4000-8000-000000000000', assignmentId: 'thorns', generated: true },
@@ -348,37 +367,37 @@ describe('a raid’s assignments (Autosort runs the raid’s scripts)', () => {
     images.push(...before);
     previous.images = before.map(({ id, generated }) => ({ id, generated }));
     rows.push(previous);
-    const withMap = {
-      ...planned('thorns'),
-      maps: [
-        {
-          image: 'council-of-thorns.png',
-          size: 24,
-          labels: [{ x: 383, y: 512, name: 'Shivan Darkwhisp', marker: 'DIAMOND' as const }],
-        },
-      ],
-    };
-    await service.saveRaidAssignments(EVENT, [withMap], false, 1, 'Forever');
-    // The map this run drew, and the officer's own image; the map from the run before has gone.
+    await service.saveRaidAssignments(EVENT, [withMap('thorns')], false, 1, 'Forever');
+    // Nothing drawn again, nothing removed: both are still on the assignment.
     assert.deepEqual(
-      images.map((image) => [image.generated, image.assignmentId]),
-      [
-        [false, 'thorns'],
-        [true, 'thorns'],
-      ],
-    );
-    assert.ok(
-      images.find((image) => image.generated)!.size > 1000,
-      'the drawn map should have something in it',
+      images.map((image) => [image.id, image.assignmentId]),
+      before.map((image) => [image.id, 'thorns']),
     );
   });
 
+  it('drops the picture when the boss no longer asks for a map', async () => {
+    const previous = raidRow('thorns', false);
+    images.push({
+      id: 'aaaaaaaa-0000-4000-8000-000000000000',
+      assignmentId: 'thorns',
+      generated: true,
+      size: 10,
+    });
+    previous.images = [{ id: 'aaaaaaaa-0000-4000-8000-000000000000', generated: true }];
+    rows.push(previous);
+    await service.saveRaidAssignments(EVENT, [planned('thorns')], false, 1, 'Forever');
+    assert.deepEqual(images, []);
+  });
+
+  // Which is how a new picture is asked for: take the old one off and run Autosort again.
+  it('draws one for an assignment that has no picture on it', async () => {
+    rows.push(raidRow('thorns', false));
+    await service.saveRaidAssignments(EVENT, [withMap('thorns')], false, 1, 'Forever');
+    assert.equal(images.length, 1);
+  });
+
   it('draws nothing when the event’s guild is on a version without that map', async () => {
-    const withMap = {
-      ...planned('thorns'),
-      maps: [{ image: 'council-of-thorns.png', labels: [{ x: 1, y: 1, name: 'A', marker: null }] }],
-    };
-    await service.saveRaidAssignments(EVENT, [withMap], false, 1, 'Nowhere');
+    await service.saveRaidAssignments(EVENT, [withMap('thorns')], false, 1, 'Nowhere');
     assert.deepEqual(images, []);
   });
 

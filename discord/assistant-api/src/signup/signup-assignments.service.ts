@@ -394,8 +394,9 @@ export class SignupAssignmentsService {
   /**
    * Draws the pictures a boss's `map` assignments asked for (the fight's map with the tanks'
    * names on their spots) and keeps them as images of the event, ready to be hung on the
-   * assignment. Returns their ids, in the order they were planned. A map that can't be drawn is
-   * left out rather than failing Autosort: the lines still say who tanks what.
+   * assignment. Returns their ids, in the order they were planned. Only ever called for an
+   * assignment that has no picture yet. A map that can't be drawn is left out rather than
+   * failing Autosort: the lines still say who tanks what.
    */
   private async drawMaps(
     eventId: string,
@@ -457,7 +458,12 @@ export class SignupAssignmentsService {
       }
       const uploaded = (previous?.images ?? []).filter((image) => !image.generated);
       const drawnBefore = (previous?.images ?? []).filter((image) => image.generated);
-      const drawn = await this.drawMaps(event.id, assignment, gameVersion);
+      // Drawn once and left alone (Sérgio, 2026-12-20): a later run keeps the picture that is
+      // there, whoever is in the groups by then. Remove it on the assignment and run Autosort
+      // again for a new one. One for a map the boss no longer asks for goes.
+      const keptMaps = assignment.maps.length > 0 ? drawnBefore.map((image) => image.id) : [];
+      const drawn =
+        keptMaps.length > 0 ? keptMaps : await this.drawMaps(event.id, assignment, gameVersion);
       await this.saveOwned(event, assignment.key as `${typeof RAID_ASSIGNMENT_PREFIX}${string}`, {
         team,
         scope: assignment.scope,
@@ -471,9 +477,10 @@ export class SignupAssignmentsService {
         // The map this run drew comes first, then whatever the organiser put there.
         imageIds: [...drawn, ...uploaded.map((image) => image.id)],
       });
-      if (drawnBefore.length > 0) {
+      const gone = drawnBefore.filter((image) => !drawn.includes(image.id));
+      if (gone.length > 0) {
         await this.prisma.signupImage.deleteMany({
-          where: { id: { in: drawnBefore.map((image) => image.id) } },
+          where: { id: { in: gone.map((image) => image.id) } },
         });
       }
       written++;

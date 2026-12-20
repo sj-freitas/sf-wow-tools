@@ -27,21 +27,15 @@ function markerPng(gameVersion: string, marker: string): Buffer | null {
 
 /**
  * The picture a planned map asks for, or null when the version hasn't that map (its raid config
- * is checked at start-up, so this only happens if the file went missing since). A marker without
- * an icon is written before the name instead ("Circle Shivan Darkwhisp").
+ * is checked at start-up, so this only happens if the file went missing since). A marker the
+ * version has no icon for is simply not drawn; the assignment's line still names it.
  */
 export function drawPlannedMap(gameVersion: string, plan: PlannedMap): Buffer | null {
   const file = fightMapFile(gameVersion, plan.image);
   if (!file) return null;
   const labels: MapLabel[] = plan.labels.map((label) => {
     const icon = label.marker ? markerPng(gameVersion, label.marker) : null;
-    return {
-      x: label.x,
-      y: label.y,
-      name: label.name,
-      ...(icon ? { markerIcon: icon } : {}),
-      ...(label.marker && !icon ? { markerLabel: MARKER_LABELS[label.marker] } : {}),
-    };
+    return { x: label.x, y: label.y, name: label.name, ...(icon ? { markerIcon: icon } : {}) };
   });
   return drawFightMap({ base: mapBitmap(file), labels, ...(plan.size ? { size: plan.size } : {}) });
 }

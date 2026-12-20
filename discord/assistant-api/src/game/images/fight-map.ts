@@ -17,10 +17,8 @@ export interface MapLabel {
   y: number;
   /** Who is on the spot, as it is written ("Shivan Darkwhisp"); drawn in capitals. */
   name: string;
-  /** Its raid marker's icon, as a PNG, drawn before the name. */
+  /** Its raid marker's icon, as a PNG, drawn before the name. A marker without one is left off. */
   markerIcon?: Buffer;
-  /** Said before the name where the marker has no icon: "Diamond Shivan Darkwhisp". */
-  markerLabel?: string;
 }
 
 export interface FightMapOptions {
@@ -52,14 +50,13 @@ export const DEFAULT_LABEL_SIZE = 30;
  * The map as a PNG, with each label on its spot: a dark plate with rounded corners, the raid
  * marker's icon if it has one, and the name in capitals. A plate is centred on its spot and
  * nudged back inside the picture if it would hang over an edge, so a spot near the bottom still
- * reads.
+ * reads. A marker the version has no icon for is left off the picture rather than spelled out:
+ * the word on its own says nothing on a map (Sérgio, 2026-12-20).
  */
 export function drawFightMap({ base, labels, size = DEFAULT_LABEL_SIZE }: FightMapOptions): Buffer {
   const image = Buffer.isBuffer(base) ? decodePng(base) : copyOf(base);
   for (const label of labels) {
-    const name = plainCapitals(
-      label.markerLabel ? `${label.markerLabel} ${label.name}` : label.name,
-    );
+    const name = plainCapitals(label.name);
     const icon = label.markerIcon ? decodePng(label.markerIcon) : null;
     const iconSize = icon ? Math.round(size * 1.25) : 0;
     const nameWidth = textWidth(name, size);

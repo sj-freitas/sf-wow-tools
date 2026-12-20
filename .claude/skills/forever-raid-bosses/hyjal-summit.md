@@ -191,7 +191,10 @@ Assignments:
   - Baelin is written first, so he gets the raid's **main tank** — its first tank, by group and
     place. Nothing tells the API which tank is the beefy one: put them first in group 1.
   - The names are drawn on the map, and the lines are Discord's alone: the raid warning in game
-    doesn't repeat them.
+    doesn't repeat them. The picture is drawn once and kept, so a sign-off changes the lines but
+    not the picture; take it off the assignment and run Autosort again for a new one.
+  - Circle has no icon in `raid-markers/` yet (GA-155), so Mave's tank has no marker on the
+    picture until there is one. Its line still says Circle.
 - With only 3 tanks, the fourth spot goes to someone in the raid whose character tanks, and
   Autosort says who in its note (Sérgio, 2026-12-20: "If the raid has only 3 tanks, promote
   someone with the tank offspec in that raid group"). Never a healer.

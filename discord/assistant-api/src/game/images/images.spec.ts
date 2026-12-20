@@ -198,7 +198,7 @@ describe('a fight map', () => {
     assert.ok(Math.max(...plate) > 200, 'the name should be drawn pale on the plate');
   });
 
-  it('puts the marker’s icon before the name, and its name when it has no icon', () => {
+  it('puts the marker’s icon before the name', () => {
     const withIcon = drawFightMap({
       base,
       labels: [{ x: 150, y: 60, name: 'Shivan', markerIcon: marker }],
@@ -211,13 +211,9 @@ describe('a fight map', () => {
       if (drawn.data[i] > 200 && drawn.data[i + 1] < 60) red++;
     }
     assert.ok(red > 100, `the marker should be drawn, found ${String(red)} of its pixels`);
-    // Without an icon the marker is said in words, so the plate is wider.
-    const named = drawFightMap({
-      base,
-      labels: [{ x: 150, y: 60, name: 'Shivan', markerLabel: 'Circle' }],
-      size: 20,
-    });
-    assert.ok(named.length !== withIcon.length);
+    // A marker with no icon leaves the plate as the name alone: no word stands in for it.
+    const plain = drawFightMap({ base, labels: [{ x: 150, y: 60, name: 'Shivan' }], size: 20 });
+    assert.ok(plain.length < withIcon.length);
   });
 
   it('keeps a plate inside the picture when its spot is at the edge', () => {
