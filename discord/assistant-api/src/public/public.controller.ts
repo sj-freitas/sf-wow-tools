@@ -77,13 +77,21 @@ export class PublicController {
     this.sendIcon(res, roleIcon(gameVersion, role));
   }
 
+  /**
+   * An icon is kept by the browser for a day; a missing one is never kept, so an icon added later
+   * (Circle.png came after the other markers) shows at once instead of a day-old 404.
+   */
   private sendIcon(res: Response, icon: ReturnType<typeof classIcon>): void {
-    res.set('Cache-Control', 'public, max-age=86400');
     if (!icon) {
+      res.set('Cache-Control', 'no-store');
       res.status(HttpStatus.NOT_FOUND).json({ message: 'No icon' });
       return;
     }
-    res.set({ 'Content-Type': icon.contentType, 'X-Content-Type-Options': 'nosniff' });
+    res.set({
+      'Cache-Control': 'public, max-age=86400',
+      'Content-Type': icon.contentType,
+      'X-Content-Type-Options': 'nosniff',
+    });
     res.sendFile(icon.file);
   }
 }

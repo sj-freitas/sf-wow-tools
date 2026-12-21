@@ -72,3 +72,41 @@ describe('PublicController.discordProfile', () => {
     }
   });
 });
+
+describe('PublicController icons', () => {
+  const response = () => {
+    const sent: { status?: number; headers: Record<string, string>; file?: string } = {
+      headers: {},
+    };
+    const res = {
+      set: (name: string | Record<string, string>, value?: string) => {
+        Object.assign(sent.headers, typeof name === 'string' ? { [name]: value } : name);
+      },
+      status: (code: number) => {
+        sent.status = code;
+        return { json: () => undefined };
+      },
+      sendFile: (file: string) => {
+        sent.file = file;
+      },
+    };
+    return { res: res as never, sent };
+  };
+  const controller = () => new PublicController(config({ DISCORD_APPLICATION_ID: 'app' }));
+
+  it('lets the browser keep a marker icon for a day', () => {
+    const { res, sent } = response();
+    controller().markerIcon('Forever', 'Circle', res);
+    assert.equal(sent.status, undefined);
+    assert.match(sent.file ?? '', /raid-markers[\\/]Circle\.png$/);
+    assert.equal(sent.headers['Cache-Control'], 'public, max-age=86400');
+    assert.equal(sent.headers['Content-Type'], 'image/png');
+  });
+
+  it('never lets it keep a missing one, so an icon added later shows at once', () => {
+    const { res, sent } = response();
+    controller().markerIcon('Forever', 'Nothing', res);
+    assert.equal(sent.status, 404);
+    assert.equal(sent.headers['Cache-Control'], 'no-store');
+  });
+});
