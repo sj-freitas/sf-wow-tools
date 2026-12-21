@@ -77,6 +77,7 @@ under the other. `ink` is the colour: light on a dark picture, dark on a light o
 | `target` | What the line is about: "Baelin Ashleaf" |
 | `x`, `y`, `align`, `room` | Where the names go on the picture; `y` is the first one's baseline |
 | `marker`, `markers` | The line's raid marker; `markers` for a spot that covers two bosses |
+| `marks` | The mobs those markers go on **in game**, by the name the game gives them: Raid Sort puts them there when the message is posted (`addonExport.ts` carries them) |
 | `category` | The `###` heading its line sits under in Discord ("Tank assignments") |
 | `subject`, `verb` | How it reads there: "**Baelin** tanked by @a". Without a `verb` the line stays plain |
 | `task` | What the line says in game and in the backoffice; "Tank `<target>`" when left out |

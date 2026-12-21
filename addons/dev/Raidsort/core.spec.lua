@@ -112,6 +112,45 @@ it("can't run code from the pasted text", function()
     fails("{ { os.exit() } }", "isn't a Lua table")
 end)
 
+it("reads a message's marks, and refuses one that names no marker", function()
+    local setup = assert(Core.read([[{ { "Me" }, messages = { { title = "Council", lines = { "x" },
+        marks = { { name = "Baelin Ashleaf", mark = "DIAMOND" }, { name = " Mave Whisperwind ", mark = "circle" },
+                  { name = "Baelin Ashleaf", mark = "skull" } } } } }]]))
+    local marks = setup.messages[1].marks
+    eq(#marks, 2, "the same mob twice keeps the first marker")
+    eq(marks[1].name, "Baelin Ashleaf")
+    eq(marks[1].mark, 3, "diamond")
+    eq(marks[2].name, "Mave Whisperwind", "trimmed")
+    eq(marks[2].mark, 2, "circle")
+    fails('{ { "Me" }, messages = { { title = "C", lines = { "x" }, marks = { { name = "B", mark = "banana" } } } } }',
+        "has no raid marker")
+    fails('{ { "Me" }, messages = { { title = "C", lines = { "x" }, marks = { { mark = "skull" } } } } }',
+        "has no name")
+    fails('{ { "Me" }, messages = { { title = "C", lines = { "x" }, marks = "skull" } } }',
+        "marks must be a list")
+end)
+
+it("plans which units to mark, leaves the ones already right, and says what is missing", function()
+    local marks = { { name = "Baelin Ashleaf", mark = 3 }, { name = "Mave Whisperwind", mark = 2 } }
+    local plan = Core.markPlan(marks, {
+        { unit = "target", name = "baelin ashleaf", mark = 8 },
+        { unit = "nameplate1", name = "Someone Else" },
+    })
+    eq(#plan.actions, 1, "one to mark")
+    eq(plan.actions[1].unit, "target")
+    eq(plan.actions[1].mark, 3)
+    eq(#plan.missing, 1)
+    eq(plan.missing[1], "Mave Whisperwind")
+
+    -- Already carrying it: nothing to do, and it is still not missing.
+    local done = Core.markPlan(marks, {
+        { unit = "target", name = "Baelin Ashleaf", mark = 3 },
+        { unit = "nameplate2", name = "Mave Whisperwind", mark = 2 },
+    })
+    eq(#done.actions, 0, "nothing to change")
+    eq(#done.missing, 0, "both in sight")
+end)
+
 it("reads Guild Assistant's export (export.fixture.lua, written by the backoffice's addonExport.ts)", function()
     local setup = assert(Core.read(read("dev/Raidsort/export.fixture.lua")))
     eq(setup.event, "Molten Core", "event")
@@ -144,6 +183,11 @@ it("reads Guild Assistant's export (export.fixture.lua, written by the backoffic
         "[Totems] {square} Windfury Totem: Tearyn / Grace of Air Totem - raid: Dark Shivan")
     eq(setup.messages[2].title, "Ragnaros: Tanks")
     eq(setup.messages[2].lines[1], "[Ragnaros] Tank {skull}: Wwolf Test, On The Bench")
+    -- The boss its marker goes on in game when the message is posted.
+    eq(#setup.messages[2].marks, 1, "marks")
+    eq(setup.messages[2].marks[1].name, "Ragnaros")
+    eq(setup.messages[2].marks[1].mark, 8, "skull")
+    eq(setup.messages[1].marks, nil, "a message with no marks has none")
 end)
 
 -- Messages (raid warnings) ----------------------------------------------------------------------

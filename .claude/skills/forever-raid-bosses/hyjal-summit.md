@@ -305,6 +305,9 @@ Assignments (the map and its pairs rewritten 2026-12-21):
 - **Said in game too** (2026-12-21): each member's sentence is its own raid warning,
   `{diamond} Baelin tanked by Shivan Darkwhisp healed by Cassian Sanctiel`. Elder Minderel's and
   Nythus' pictures are still Discord's alone. _(open: whether he wants theirs in game as well.)_
+- **The markers go on the bosses in game** (2026-12-21): pressing the Council's button in Raid
+  Sort marks **Baelin Ashleaf** {Diamond}, **Elder Sendariel** {Triangle}, **Mave Whisperwind**
+  {Circle} and **Lady Starsong** {Star} — the names the game gives them, which he confirmed.
 - Dispel magic: Moonfire. _(Wowhead: magic)_ — Starsong's, and her healer is the one who takes it.
 - Cure poison: Mass Insect Swarm.
 

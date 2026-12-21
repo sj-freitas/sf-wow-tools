@@ -29,7 +29,6 @@ function GetRaidRosterInfo(i)
     local m = raid[i]
     if m then return m.name, m.rank, m.group end
 end
-function GetRaidTargetIndex() return nil end
 function GetPartyAssignment() return false end
 function GetLootMethod() return "group" end
 -- Group roles: what the raid frames show (NONE until someone sets one), and setting them.
@@ -61,7 +60,15 @@ function SetLootMethod(method, name) calls[#calls + 1] = "SetLootMethod:" .. met
 local clock = 0
 function GetServerTime() return clock end
 function date(format, at) return ("%s@%d"):format(format, at) end
-function UnitName() return raid[1] and raid[1].name end
+-- What the client can see around the player: a unit token -> its name and the marker on it.
+-- `nearby` is set by the tests that mark bosses; otherwise there is nothing but the player.
+nearby = {}
+function UnitName(unit)
+    if nearby[unit] then return nearby[unit].name end
+    return raid[1] and raid[1].name
+end
+function UnitExists(unit) return nearby[unit] ~= nil end
+function GetRaidTargetIndex(unit) return nearby[unit] and nearby[unit].mark or nil end
 -- The chat: what was sent ("CHANNEL:text"), and whether the client has it locked (an encounter).
 local chat, lockdown = {}, false
 function SendChatMessage(text, channel) chat[#chat + 1] = channel .. ":" .. text end
@@ -297,6 +304,48 @@ it("without lead or assist, posts in raid chat and says why", function()
     runGame()
     assert(chat[1] == "RAID:[Totems] {square} Windfury Totem: Me", "got " .. tostring(chat[1]))
     has(printed, "a raid warning needs lead or assist")
+end)
+
+local WITH_MARKS = [[{ { "Me" }, messages = { { title = "Council of Thorns: Tanks",
+    lines = { "{diamond} Baelin tanked by Me" },
+    marks = { { name = "Baelin Ashleaf", mark = "diamond" }, { name = "Mave Whisperwind", mark = "circle" } } } } }]]
+
+it("puts the message's raid markers on the bosses it can see, and says which it can't", function()
+    reset({ { "Me", 1, 1 } })
+    chat, lockdown = {}, false
+    nearby = {
+        target = { name = "Baelin Ashleaf" },
+        nameplate3 = { name = "Someone Else" },
+    }
+    assert(Raid.post(assert(Core.read(WITH_MARKS)), 1))
+    has(calls, "SetRaidTarget:target,3")
+    has(printed, "Not in sight to mark: Mave Whisperwind")
+    nearby = {}
+end)
+
+it("leaves a boss that already carries its marker alone", function()
+    reset({ { "Me", 1, 1 } })
+    chat, lockdown, calls = {}, false, {}
+    nearby = {
+        target = { name = "Baelin Ashleaf", mark = 3 },
+        nameplate1 = { name = "Mave Whisperwind", mark = 8 },
+    }
+    assert(Raid.post(assert(Core.read(WITH_MARKS)), 1))
+    for _, call in ipairs(calls) do
+        assert(call ~= "SetRaidTarget:target,3", "Baelin already has the diamond")
+    end
+    has(calls, "SetRaidTarget:nameplate1,2")
+    nearby = {}
+end)
+
+it("doesn't mark without lead or assist in a raid", function()
+    reset({ { "Me", 1, 0 } })
+    chat, lockdown, calls = {}, false, {}
+    nearby = { target = { name = "Baelin Ashleaf" } }
+    assert(Raid.post(assert(Core.read(WITH_MARKS)), 1))
+    assert(#calls == 0, "marked anyway: " .. table.concat(calls, " | "))
+    has(printed, "Markers need lead or assist")
+    nearby = {}
 end)
 
 it("posts nothing while the chat is locked, or for a message the setup doesn't have", function()

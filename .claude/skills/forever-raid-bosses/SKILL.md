@@ -161,6 +161,7 @@ its README has the options):
 | Assigned for now: A, B (the raid's)               | the raid's `assign: ['A', 'B']`, in that order                             |
 | Fought two ways ("Council 3 tanks")               | the boss's `strategies: [{ name, assignments }, …]`, **the first the default**; what every way has in common stays in the boss's own `assignments`, which run after |
 | This spot wants a warrior tank                    | that tank spot's `prefer: [{ class: 'Warrior', role: 'TANK' }]` — the first free tank that matches; write it after the spot that wants the raid's first tank |
+| Mark the boss in game as well                     | that spot's `marks: [{ name: 'Baelin Ashleaf', marker: 'DIAMOND' }]` — the name the **game** gives the mob; Raid Sort puts the marker on when the message is posted |
 
 Anything else: ask, then add a script if it needs one (README: "Adding a script").
 

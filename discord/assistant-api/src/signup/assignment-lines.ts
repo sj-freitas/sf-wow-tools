@@ -32,6 +32,17 @@ export const MARKER_LABELS: Record<Marker, string> = {
   STAR: 'Star',
 };
 
+/** A mob to put a raid marker on in game: its name as the game gives it, and which marker. */
+export interface AssignmentMark {
+  name: string;
+  marker: Marker;
+}
+
+/** A mob's name is at most this long: the game's are far shorter. */
+export const MAX_MARK_NAME = 60;
+/** At most the eight markers, one mob each. */
+const MAX_MARKS_PER_LINE = 8;
+
 export type AssignmentTarget =
   { kind: 'marker'; marker: Marker } | { kind: 'player'; entryId: string } | null;
 
@@ -60,6 +71,13 @@ export interface AssignmentLine {
    */
   markers?: Marker[];
   /**
+   * The **mobs these raid markers go on in game**, by the name the game gives them ("Baelin
+   * Ashleaf"). Raid Sort puts them there when the assignment's button is pressed (Sérgio,
+   * 2026-12-21), so the raid sees the same marker on the boss as on the picture. Not the same as
+   * `markers`, which is only how the line reads.
+   */
+  marks?: AssignmentMark[];
+  /**
    * Said in Discord only, and left out of the raid warning in game (the backoffice's
    * `raidWarning.ts`). What a picture carries is Discord's alone: the `map` script writes the
    * tanks' names onto the fight's map and marks its lines this way, so the warning isn't filled
@@ -80,7 +98,7 @@ const MAX_MARKERS_PER_LINE = 4;
  * is stored exactly as it always was. */
 function parsePhrases(
   line: Record<string, unknown>,
-): Pick<AssignmentLine, 'category' | 'subject' | 'verb' | 'markers'> | string {
+): Pick<AssignmentLine, 'category' | 'subject' | 'verb' | 'markers' | 'marks'> | string {
   const phrase = (name: 'category' | 'subject' | 'verb'): string | null | string[] => {
     const value = line[name];
     if (value === undefined || value === null || value === '') return null;
@@ -91,7 +109,7 @@ function parsePhrases(
     }
     return trimmed === '' ? null : trimmed;
   };
-  const found: Pick<AssignmentLine, 'category' | 'subject' | 'verb' | 'markers'> = {};
+  const found: Pick<AssignmentLine, 'category' | 'subject' | 'verb' | 'markers' | 'marks'> = {};
   for (const name of ['category', 'subject', 'verb'] as const) {
     const value = phrase(name);
     if (Array.isArray(value)) return value[0];
@@ -104,6 +122,27 @@ function parsePhrases(
       return 'A line’s markers must be a list of raid markers.';
     }
     if (markers.length > 0) found.markers = markers;
+  }
+  if (line.marks !== undefined && line.marks !== null) {
+    if (!Array.isArray(line.marks) || line.marks.length > MAX_MARKS_PER_LINE) {
+      return 'A line’s marks must be the mobs its markers go on.';
+    }
+    const marks: AssignmentMark[] = [];
+    for (const raw of line.marks as unknown[]) {
+      const mark = raw as Partial<AssignmentMark> | null;
+      if (
+        !mark ||
+        typeof mark !== 'object' ||
+        typeof mark.name !== 'string' ||
+        mark.name.trim() === '' ||
+        mark.name.length > MAX_MARK_NAME ||
+        !isMarker(mark.marker)
+      ) {
+        return 'A line’s marks must be the mobs its markers go on.';
+      }
+      marks.push({ name: mark.name.trim(), marker: mark.marker });
+    }
+    if (marks.length > 0) found.marks = marks;
   }
   return found;
 }
@@ -359,6 +398,7 @@ export function remapLines(
       ...(line.subject === undefined ? {} : { subject: line.subject }),
       ...(line.verb === undefined ? {} : { verb: line.verb }),
       ...(line.markers === undefined ? {} : { markers: [...line.markers] }),
+      ...(line.marks === undefined ? {} : { marks: line.marks.map((mark) => ({ ...mark })) }),
       ...onlyDiscord(line.discordOnly),
     });
   }

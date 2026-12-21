@@ -1,5 +1,10 @@
 import type { Role } from '@prisma/client';
-import { isMarker, type AssignmentLine, type Marker } from '../../signup/assignment-lines';
+import {
+  isMarker,
+  type AssignmentLine,
+  type AssignmentMark,
+  type Marker,
+} from '../../signup/assignment-lines';
 // Types only, so a script still gives back nothing but plain data: how a name sits on a map.
 import type { MapInk } from '../images/fight-map';
 import type { TextAlign } from '../images/text';
@@ -151,6 +156,12 @@ export interface MapSpot {
    * Council fought with three tanks has one tank on Sendariel and Mave both.
    */
   markers?: readonly Marker[];
+  /**
+   * The **mobs this spot's markers go on in game**, by the name the game gives them ("Baelin
+   * Ashleaf"), so Raid Sort can put them there when the assignment's button is pressed (Sérgio,
+   * 2026-12-21). Written out rather than guessed from `target`, which is often a place.
+   */
+  marks?: readonly AssignmentMark[];
   /** The `###` heading its line sits under in Discord ("Tank assignments"). */
   category?: string;
   /** The bold subject of the sentence there ("Baelin"); `target` when left out. */
@@ -558,6 +569,18 @@ const spotProblems = (value: unknown, i: number): string[] => {
     (Array.isArray(spot.markers) && spot.markers.length > 0 && spot.markers.every(isMarker))
       ? []
       : [`${where}.markers must be a list of raid markers`]),
+    ...(spot.marks === undefined ||
+    (Array.isArray(spot.marks) &&
+      spot.marks.length > 0 &&
+      spot.marks.every(
+        (mark) =>
+          mark &&
+          typeof mark === 'object' &&
+          text((mark as AssignmentMark).name) &&
+          isMarker((mark as AssignmentMark).marker),
+      ))
+      ? []
+      : [`${where}.marks must be the mobs its markers go on, each a name and a marker`]),
     ...(['category', 'subject', 'verb', 'task'] as const).flatMap((name) =>
       spot[name] === undefined || (text(spot[name]) && spot[name].length <= MAX_TASK)
         ? []
@@ -683,6 +706,7 @@ const map: BaseScript<Extract<ScriptUse, { script: 'map' }>> = {
         ...(spot.category ? { category: spot.category } : {}),
         ...(spot.verb ? { subject: spot.subject ?? spot.target, verb: spot.verb } : {}),
         ...(spot.markers ? { markers: [...spot.markers] } : {}),
+        ...(spot.marks ? { marks: spot.marks.map((mark) => ({ ...mark })) } : {}),
         ...(inGame ? {} : { discordOnly: true as const }),
       });
       drawn.push({

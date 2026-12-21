@@ -151,6 +151,12 @@ export interface AssignmentLine {
   subject?: string;
   verb?: string;
   markers?: Marker[];
+  /**
+   * The mobs those raid markers go on **in game** ("Baelin Ashleaf"): Raid Sort puts them on when
+   * the assignment's message is posted, so the raid sees the same marker on the boss as on the
+   * fight's map (Sérgio, 2026-12-21).
+   */
+  marks?: { name: string; marker: Marker }[];
 }
 
 export interface Assignment {

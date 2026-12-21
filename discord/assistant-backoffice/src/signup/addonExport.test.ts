@@ -119,6 +119,8 @@ const INPUT: AddonExportInput = {
           entryIds: [WWOLF.id, BENCHED.id],
           task: 'Tank',
           target: { kind: 'marker', marker: 'SKULL' },
+          // The boss this line's marker goes on in game, for the addon to place.
+          marks: [{ name: 'Ragnaros', marker: 'SKULL' as const }],
         },
         { entryIds: ['gone'], task: '', target: null },
       ],

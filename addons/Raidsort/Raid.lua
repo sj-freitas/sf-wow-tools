@@ -268,9 +268,62 @@ function Raid.warningChannel()
     return nil
 end
 
+--- Every unit the client can see that could be a boss to mark: what is targeted, what the mouse
+--- is over, the nameplates where the client has them, and what everyone in the group is on.
+--- Each is `{ unit, name, mark }`, `mark` being the marker already on it. The same unit can be
+--- reached by two tokens; `Core.markPlan` marks one per mob, so that is harmless.
+local function unitsInSight()
+    local seen, tokens = {}, { "target", "mouseover", "focus" }
+    -- Nameplates: Classic has them as units, and a client that hasn't simply answers nothing.
+    for i = 1, 40 do tokens[#tokens + 1] = "nameplate" .. i end
+    if IsInRaid() then
+        for i = 1, 40 do tokens[#tokens + 1] = "raid" .. i .. "target" end
+    else
+        tokens[#tokens + 1] = "playertarget"
+        for i = 1, 4 do tokens[#tokens + 1] = "party" .. i .. "target" end
+    end
+    for _, unit in ipairs(tokens) do
+        if UnitExists and UnitExists(unit) then
+            local name = UnitName and UnitName(unit)
+            if name then
+                seen[#seen + 1] = {
+                    unit = unit,
+                    name = name,
+                    mark = GetRaidTargetIndex and GetRaidTargetIndex(unit) or nil,
+                }
+            end
+        end
+    end
+    return seen
+end
+
+--- Puts the message's raid markers on the bosses it names, out of what the client can see right
+--- now (`Core.markPlan`). Marking needs lead or assist in a raid, as the game has it. Says what
+--- it couldn't find, once, so a boss out of sight is not a silent miss. Gives back how many it
+--- marked.
+function Raid.mark(setup, index)
+    local message = setup and setup.messages and setup.messages[index]
+    local marks = message and message.marks
+    if not marks or #marks == 0 then return 0 end
+    if not SetRaidTarget then return 0 end
+    if IsInRaid() and not (UnitIsGroupLeader("player") or UnitIsGroupAssistant("player")) then
+        say("Markers need lead or assist, so %s wasn't marked.", message.title)
+        return 0
+    end
+    local plan = Core.markPlan(marks, unitsInSight())
+    local marked = 0
+    for _, action in ipairs(plan.actions) do
+        if pcall(SetRaidTarget, action.unit, action.mark) then marked = marked + 1 end
+    end
+    if #plan.missing > 0 then
+        say("Not in sight to mark: %s. Press it again once they are.", list(plan.missing))
+    end
+    return marked
+end
+
 --- Posts the setup's message number `index`: each of its lines, one after the other (its title
---- only names its button: Guild Assistant starts each line with what it is about). True when it
---- started posting.
+--- only names its button: Guild Assistant starts each line with what it is about), and puts its
+--- raid markers on the bosses it names. True when it started posting.
 function Raid.post(setup, index)
     local message = setup and setup.messages and setup.messages[index]
     if not message then
@@ -302,6 +355,7 @@ function Raid.post(setup, index)
         if queue[i + 1] then C_Timer.After(CHAT_GAP, sendNext) end
     end
     sendNext()
+    Raid.mark(setup, index)
     if channel ~= "RAID_WARNING" then
         say("Posted %s in %s chat: a raid warning needs lead or assist.", message.title,
             channel == "RAID" and "raid" or "party")
