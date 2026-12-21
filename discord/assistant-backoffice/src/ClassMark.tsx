@@ -18,11 +18,17 @@ export function ClassMark({
 }) {
   const colorOf = useClassColor(gameVersion);
   const src = className ? iconUrl(gameVersion, className) : '';
-  const { failed, onError } = useImageFailed(src);
+  const { src: showing, failed, onError } = useImageFailed(src);
   if (!className) return null;
   if (!failed) {
     return (
-      <img className="class-icon" src={src} alt={className} title={className} onError={onError} />
+      <img
+        className="class-icon"
+        src={showing}
+        alt={className}
+        title={className}
+        onError={onError}
+      />
     );
   }
   return (

@@ -79,11 +79,26 @@ export interface BossConfig {
   name: string;
   /**
    * What the setup's Autosort assigns for it, from the base scripts: written as one assignment
-   * "for the boss", its lines in this order. Left out: nothing (yet).
+   * "for the boss", its lines in this order. Left out: nothing (yet). With `strategies`, these
+   * are what every way of fighting it has in common, and they come after the strategy's own.
    */
   assignments?: readonly ScriptUse[];
+  /**
+   * The ways the guild fights it, when there is more than one — the Council of Thorns with four
+   * tanks or with three (Sérgio, 2026-12-21). **The first is the default**: Autosort uses it, and
+   * the backoffice offers the others on the assignment, which remembers the one it was made with.
+   */
+  strategies?: readonly BossStrategy[];
   /** Its raid marker, after its name in the raid warning ("[Kathris the Haunted] {diamond}"). */
   marker?: Marker;
+}
+
+/** One way of fighting a boss: its name, and what Autosort assigns when it is chosen. */
+export interface BossStrategy {
+  /** Short, and its own among the boss's: "4 tanks", "3 tanks". */
+  name: string;
+  /** Run before the boss's own `assignments`. */
+  assignments: readonly ScriptUse[];
 }
 
 /** For a raid's file: checks its type, nothing else (`gameConfigProblems` checks the rest). */
@@ -457,6 +472,7 @@ function raidProblems(raids: unknown): string[] {
         problems.push(`${name}, ${boss.name}: marker must be one of ${MARKERS.join(', ')}`);
       }
       problems.push(...assignmentProblems(boss.assignments, `${name}, ${boss.name}`));
+      problems.push(...strategyProblems(boss.strategies, `${name}, ${boss.name}`));
     });
     const { assign } = raid;
     if (assign !== undefined) {
@@ -472,6 +488,32 @@ function raidProblems(raids: unknown): string[] {
         }
       }
     }
+  });
+  return problems;
+}
+
+/** What is wrong with a boss's ways of being fought: each wants its own name and assignments. */
+function strategyProblems(strategies: unknown, where: string): string[] {
+  if (strategies === undefined) return [];
+  if (!Array.isArray(strategies) || strategies.length === 0) {
+    return [`${where}: strategies must be a list of ways to fight it`];
+  }
+  const problems: string[] = [];
+  const named = new Set<string>();
+  (strategies as (Partial<BossStrategy> | null)[]).forEach((strategy, i) => {
+    if (!strategy || typeof strategy !== 'object' || typeof strategy.name !== 'string') {
+      problems.push(`${where}: strategy ${i + 1} must have a name`);
+      return;
+    }
+    const key = strategy.name.trim().toLowerCase();
+    if (key === '') problems.push(`${where}: strategy ${i + 1} must have a name`);
+    else if (named.has(key)) problems.push(`${where}: strategy "${strategy.name}" is there twice`);
+    named.add(key);
+    if (!Array.isArray(strategy.assignments) || strategy.assignments.length === 0) {
+      problems.push(`${where}, ${strategy.name}: a strategy must assign something`);
+      return;
+    }
+    problems.push(...assignmentProblems(strategy.assignments, `${where}, ${strategy.name}`));
   });
   return problems;
 }
@@ -580,7 +622,10 @@ function taskClassProblems(raids: readonly unknown[], classes: unknown): string[
     const uses = [
       ...listed(raid.assignments),
       ...(Array.isArray(raid.bosses)
-        ? (raid.bosses as (BossConfig | null)[]).flatMap((boss) => listed(boss?.assignments))
+        ? (raid.bosses as (BossConfig | null)[]).flatMap((boss) => [
+            ...listed(boss?.assignments),
+            ...(boss?.strategies ?? []).flatMap((strategy) => listed(strategy.assignments)),
+          ])
         : []),
     ];
     return uses.flatMap((use): string[] =>

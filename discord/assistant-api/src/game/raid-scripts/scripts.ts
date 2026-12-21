@@ -168,6 +168,15 @@ export interface MapSpot {
    */
   want?: readonly Who[];
   /**
+   * On a **tank spot**, which tank it would rather have, best first: Mave Whisperwind wants a
+   * warrior, who can interrupt her Tranquility, and Elder Sendariel a druid, for the Treants
+   * (Sérgio, 2026-12-21). The first tank still free that matches takes it; with none the spot
+   * takes the next tank in order, as a spot with no preference does. Only the spots that say
+   * nothing are left to take what remains, so write the preferences after the spot that wants
+   * the raid's first tank.
+   */
+  prefer?: readonly Who[];
+  /**
    * A place, not a job: whoever is written here can still be given one on this boss. Where the
    * ranged stand is a place; tanking, healing and interrupting are jobs.
    */
@@ -262,6 +271,12 @@ export type ScriptUse = { title?: string } & (
       size?: number;
       /** Light names for a dark picture (the default), dark for a light one (Minderel's snow). */
       ink?: MapInk;
+      /**
+       * Another picture for when a spot has nobody on it: the Council fought with three tanks has
+       * one with a place for a fourth healer and one without (Sérgio, 2026-12-21, "difference is
+       * number of healers in the raid"). `task` is that spot's own.
+       */
+      imageWithout?: { task: string; image: string };
       /** Say its lines in the raid warning too, not in Discord alone. */
       inGame?: boolean;
     }
@@ -559,6 +574,10 @@ const spotProblems = (value: unknown, i: number): string[] => {
     (Array.isArray(spot.want) && spot.want.length > 0 && spot.want.every(isWho))
       ? []
       : [`${where}.want must be a list of classes, roles or attributes`]),
+    ...(spot.prefer === undefined ||
+    (Array.isArray(spot.prefer) && spot.prefer.length > 0 && spot.prefer.every(isWho))
+      ? []
+      : [`${where}.prefer must be a list of the tanks it would rather have`]),
   ];
 };
 
@@ -583,10 +602,17 @@ const ALIGNMENTS: readonly TextAlign[] = ['left', 'right', 'center'];
 const INKS: readonly MapInk[] = ['light', 'dark'];
 
 const map: BaseScript<Extract<ScriptUse, { script: 'map' }>> = {
-  options: ['image', 'spots', 'size', 'ink', 'inGame'],
+  options: ['image', 'spots', 'size', 'ink', 'inGame', 'imageWithout'],
   title: () => 'Tanks',
-  problems: ({ image, spots, size, ink, inGame }) => [
+  problems: ({ image, spots, size, ink, inGame, imageWithout }) => [
     ...(ink === undefined || INKS.includes(ink as MapInk) ? [] : ['ink must be light or dark']),
+    ...(imageWithout === undefined ||
+    (typeof imageWithout === 'object' &&
+      text((imageWithout as { task?: unknown }).task) &&
+      typeof (imageWithout as { image?: unknown }).image === 'string' &&
+      MAP_FILE.test((imageWithout as { image: string }).image))
+      ? []
+      : ['imageWithout must be a spot’s task and another .png']),
     ...(typeof image === 'string' && MAP_FILE.test(image)
       ? []
       : ['image must be a .png in the version’s maps folder']),
@@ -601,9 +627,9 @@ const map: BaseScript<Extract<ScriptUse, { script: 'map' }>> = {
       ? []
       : ['inGame must be true or false']),
   ],
-  run: ({ image, spots, size, ink, inGame }, { players, taken }) => {
+  run: ({ image, spots, size, ink, inGame, imageWithout }, { players, taken }) => {
     const availableTanks = tanksOf(players);
-    let tanksTaken = 0;
+    const tanksTaken = new Set<string>();
     const lines: ScriptLine[] = [];
     const drawn: PlannedMapSpot[] = [];
     const notes: string[] = [];
@@ -612,6 +638,10 @@ const map: BaseScript<Extract<ScriptUse, { script: 'map' }>> = {
     // Nobody does two jobs on this picture while anyone else can do the second.
     const used = new Set(taken ?? []);
     const shared: string[] = [];
+    // Nobody is written twice on one picture: the rule that someone with two jobs beats nobody
+    // is for the boss's other scripts, not for a second place on the same map. Without this, a
+    // raid with three healers would see its fourth healer's spot filled by one of the three.
+    const onMap = new Set<string>();
     const pickedFor = splitPools(spots, players, used);
 
     for (const spot of spots) {
@@ -622,17 +652,20 @@ const map: BaseScript<Extract<ScriptUse, { script: 'map' }>> = {
         picked.push(...share);
         if (picked.length === 0) unfilled.push(spotTask(spot));
       } else if (spot.want) {
-        picked.push(...pickWanted(players, spot.want, count, used));
+        const free = players.filter((player) => !onMap.has(player.entryId));
+        picked.push(...pickWanted(free, spot.want, count, used));
         if (picked.length === 0) unfilled.push(spotTask(spot));
       } else {
-        // A tank spot: the raid's tanks in the order the spots are written.
+        // A tank spot: the raid's tanks in the order the spots are written, except that a spot
+        // which says what it would rather have takes the first free tank that matches.
         for (let n = 0; n < count; n++) {
-          const tank = availableTanks[tanksTaken];
+          const free = availableTanks.filter((tank) => !tanksTaken.has(tank.player.entryId));
+          const tank = preferred(free, spot.prefer);
           if (!tank) {
             untanked.push(spot.target);
             break;
           }
-          tanksTaken++;
+          tanksTaken.add(tank.player.entryId);
           picked.push(tank.player);
           if (tank.flex) notes.push(flexNote(tank.player.name, `tanks ${spot.target}`));
         }
@@ -640,6 +673,7 @@ const map: BaseScript<Extract<ScriptUse, { script: 'map' }>> = {
       if (picked.length === 0) continue;
       for (const player of picked) {
         used.add(player.entryId);
+        onMap.add(player.entryId);
         if (spot.shared) shared.push(player.entryId);
       }
       lines.push({
@@ -661,13 +695,29 @@ const map: BaseScript<Extract<ScriptUse, { script: 'map' }>> = {
     }
     if (untanked.length > 0) notes.push(`Nobody to tank ${listed([...new Set(untanked)])}.`);
     if (unfilled.length > 0) notes.push(`Nobody for ${listed(unfilled)}.`);
+    // The other picture when the spot it names came out empty (one healer fewer).
+    const filled = new Set(lines.map((line) => line.task));
+    const picture = imageWithout && !filled.has(imageWithout.task) ? imageWithout.image : image;
     return {
       lines,
       notes,
-      maps: drawn.length > 0 ? [{ image, size, ...(ink ? { ink } : {}), spots: drawn }] : [],
+      maps:
+        drawn.length > 0 ? [{ image: picture, size, ...(ink ? { ink } : {}), spots: drawn }] : [],
       ...(shared.length > 0 ? { shared } : {}),
     };
   },
+};
+
+/** The first of these tanks that the spot would rather have, else simply the first of them. */
+const preferred = <T extends { player: RaidPlayer }>(
+  tanks: readonly T[],
+  prefer: readonly Who[] | undefined,
+): T | undefined => {
+  for (const who of prefer ?? []) {
+    const found = tanks.find((tank) => whoMatches(who, tank.player));
+    if (found) return found;
+  }
+  return tanks[0];
 };
 
 /**

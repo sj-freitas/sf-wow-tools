@@ -201,6 +201,7 @@ describe('a raid’s assignments (Autosort runs the raid’s scripts)', () => {
     scopeLabel: id,
     title: `Tanks for ${id}`,
     marker: null,
+    strategy: null,
     lines: [],
     maps: [],
   });

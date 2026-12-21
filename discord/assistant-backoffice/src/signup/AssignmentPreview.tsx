@@ -1,4 +1,5 @@
-import { Fragment } from 'react';
+import { Fragment, useState } from 'react';
+import { Lightbox } from '../Lightbox';
 import { AssignmentLineView, AssignmentSentence } from './AssignmentLineView';
 import { groupLines } from './assignmentLines';
 import { DiscordMarkdown } from './DiscordMarkdown';
@@ -43,6 +44,8 @@ export function AssignmentBody({
   view: PreviewView;
   imageUrls?: string[];
 }) {
+  // The picture being shown large, if any. A hook, so it is declared before the game view returns.
+  const [shown, setShown] = useState<string | null>(null);
   if (view === 'game') {
     const warnings = raidWarnings(assignment, entries);
     // Lines Autosort marked for Discord alone: say so, or they look as though they went missing.
@@ -111,12 +114,20 @@ export function AssignmentBody({
       {imageUrls.length > 0 && (
         <div className="assignment-images">
           {imageUrls.map((url) => (
-            <a key={url} href={url} target="_blank" rel="noreferrer">
+            <button
+              key={url}
+              type="button"
+              className="assignment-image"
+              title="Show it larger"
+              aria-label="Show the picture larger"
+              onClick={() => setShown(url)}
+            >
               <img src={url} alt="" />
-            </a>
+            </button>
           ))}
         </div>
       )}
+      {shown !== null && <Lightbox src={shown} onClose={() => setShown(null)} />}
     </>
   );
 }

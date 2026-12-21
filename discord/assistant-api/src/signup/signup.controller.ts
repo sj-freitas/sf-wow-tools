@@ -728,6 +728,26 @@ export class SignupController {
     await this.assignments.redrawMap(event, assignmentId, guild.gameVersion);
   }
 
+  /**
+   * Writes a boss's assignment again, fought another way ("3 tanks" on the Council of Thorns):
+   * Autosort's rules on the groups as they stand, and the picture of that way. The assignment
+   * remembers it, so a later Autosort run keeps it.
+   */
+  @Post('events/:eventId/assignments/:assignmentId/strategy')
+  async setAssignmentStrategy(
+    @Req() req: AuthenticatedRequest,
+    @Param('guildId') guildId: string,
+    @Param('eventId') eventId: string,
+    @Param('assignmentId') assignmentId: string,
+    @Body() body: Record<string, unknown>,
+  ): Promise<{ notes: string[] }> {
+    const { guild, event } = await this.eventContext(req, guildId, eventId, 'organize');
+    assertHasAssignments(event);
+    const strategy = typeof body.strategy === 'string' ? body.strategy : '';
+    if (strategy.trim() === '') throw new BadRequestException('Say which way to fight it.');
+    return this.assignments.applyStrategy(event, assignmentId, strategy, guild.gameVersion);
+  }
+
   /** Deletes the assignment, and its message if it is posted. */
   @Delete('events/:eventId/assignments/:assignmentId')
   @HttpCode(HttpStatus.NO_CONTENT)

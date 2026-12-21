@@ -2631,6 +2631,62 @@ label.btn.disabled {
 }
 
 /* ---- drawer: a panel sliding in from the side (Drawer.tsx) ---- */
+/* One picture over the page, as large as the window allows (Lightbox.tsx). */
+.lightbox-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  background: color-mix(in srgb, #000 75%, transparent);
+}
+.lightbox {
+  position: relative;
+  display: flex;
+  max-width: 100%;
+  max-height: 100%;
+  outline: none;
+}
+.lightbox-image {
+  display: block;
+  max-width: 100%;
+  /* The window, less the padding around it. */
+  max-height: calc(100dvh - 2rem);
+  width: auto;
+  height: auto;
+  border-radius: 6px;
+  object-fit: contain;
+}
+.lightbox-close {
+  position: absolute;
+  top: 0.4rem;
+  right: 0.4rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  padding: 0;
+  border: 1px solid color-mix(in srgb, #fff 35%, transparent);
+  border-radius: 999px;
+  color: #fff;
+  background: color-mix(in srgb, #000 55%, transparent);
+  cursor: pointer;
+}
+.lightbox-close:hover {
+  background: color-mix(in srgb, #000 75%, transparent);
+}
+@media (max-width: 720px) {
+  .lightbox-backdrop {
+    padding: 0.5rem;
+  }
+  .lightbox-image {
+    max-height: calc(100dvh - 1rem);
+  }
+}
+
 .drawer-backdrop {
   position: fixed;
   inset: 0;

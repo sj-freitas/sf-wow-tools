@@ -75,10 +75,14 @@ const mapsWanted = (game: GameConfig): string[] => [
     (game.raids ?? []).flatMap((raid) =>
       [
         ...(raid.assignments ?? []),
-        ...(raid.bosses ?? []).flatMap((boss) => boss.assignments ?? []),
+        ...(raid.bosses ?? []).flatMap((boss) => [
+          ...(boss.assignments ?? []),
+          ...(boss.strategies ?? []).flatMap((strategy) => strategy.assignments),
+        ]),
       ]
         .filter((use) => use.script === 'map')
-        .map((use) => use.image),
+        .flatMap((use) => (use.script === 'map' ? [use.image, use.imageWithout?.image] : []))
+        .filter((image): image is string => image !== undefined),
     ),
   ),
 ];

@@ -43,7 +43,7 @@ export function RoleMark({
 }) {
   const icon = ROLE_ICONS[role];
   const src = icon ? iconUrl(gameVersion, icon.file) : '';
-  const { failed, onError } = useImageFailed(src);
+  const { src: showing, failed, onError } = useImageFailed(src);
   if (!icon) return null;
   const name = label ?? icon.label;
   const title = tip || onClick ? undefined : name;
@@ -52,7 +52,7 @@ export function RoleMark({
       {icon.label}
     </span>
   ) : (
-    <img className="role-icon" src={src} alt={name} title={title} onError={onError} />
+    <img className="role-icon" src={showing} alt={name} title={title} onError={onError} />
   );
   if (onClick) {
     return (

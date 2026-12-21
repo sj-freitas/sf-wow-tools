@@ -159,4 +159,62 @@ describe('raid warnings', () => {
     // Every line held back: nothing to say in game at all.
     assert.deepEqual(raidWarnings(boss([thorns.lines[0]]), ENTRIES), []);
   });
+
+  it('says each sentence as its own warning, with its markers and no boss in brackets', () => {
+    const sentence = (
+      entryIds: string[],
+      task: string,
+      subject: string,
+      verb: string,
+      over: Partial<AssignmentLine> = {},
+    ): AssignmentLine => ({
+      entryIds,
+      task,
+      target: null,
+      category: 'Tank assignments',
+      subject,
+      verb,
+      ...over,
+    });
+    assert.deepEqual(
+      raidWarnings(
+        boss([
+          sentence(['wwolf'], 'Tank Baelin Ashleaf', 'Baelin', 'tanked by', {
+            target: { kind: 'marker', marker: 'DIAMOND' },
+          }),
+          sentence(['effe'], 'Heal Baelin Ashleaf', 'Baelin', 'healed by'),
+          sentence(['dat'], 'Tank Sendariel and Mave', 'Sendariel + Mave', 'tanked by', {
+            markers: ['TRIANGLE', 'CIRCLE'],
+          }),
+          // A plain line still goes in the packed message, after the sentences.
+          line(['kumen', 'mirel'], 'Dispel Magic'),
+        ]),
+        ENTRIES,
+      ),
+      [
+        '{diamond} Baelin tanked by Wwolf Grimm healed by Effe Ill',
+        '{triangle}{circle} Sendariel + Mave tanked by Dat Otus',
+        '[Kathris the Haunted] {diamond} Dispel Magic: Kumen Lunaris, Mírel Moonsorrow',
+      ],
+    );
+  });
+
+  it('leaves a sentence out when nobody on it is signed up any more', () => {
+    assert.deepEqual(
+      raidWarnings(
+        boss([
+          {
+            entryIds: ['gone'],
+            task: 'Tank Baelin Ashleaf',
+            target: null,
+            category: 'Tank assignments',
+            subject: 'Baelin',
+            verb: 'tanked by',
+          },
+        ]),
+        ENTRIES,
+      ),
+      [],
+    );
+  });
 });

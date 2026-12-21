@@ -273,10 +273,13 @@ Assignments (the map and its pairs rewritten 2026-12-21):
   | Mave Whisperwind | {Circle} | tank, healer, interrupter |
   | Lady Starsong | {Star} | tank, healer |
 
-- **The tanks, tankiest first** (2026-12-21): **1. Baelin, 2. Sendariel** (druid or paladin
-  preferred), **3. Mave** (warrior preferred), **4. Starsong** (a DPS who can tank). That is the
-  raid's own tank order — its first tank takes Baelin — since the "beefy" check is dropped (the
-  revamp note above): put the beefy tank first in group 1.
+- **The tanks, tankiest first** (2026-12-21): **1. Baelin, 2. Sendariel**, **3. Mave**,
+  **4. Starsong** (a DPS who can tank). Baelin takes the raid's **first** tank — the beefy one,
+  since the "beefy" check is dropped (the revamp note above): put them first in group 1. The
+  others say which tank they would rather have, and take the first free one that matches
+  (2026-12-21, round 2): **Mave a warrior**, "because of interrupts" — a warrior tank can
+  interrupt her Tranquility — and **Sendariel a druid**, "because of swipe (aoe)" for the
+  Treants, else a paladin. Starsong takes whoever is left.
 - **A healer per tank** (2026-12-21):
   - Baelin → a **paladin** healer;
   - Sendariel → a **shaman or druid**;
@@ -287,7 +290,8 @@ Assignments (the map and its pairs rewritten 2026-12-21):
   any hunter (2026-12-21: "Currently the list of people that can tranq shot is set via an
   attribute. 'Tranq Shot' in the player. So this is what will be used, otherwise a random
   hunter.").
-- **An interrupter on Mave**: **rogue > shaman** (2026-12-21).
+- **An interrupter on Mave**: **rogue > shaman** (2026-12-21). The shamans by the role they
+  signed up as, so a healing shaman is left healing.
 - How the lines read (2026-12-21): the marker, the member in bold, then the sentence —
   "{Diamond} **Baelin** tanked by Shivan Darkwhisp healed by Cassian Sanctiel", and where the
   healer dispels, "{Star} **Starsong** tanked by Shivan Darkwhisp healed and dispelled by Cassian
@@ -297,7 +301,10 @@ Assignments (the map and its pairs rewritten 2026-12-21):
   someone with the tank offspec in that raid group"). Never a healer.
 - The picture is drawn once and kept, so a sign-off changes the lines but not the picture;
   **Redraw map** on the assignment draws it again from its own lines, which is how anyone on it is
-  switched.
+  switched. Picking another way to fight it draws a new one, each way having its own picture.
+- **Said in game too** (2026-12-21): each member's sentence is its own raid warning,
+  `{diamond} Baelin tanked by Shivan Darkwhisp healed by Cassian Sanctiel`. Elder Minderel's and
+  Nythus' pictures are still Discord's alone. _(open: whether he wants theirs in game as well.)_
 - Dispel magic: Moonfire. _(Wowhead: magic)_ — Starsong's, and her healer is the one who takes it.
 - Cure poison: Mass Insect Swarm.
 
@@ -308,7 +315,8 @@ tanked by the same tank**. Wants **3 tanks** and **3 or 4 healers**.
 
 - Its own pictures, because the icons are drawn into them: `council-3-tanks-3-healers.png`, and
   `council-3-tanks-4-healers.png` when the raid has a fourth healer — the only difference is the
-  extra healer spot at the top middle. The strategy picks the file by how many healers it has.
+  extra healer spot at the top middle. The map's `imageWithout` picks the file: the one without
+  that place when nobody fills it.
 - **The tanks, tankiest first**: **1. Baelin**, **2. Mave + Sendariel** (warrior preferred, one
   tank on both), **3. Starsong** (a DPS who can tank).
 - **The healers**: Baelin → a **paladin** healer; Starsong → a **shaman or druid**; Mave +

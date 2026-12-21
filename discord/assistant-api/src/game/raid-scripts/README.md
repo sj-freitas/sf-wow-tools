@@ -8,6 +8,14 @@ file says what it says and nothing more.
 
 ## How it fits together
 
+**A boss fought more than one way.** A boss can carry `strategies`: each a `name` and its own
+`assignments`, the **first being the default**. What every way has in common stays in the boss's
+own `assignments`, which run after the strategy's. Autosort writes the default; the assignment
+remembers which way it was written for (`SignupAssignment.strategy`), the backoffice offers the
+others on it, and picking one writes that boss's assignment again and draws its picture
+(`applyStrategy`). A later Autosort run keeps the way that was picked. Only the Council of Thorns
+has two so far: "4 tanks" and "3 tanks" (Sérgio, 2026-12-21).
+
 1. **A raid is a file**: `src/game/<version>/raids/<raid>.ts`, `defineRaid({...})`, listed in the
    version's `raids` (`config.ts`). It has a `name`, `aliases` (how an event's location may say
    it), `resistances` (the schools it wants resisted, forever-buffs skill), and its `bosses` in
@@ -74,6 +82,7 @@ under the other. `ink` is the colour: light on a dark picture, dark on a light o
 | `task` | What the line says in game and in the backoffice; "Tank `<target>`" when left out |
 | `count` | How many names, 1 by default |
 | `want` | Who stands there, best first: `{ class, role, attribute }` or a class's name. Left out, it is a tank spot |
+| `prefer` | On a tank spot, which tank it would rather have, best first (Mave a warrior) |
 | `shared` | A place, not a job: whoever is written here can still be given one on this boss |
 | `split` | Spots named the same divide one pool between them, as evenly as it allows (Minderel's ranged) |
 

@@ -23,6 +23,58 @@ const DECURSE_MAGES_FIRST = [
   { class: 'Druid', role: 'HEALER' },
 ] as const;
 
+/** The `###` heading the Council's lines sit under in Discord. */
+const COUNCIL = 'Tank assignments';
+/** The two jobs whose lines say more than "Tank X" or "Heal X". */
+const TRANQ = 'Tranquilizing Shot Baelin Ashleaf';
+const MAVE_INTERRUPT = 'Interrupt (Tranquility) Mave Whisperwind';
+
+/**
+ * Which tank each council member would rather have (Sérgio, 2026-12-21, round 2): **Mave a
+ * warrior**, who can interrupt her Tranquility, and **Sendariel a druid** for Swipe on the
+ * Treants, else a paladin. Baelin takes the raid's first tank — the beefy one — so it says
+ * nothing, and Starsong takes whoever is left.
+ */
+const MAVE_TANK = [{ class: 'Warrior', role: 'TANK' }] as const;
+const SENDARIEL_TANK = [
+  { class: 'Druid', role: 'TANK' },
+  { class: 'Paladin', role: 'TANK' },
+] as const;
+
+/** Who heals each of them (2026-12-21); the last entry is any healer, so a spot is rarely empty. */
+const HEALED_BY_PALADIN = [{ class: 'Paladin', role: 'HEALER' }, { role: 'HEALER' }] as const;
+const HEALED_BY_SHAMAN_OR_DRUID = [
+  { class: 'Shaman', role: 'HEALER' },
+  { class: 'Druid', role: 'HEALER' },
+  { role: 'HEALER' },
+] as const;
+/** Starsong's, and the one who dispels: a priest healer, else a paladin healer. */
+const HEALED_BY_PRIEST = [
+  { class: 'Priest', role: 'HEALER' },
+  { class: 'Paladin', role: 'HEALER' },
+  { role: 'HEALER' },
+] as const;
+
+/** Whoever the guild gave the "Tranq Shot" attribute, else any hunter. */
+const TRANQ_SHOT = [{ class: 'Hunter', attribute: 'Tranq Shot' }, { class: 'Hunter' }] as const;
+
+/**
+ * Tranquility is a 1.5 s cast: a rogue, else a shaman — and with only three tanks, two of them,
+ * a DPS warrior in between (Sérgio, 2026-12-21). The shamans are named by the role they signed
+ * up as, so a healing shaman is left healing.
+ */
+const INTERRUPT_MAVE = [
+  { class: 'Rogue' },
+  { class: 'Shaman', role: 'MELEE_DPS' },
+  { class: 'Shaman', role: 'RANGED_DPS' },
+] as const;
+const INTERRUPT_MAVE_THREE_TANKS = [
+  { class: 'Rogue' },
+  { class: 'Warrior', role: 'MELEE_DPS' },
+  { class: 'Shaman', role: 'MELEE_DPS' },
+  { class: 'Shaman', role: 'RANGED_DPS' },
+] as const;
+
 const SOAKERS = [
   { class: 'Warlock' },
   { class: 'Mage' },
@@ -239,147 +291,267 @@ export default defineRaid({
     },
     // Rootspire, once every other boss is dead
     {
-      // Four tanks, one a council member each (Sérgio, 2026-12-20). The spots are in the order
-      // the tanks are taken, which is his order of 2026-12-21, tankiest first: Baelin — the tank
-      // buster, which wants the beefy one — gets the main tank, then Sendariel, Mave and
-      // Starsong. With only three tanks in the raid the fourth spot goes to someone whose
-      // character tanks, and Autosort says so. The map's coordinates are
-      // council-of-thorns.png's own pixels. Moonfire is Lady Starsong's; its type is Wowhead's
-      // (magic), and it comes off the tank instantly.
+      // The Council, fought one of two ways (Sérgio, 2026-12-21): with **four tanks**, the
+      // default, or with **three**, where one tank holds Sendariel and Mave both. An officer
+      // picks the other on the assignment and it is written again. What both have in common is
+      // below the strategies: Moonfire is Lady Starsong's (Wowhead: magic), off the tank
+      // instantly, and Mass Insect Swarm is her poison.
+      //
+      // The tank spots are filled in the order they are written, tankiest first (2026-12-21):
+      // Baelin — the tank buster — takes the raid's first tank, and the spots after it say which
+      // tank they would rather have: Mave a warrior, who can interrupt her Tranquility, and
+      // Sendariel a druid for the Treants, else a paladin. With fewer tanks than spots the rest
+      // go to whoever in the raid can tank, and Autosort says so.
       name: 'Council of Thorns',
-      assignments: [
+      strategies: [
         {
-          script: 'map',
-          image: 'council-of-thorns.png',
-          // The spots are the picture's own pixels, measured off the example slide he drew by
-          // hand: each name sits beside its own icon, growing away from it. They are written a
-          // council member at a time, which is both how Discord reads them (one sentence a
-          // member) and the order the tanks are taken in: Baelin, Sendariel, Mave, Starsong.
-          spots: [
+          name: '4 tanks',
+          assignments: [
             {
-              target: 'Baelin Ashleaf',
-              category: 'Tank assignments',
-              subject: 'Baelin',
-              verb: 'tanked by',
-              marker: 'DIAMOND',
-              x: 985,
-              y: 555,
-              align: 'right',
-            },
-            {
-              // A tank buster: a paladin healer, else any healer.
-              target: 'Baelin Ashleaf',
-              task: 'Heal Baelin Ashleaf',
-              category: 'Tank assignments',
-              subject: 'Baelin',
-              verb: 'healed by',
-              want: [{ class: 'Paladin', role: 'HEALER' }, { role: 'HEALER' }],
-              x: 768,
-              y: 431,
-              align: 'left',
-            },
-            {
-              // Whoever the guild gave the "Tranq Shot" attribute, else any hunter.
-              target: 'Baelin Ashleaf',
-              task: 'Tranquilizing Shot Baelin Ashleaf',
-              category: 'Tank assignments',
-              subject: 'Baelin',
-              verb: 'Tranquilizing Shot by',
-              want: [{ class: 'Hunter', attribute: 'Tranq Shot' }, { class: 'Hunter' }],
-              x: 768,
-              y: 376,
-              align: 'left',
-            },
-            {
-              target: 'Elder Sendariel',
-              category: 'Tank assignments',
-              subject: 'Sendariel',
-              verb: 'tanked by',
-              marker: 'TRIANGLE',
-              x: 945,
-              y: 233,
-              align: 'right',
-            },
-            {
-              target: 'Elder Sendariel',
-              task: 'Heal Elder Sendariel',
-              category: 'Tank assignments',
-              subject: 'Sendariel',
-              verb: 'healed by',
-              want: [
-                { class: 'Shaman', role: 'HEALER' },
-                { class: 'Druid', role: 'HEALER' },
-                { role: 'HEALER' },
+              script: 'map',
+              image: 'council-of-thorns.png',
+              // Said in game too (Sérgio, 2026-12-21): each council member's sentence is its own
+              // raid warning, "{diamond} Baelin tanked by … healed by …".
+              inGame: true,
+              // The spots are the picture's own pixels, measured off the example slide he drew
+              // by hand: each name sits beside its own icon, growing away from it. They are
+              // written a council member at a time, which is both how Discord reads them (one
+              // sentence a member) and the order the tanks are taken in.
+              spots: [
+                {
+                  target: 'Baelin Ashleaf',
+                  category: COUNCIL,
+                  subject: 'Baelin',
+                  verb: 'tanked by',
+                  marker: 'DIAMOND',
+                  x: 985,
+                  y: 555,
+                  align: 'right',
+                },
+                {
+                  target: 'Baelin Ashleaf',
+                  task: 'Heal Baelin Ashleaf',
+                  category: COUNCIL,
+                  subject: 'Baelin',
+                  verb: 'healed by',
+                  want: HEALED_BY_PALADIN,
+                  x: 768,
+                  y: 431,
+                  align: 'left',
+                },
+                {
+                  target: 'Baelin Ashleaf',
+                  task: TRANQ,
+                  category: COUNCIL,
+                  subject: 'Baelin',
+                  verb: 'Tranquilizing Shot by',
+                  want: TRANQ_SHOT,
+                  x: 768,
+                  y: 376,
+                  align: 'left',
+                },
+                {
+                  target: 'Elder Sendariel',
+                  category: COUNCIL,
+                  subject: 'Sendariel',
+                  verb: 'tanked by',
+                  marker: 'TRIANGLE',
+                  prefer: SENDARIEL_TANK,
+                  x: 945,
+                  y: 233,
+                  align: 'right',
+                },
+                {
+                  target: 'Elder Sendariel',
+                  task: 'Heal Elder Sendariel',
+                  category: COUNCIL,
+                  subject: 'Sendariel',
+                  verb: 'healed by',
+                  want: HEALED_BY_SHAMAN_OR_DRUID,
+                  x: 822,
+                  y: 290,
+                  align: 'left',
+                },
+                {
+                  target: 'Mave Whisperwind',
+                  category: COUNCIL,
+                  subject: 'Mave',
+                  verb: 'tanked by',
+                  marker: 'CIRCLE',
+                  prefer: MAVE_TANK,
+                  x: 252,
+                  y: 330,
+                  align: 'left',
+                },
+                {
+                  target: 'Mave Whisperwind',
+                  task: 'Heal Mave Whisperwind',
+                  category: COUNCIL,
+                  subject: 'Mave',
+                  verb: 'healed by',
+                  want: HEALED_BY_SHAMAN_OR_DRUID,
+                  x: 368,
+                  y: 442,
+                  align: 'right',
+                },
+                {
+                  target: 'Mave Whisperwind',
+                  task: MAVE_INTERRUPT,
+                  category: COUNCIL,
+                  subject: 'Mave',
+                  verb: 'interrupted by',
+                  want: INTERRUPT_MAVE,
+                  x: 252,
+                  y: 383,
+                  align: 'left',
+                },
+                {
+                  target: 'Lady Starsong',
+                  category: COUNCIL,
+                  subject: 'Starsong',
+                  verb: 'tanked by',
+                  marker: 'STAR',
+                  x: 352,
+                  y: 175,
+                  align: 'right',
+                },
+                {
+                  // Her healer takes Moonfire off the tank too, so the line says so.
+                  target: 'Lady Starsong',
+                  task: 'Heal Lady Starsong',
+                  category: COUNCIL,
+                  subject: 'Starsong',
+                  verb: 'healed and dispelled by',
+                  want: HEALED_BY_PRIEST,
+                  x: 591,
+                  y: 122,
+                  align: 'left',
+                },
               ],
-              x: 822,
-              y: 290,
-              align: 'left',
-            },
-            {
-              target: 'Mave Whisperwind',
-              category: 'Tank assignments',
-              subject: 'Mave',
-              verb: 'tanked by',
-              marker: 'CIRCLE',
-              x: 252,
-              y: 330,
-              align: 'left',
-            },
-            {
-              target: 'Mave Whisperwind',
-              task: 'Heal Mave Whisperwind',
-              category: 'Tank assignments',
-              subject: 'Mave',
-              verb: 'healed by',
-              want: [
-                { class: 'Shaman', role: 'HEALER' },
-                { class: 'Druid', role: 'HEALER' },
-                { role: 'HEALER' },
-              ],
-              x: 368,
-              y: 442,
-              align: 'right',
-            },
-            {
-              // Tranquility, a 1.5 s cast: a rogue, else a shaman.
-              target: 'Mave Whisperwind',
-              task: 'Interrupt (Tranquility) Mave Whisperwind',
-              category: 'Tank assignments',
-              subject: 'Mave',
-              verb: 'interrupted by',
-              want: [{ class: 'Rogue' }, { class: 'Shaman' }],
-              x: 252,
-              y: 383,
-              align: 'left',
-            },
-            {
-              target: 'Lady Starsong',
-              category: 'Tank assignments',
-              subject: 'Starsong',
-              verb: 'tanked by',
-              marker: 'STAR',
-              x: 352,
-              y: 175,
-              align: 'right',
-            },
-            {
-              // Her healer takes Moonfire off the tank too, so the line says so.
-              target: 'Lady Starsong',
-              task: 'Heal Lady Starsong',
-              category: 'Tank assignments',
-              subject: 'Starsong',
-              verb: 'healed and dispelled by',
-              want: [
-                { class: 'Priest', role: 'HEALER' },
-                { class: 'Paladin', role: 'HEALER' },
-                { role: 'HEALER' },
-              ],
-              x: 591,
-              y: 122,
-              align: 'left',
             },
           ],
         },
+        {
+          // One tank on Sendariel and Mave both, so the sentence about them carries two markers.
+          // Wants 3 or 4 healers; the fourth heals the raid from the middle, and the picture with
+          // a place for them is used only when there is one.
+          name: '3 tanks',
+          assignments: [
+            {
+              script: 'map',
+              image: 'council-3-tanks-4-healers.png',
+              // Said in game too (Sérgio, 2026-12-21): each council member's sentence is its own
+              // raid warning, "{diamond} Baelin tanked by … healed by …".
+              inGame: true,
+              imageWithout: { task: 'Heal the raid', image: 'council-3-tanks-3-healers.png' },
+              spots: [
+                {
+                  target: 'Baelin Ashleaf',
+                  category: COUNCIL,
+                  subject: 'Baelin',
+                  verb: 'tanked by',
+                  marker: 'DIAMOND',
+                  x: 992,
+                  y: 555,
+                  align: 'right',
+                },
+                {
+                  target: 'Baelin Ashleaf',
+                  task: 'Heal Baelin Ashleaf',
+                  category: COUNCIL,
+                  subject: 'Baelin',
+                  verb: 'healed by',
+                  want: HEALED_BY_PALADIN,
+                  x: 687,
+                  y: 430,
+                  align: 'right',
+                },
+                {
+                  target: 'Baelin Ashleaf',
+                  task: TRANQ,
+                  category: COUNCIL,
+                  subject: 'Baelin',
+                  verb: 'Tranquilizing Shot by',
+                  want: TRANQ_SHOT,
+                  x: 687,
+                  y: 375,
+                  align: 'right',
+                },
+                {
+                  target: 'Elder Sendariel and Mave Whisperwind',
+                  task: 'Tank Sendariel and Mave',
+                  category: COUNCIL,
+                  subject: 'Sendariel + Mave',
+                  verb: 'tanked by',
+                  markers: ['TRIANGLE', 'CIRCLE'],
+                  prefer: MAVE_TANK,
+                  x: 877,
+                  y: 209,
+                  align: 'left',
+                },
+                {
+                  // Their healer dispels too, which is why it is the priest or the paladin.
+                  target: 'Elder Sendariel and Mave Whisperwind',
+                  task: 'Heal Sendariel and Mave',
+                  category: COUNCIL,
+                  subject: 'Sendariel + Mave',
+                  verb: 'healed and dispelled by',
+                  want: HEALED_BY_PRIEST,
+                  x: 821,
+                  y: 286,
+                  align: 'left',
+                },
+                {
+                  target: 'Mave Whisperwind',
+                  task: MAVE_INTERRUPT,
+                  category: COUNCIL,
+                  subject: 'Sendariel + Mave',
+                  verb: 'interrupted by',
+                  want: INTERRUPT_MAVE_THREE_TANKS,
+                  count: 2,
+                  x: 930,
+                  y: 98,
+                  align: 'left',
+                },
+                {
+                  target: 'Lady Starsong',
+                  category: COUNCIL,
+                  subject: 'Starsong',
+                  verb: 'tanked by',
+                  marker: 'STAR',
+                  x: 352,
+                  y: 174,
+                  align: 'right',
+                },
+                {
+                  target: 'Lady Starsong',
+                  task: 'Heal Lady Starsong',
+                  category: COUNCIL,
+                  subject: 'Starsong',
+                  verb: 'healed by',
+                  want: HEALED_BY_SHAMAN_OR_DRUID,
+                  x: 355,
+                  y: 302,
+                  align: 'right',
+                },
+                {
+                  // A fourth healer, if the raid has one: the middle, healing everyone.
+                  target: 'the raid',
+                  task: 'Heal the raid',
+                  category: 'Raid healing',
+                  subject: 'The raid',
+                  verb: 'healed by',
+                  want: [{ role: 'HEALER' }],
+                  x: 557,
+                  y: 75,
+                  align: 'center',
+                },
+              ],
+            },
+          ],
+        },
+      ],
+      assignments: [
         { script: 'cures', type: 'magic', debuff: 'Moonfire' },
         { script: 'cures', type: 'poison', debuff: 'Mass Insect Swarm' },
       ],

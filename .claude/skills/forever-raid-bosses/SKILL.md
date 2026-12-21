@@ -95,8 +95,13 @@ How and when ("once they've moved left") is the strategy, said in the posts, not
   ```
 
   Lines next to each other with the same category and subject are one sentence, so each job keeps
-  its own line, players and place on the map. This reverses "no emojis" above for Discord posts;
-  the raid warning in game is unchanged. A line with no category reads as it always did.
+  its own line, players and place on the map. This reverses "no emojis" above for Discord posts.
+  A line with no category reads as it always did.
+
+- **In game, a sentence is its own raid warning** (2026-12-21): `{diamond} Baelin tanked by
+  Shivan Darkwhisp healed by Cassian Sanctiel`, the markers as chat codes, character names, and
+  no boss in brackets — the member is named already. The plain lines still pack into the
+  `[Boss] {marker} Job: who / …` message, after them.
 
 **Markers**: each assigned boss has its own raid marker after its name in game, written in its
 section here ("Marker: Diamond"). Sérgio chose Old Gloomlurker Triangle and Kathris Diamond, and
@@ -154,6 +159,8 @@ its README has the options):
 | Tank swap on X                                    | `tank-swap`, `on: 'X'`                                                     |
 | Marker: Diamond (the boss's, under its name)      | the boss's `marker: 'DIAMOND'`                                             |
 | Assigned for now: A, B (the raid's)               | the raid's `assign: ['A', 'B']`, in that order                             |
+| Fought two ways ("Council 3 tanks")               | the boss's `strategies: [{ name, assignments }, …]`, **the first the default**; what every way has in common stays in the boss's own `assignments`, which run after |
+| This spot wants a warrior tank                    | that tank spot's `prefer: [{ class: 'Warrior', role: 'TANK' }]` — the first free tank that matches; write it after the spot that wants the raid's first tank |
 
 Anything else: ask, then add a script if it needs one (README: "Adding a script").
 

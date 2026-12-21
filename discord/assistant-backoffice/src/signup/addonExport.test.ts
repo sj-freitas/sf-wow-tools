@@ -51,6 +51,8 @@ const assignment = (
   marker: null,
   imageIds: [],
   canRedrawMap: false,
+  strategies: [],
+  strategy: null,
   postUrl: null,
   pluginKey: null,
   editedManually: false,

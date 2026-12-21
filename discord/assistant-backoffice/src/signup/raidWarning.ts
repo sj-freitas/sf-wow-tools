@@ -1,3 +1,4 @@
+import { groupLines, type LineGroup } from './assignmentLines.ts';
 import { entryName } from './labels.ts';
 import type { Assignment, AssignmentLine, Entry, Marker } from './signupApi';
 
@@ -13,6 +14,14 @@ import type { Assignment, AssignmentLine, Entry, Marker } from './signupApi';
  * them (Sérgio, 2026-12-16). An assignment that doesn't fit goes on in another message with the
  * same start, split between lines (a line too long on its own, between words). Discord says more:
  * its notes (Markdown) are never in game.
+ *
+ * **A sentence is its own message** (Sérgio, 2026-12-21): the lines about one council member read
+ * as one in Discord, and in game each becomes a raid warning of its own, markers and all —
+ *
+ *   {diamond} Baelin tanked by Shivan Darkwhisp healed by Cassian Sanctiel
+ *
+ * with no boss in brackets: the member is named already, and the 255 bytes are better spent on
+ * who. They come first, then one message (or more) holding the plain lines as before.
  *
  * Counted in bytes, which is never less than characters: Sérgio counts the limit as 255
  * characters, and which of the two the game cuts at hasn't been seen yet. Bytes is the safe one
@@ -124,6 +133,28 @@ function cut(text: string, room: number): string[] {
   return pieces;
 }
 
+/**
+ * One sentence as the chat shows it: its markers, the subject, then each part's verb and who.
+ * "{diamond} Baelin tanked by Shivan Darkwhisp healed by Cassian Sanctiel". Null when nobody on
+ * it is still signed up.
+ */
+export function sentenceWarning(
+  group: Extract<LineGroup, { kind: 'sentence' }>,
+  entries: readonly Entry[],
+): string | null {
+  const said = group.parts.flatMap((part) => {
+    const players = part.line.entryIds
+      .map((id) => entries.find((entry) => entry.id === id))
+      .filter((entry): entry is Entry => entry !== undefined)
+      .map(entryName)
+      .join(', ');
+    return players === '' ? [] : [plain([part.verb, players].filter((bit) => bit).join(' '))];
+  });
+  if (said.length === 0) return null;
+  const markers = group.markers.map((marker) => MARKER_CODES[marker]).join('');
+  return plain([markers, plain(group.subject), ...said].filter((bit) => bit !== '').join(' '));
+}
+
 /** The assignment's raid warnings, each at most MAX_CHAT bytes; none when no line says anything. */
 export function raidWarnings(
   assignment: Pick<Assignment, 'scope' | 'scopeLabel' | 'title' | 'marker' | 'lines'>,
@@ -131,10 +162,18 @@ export function raidWarnings(
 ): string[] {
   const start = warningStart(assignment);
   const room = MAX_CHAT - chatBytes(start) - 1;
+  // A Discord-only line is not said in game at all; the rest are grouped as Discord groups them,
+  // so a sentence is one message of its own and the plain lines are packed as they always were.
+  const groups = groupLines(assignment.lines.filter((line) => !line.discordOnly));
+  const sentences = groups.flatMap((group) => {
+    if (group.kind !== 'sentence') return [];
+    const text = sentenceWarning(group, entries);
+    return text === null ? [] : cut(text, MAX_CHAT);
+  });
+  const plainLines = groups.flatMap((group) => (group.kind === 'plain' ? [group.line] : []));
   // Each piece with what goes before it: a line set apart by " / ", and the rest of a line cut in
-  // pieces simply going on. A Discord-only line is not said in game at all.
-  const parts = assignment.lines.flatMap((line) => {
-    if (line.discordOnly) return [];
+  // pieces simply going on.
+  const parts = plainLines.flatMap((line) => {
     const text = warningLine(line, entries);
     if (text === null) return [];
     return cut(text, room).map((piece, i) => ({ piece, before: i > 0 ? ' ' : ' / ' }));
@@ -151,5 +190,5 @@ export function raidWarnings(
     body = piece;
   }
   if (body !== '') messages.push(`${start} ${body}`);
-  return messages;
+  return [...sentences, ...messages];
 }

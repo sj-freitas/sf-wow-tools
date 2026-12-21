@@ -311,6 +311,10 @@ model SignupAssignment {
   // Reserved for plugins: the plugin that created it, and whether someone edited it since.
   pluginKey      String?               @map("plugin_key")
   editedManually Boolean               @default(false) @map("edited_manually")
+  // The way its boss is being fought, for a boss the raid's config gives more than one ("4 tanks",
+  // "3 tanks" for the Council of Thorns). Null for a boss with one way, and for everything else.
+  // Autosort keeps the one chosen here when it writes the assignment again.
+  strategy       String?
   images         SignupImage[]
   createdAt      DateTime              @default(now()) @map("created_at")
   updatedAt      DateTime              @updatedAt @map("updated_at")

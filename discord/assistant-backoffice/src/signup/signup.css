@@ -634,6 +634,17 @@
   }
 }
 
+/* The way a boss is being fought, picked on its assignment: a small select among its buttons. */
+.assignment-strategy {
+  display: inline-flex;
+  min-width: 0;
+}
+.assignment-strategy .dropdown-button {
+  min-height: 1.9rem;
+  padding: 0.15rem 0.5rem;
+  font-size: 0.85rem;
+}
+
 /* The raid warnings an assignment makes in game, each with how much of the 255 bytes it takes. */
 .raid-warnings {
   display: grid;
@@ -728,12 +739,26 @@
   flex-wrap: wrap;
   gap: 0.5rem;
 }
+/* Each picture is a button: it opens larger over the page rather than in another tab. */
+.assignment-image {
+  display: block;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: zoom-in;
+  line-height: 0;
+  max-width: 100%;
+}
 .assignment-images img {
   display: block;
   max-width: min(100%, 220px);
   max-height: 140px;
   border-radius: 6px;
   border: 1px solid var(--border);
+}
+.assignment-image:focus-visible img {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 .assignment-editor {
   border-color: var(--accent);

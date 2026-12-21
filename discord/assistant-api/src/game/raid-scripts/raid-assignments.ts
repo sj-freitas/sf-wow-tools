@@ -1,6 +1,6 @@
 import type { SignupAssignmentScope } from '@prisma/client';
 import { MAX_LINES, type AssignmentLine, type Marker } from '../../signup/assignment-lines';
-import { raidKey, type RaidConfig } from '../game-config';
+import { raidKey, type BossConfig, type RaidConfig } from '../game-config';
 import {
   runScript,
   scriptTitle,
@@ -34,6 +34,8 @@ export interface PlannedAssignment {
   title: string;
   /** The boss's raid marker, after its name in the raid warning; null for none. */
   marker: Marker | null;
+  /** The way it is fought, when the boss has more than one; null when it hasn't. */
+  strategy: string | null;
   lines: AssignmentLine[];
   /**
    * Pictures to draw under it in Discord (the `map` script): the version's map with a name on
@@ -103,19 +105,48 @@ function named(lines: readonly ScriptLine[]): AssignmentLine[] {
   );
 }
 
+/**
+ * The ways a raid's boss can be fought, by name, the default first; empty when it has only one
+ * (Sérgio, 2026-12-21: the Council with four tanks or with three).
+ */
+export function strategiesOf(raid: RaidConfig, bossName: string): string[] {
+  return (bossOf(raid, bossName)?.strategies ?? []).map((strategy) => strategy.name);
+}
+
+/** The boss of a raid, by name as an event writes it. */
+const bossOf = (raid: RaidConfig, bossName: string) =>
+  (raid.bosses ?? []).find((candidate) => raidKey(candidate.name) === raidKey(bossName));
+
+/**
+ * What Autosort runs for a boss: the chosen strategy's assignments (its first when `strategy`
+ * names none of them), then the boss's own, which every way of fighting it has in common.
+ */
+export function bossUses(boss: BossConfig, strategy?: string | null): readonly ScriptUse[] {
+  const strategies = boss.strategies ?? [];
+  const chosen =
+    strategies.find((candidate) => sameStrategy(candidate.name, strategy)) ?? strategies[0];
+  return [...(chosen?.assignments ?? []), ...(boss.assignments ?? [])];
+}
+
+/** Strategy names are matched the way people type them: case and spacing aside. */
+export const sameStrategy = (a: string, b: string | null | undefined): boolean =>
+  b !== null && b !== undefined && a.trim().toLowerCase() === b.trim().toLowerCase();
+
+/** The strategy a boss is fought with when nobody has chosen one; null when it has only one way. */
+export const defaultStrategy = (raid: RaidConfig, bossName: string): string | null =>
+  bossOf(raid, bossName)?.strategies?.[0]?.name ?? null;
+
 /** The `map` assignments a boss has, if the raid has that boss. */
-const mapsOf = (raid: RaidConfig, bossName: string) => {
-  const boss = (raid.bosses ?? []).find(
-    (candidate) => raidKey(candidate.name) === raidKey(bossName),
-  );
-  return (boss?.assignments ?? []).filter(
+const mapsOf = (raid: RaidConfig, bossName: string, strategy?: string | null) => {
+  const boss = bossOf(raid, bossName);
+  return (boss ? bossUses(boss, strategy) : []).filter(
     (use): use is Extract<ScriptUse, { script: 'map' }> => use.script === 'map',
   );
 };
 
 /** Whether this raid's boss has a picture at all: whether Redraw is worth offering. */
-export const bossHasMap = (raid: RaidConfig, bossName: string): boolean =>
-  mapsOf(raid, bossName).length > 0;
+export const bossHasMap = (raid: RaidConfig, bossName: string, strategy?: string | null): boolean =>
+  mapsOf(raid, bossName, strategy).length > 0;
 
 /**
  * The pictures a boss wants, with the names on each spot taken from `namesOn` rather than from
@@ -127,8 +158,9 @@ export function mapsFromNames(
   raid: RaidConfig,
   bossName: string,
   namesOn: (task: string) => readonly string[],
+  strategy?: string | null,
 ): PlannedMap[] {
-  return mapsOf(raid, bossName)
+  return mapsOf(raid, bossName, strategy)
     .map((use) => ({
       image: use.image,
       ...(use.size === undefined ? {} : { size: use.size }),
@@ -160,6 +192,12 @@ export function planRaidAssignments(
   raid: RaidConfig,
   players: readonly RaidPlayer[],
   rules: RaidRules = {},
+  /**
+   * The way each boss is to be fought, by its name: what an officer picked on its assignment
+   * before (`strategiesOf`). A boss missing from it, or named a way it hasn't, is fought the
+   * default way.
+   */
+  chosen: ReadonlyMap<string, string> = new Map(),
 ): RaidPlan {
   const parts: {
     key: string;
@@ -167,6 +205,7 @@ export function planRaidAssignments(
     label: string;
     marker: Marker | null;
     uses: readonly ScriptUse[];
+    strategy: string | null;
   }[] = [
     {
       key: `${RAID_ASSIGNMENT_PREFIX}${slug(raid.name)}`,
@@ -174,14 +213,22 @@ export function planRaidAssignments(
       label: raid.name,
       marker: null,
       uses: raid.assignments ?? [],
+      strategy: null,
     },
-    ...bossesToAssign(raid).map((boss) => ({
-      key: `${RAID_ASSIGNMENT_PREFIX}${slug(raid.name)}/${slug(boss.name)}`,
-      scope: 'BOSS' as const,
-      label: boss.name,
-      marker: boss.marker ?? null,
-      uses: boss.assignments ?? [],
-    })),
+    ...bossesToAssign(raid).map((boss) => {
+      const wanted = chosen.get(raidKey(boss.name));
+      const strategies = boss.strategies ?? [];
+      const strategy =
+        strategies.find((candidate) => sameStrategy(candidate.name, wanted)) ?? strategies[0];
+      return {
+        key: `${RAID_ASSIGNMENT_PREFIX}${slug(raid.name)}/${slug(boss.name)}`,
+        scope: 'BOSS' as const,
+        label: boss.name,
+        marker: boss.marker ?? null,
+        uses: bossUses(boss, strategy?.name),
+        strategy: strategy?.name ?? null,
+      };
+    }),
   ];
   const assignments: PlannedAssignment[] = [];
   const notes: string[] = [];
@@ -219,6 +266,7 @@ export function planRaidAssignments(
       // "Interrupts, curses": the first as it is, the rest in lower case.
       title: titles.map((title, i) => (i === 0 ? title : title.toLowerCase())).join(', '),
       marker: part.marker,
+      strategy: part.strategy,
       lines: named(lines.slice(0, MAX_LINES)),
       maps,
     });

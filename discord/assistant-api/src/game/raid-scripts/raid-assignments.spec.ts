@@ -3,7 +3,14 @@ import { describe, it } from 'node:test';
 import type { Role } from '@prisma/client';
 import type { RaidConfig } from '../game-config';
 import { getGame } from '../games';
-import { bossHasMap, mapsFromNames, planRaidAssignments, raidOf } from './raid-assignments';
+import {
+  bossHasMap,
+  defaultStrategy,
+  mapsFromNames,
+  planRaidAssignments,
+  raidOf,
+  strategiesOf,
+} from './raid-assignments';
 import type { RaidPlayer } from './scripts';
 
 const RAIDS: RaidConfig[] = [
@@ -331,18 +338,10 @@ describe("Forever's raids", () => {
       ],
     );
     // Every line of the picture is under one heading in Discord.
-    assert.ok(
-      thorns.lines
-        .filter((line) => line.discordOnly)
-        .every((line) => line.category === 'Tank assignments'),
-    );
-    // Discord's alone: the picture says it, so the raid warning doesn't repeat it.
-    assert.ok(tanked.every((line) => line.discordOnly === true));
-    assert.ok(
-      thorns.lines
-        .filter((line) => line.task.startsWith('Dispel') || line.task.includes('Totem'))
-        .every((line) => line.discordOnly === undefined),
-    );
+    assert.ok(tanked.every((line) => line.category === 'Tank assignments'));
+    // Said in game as well as in Discord (Sérgio, 2026-12-21): each council member's sentence is
+    // its own raid warning, so none of the Council's lines is held back.
+    assert.ok(thorns.lines.every((line) => line.discordOnly === undefined));
     assert.deepEqual(
       thorns.maps.map((map) => map.image),
       ['council-of-thorns.png'],
@@ -424,6 +423,78 @@ describe("Forever's raids", () => {
       mapsFromNames(hyjal, 'Kathris the Haunted', () => ['Someone']),
       [],
     );
+  });
+
+  it('fight the Council four ways or three, four tanks by default', () => {
+    const hyjal = raidOf(forever.raids, 'Hyjal')!;
+    assert.deepEqual(strategiesOf(hyjal, 'Council of Thorns'), ['4 tanks', '3 tanks']);
+    assert.deepEqual(strategiesOf(hyjal, 'Kathris the Haunted'), []);
+    assert.equal(defaultStrategy(hyjal, 'Council of Thorns'), '4 tanks');
+    assert.equal(defaultStrategy(hyjal, 'Kathris the Haunted'), null);
+
+    const tanks = ['Beef', 'Second', 'Third', 'Fourth'].map((name, i) =>
+      member(name, 'Warrior', 'TANK', i + 1),
+    );
+    const fought = (way?: string) => {
+      const rest = twenty().filter((player) => player.role !== 'TANK');
+      const plan = planRaidAssignments(
+        hyjal,
+        [...tanks, ...rest],
+        rules,
+        way ? new Map([['council of thorns', way]]) : new Map(),
+      );
+      return plan.assignments.find((a) => a.scopeLabel === 'Council of Thorns')!;
+    };
+
+    const four = fought();
+    assert.equal(four.strategy, '4 tanks');
+    assert.equal(four.maps[0].image, 'council-of-thorns.png');
+    assert.equal(four.lines.filter((line) => line.task.startsWith('Tank ')).length, 4);
+
+    const three = fought('3 tanks');
+    assert.equal(three.strategy, '3 tanks');
+    // One tank on Sendariel and Mave both, so three tank lines and two markers on theirs.
+    const tanked = three.lines.filter((line) => line.task.startsWith('Tank '));
+    assert.deepEqual(
+      tanked.map((line) => line.subject),
+      ['Baelin', 'Sendariel + Mave', 'Starsong'],
+    );
+    assert.deepEqual(tanked[1].markers, ['TRIANGLE', 'CIRCLE']);
+    // Both ways end with what they have in common.
+    for (const way of [four, three]) {
+      assert.ok(way.lines.some((line) => line.task === 'Dispel Magic'));
+    }
+    // A way it isn't fought is simply the default one.
+    assert.equal(fought('5 tanks').strategy, '4 tanks');
+  });
+
+  it('give the Council with three tanks the picture with a place for a fourth healer', () => {
+    const hyjal = raidOf(forever.raids, 'Hyjal')!;
+    const tanks = ['Beef', 'Second', 'Third'].map((name, i) =>
+      member(name, 'Warrior', 'TANK', i + 1),
+    );
+    const withHealers = (count: number) => {
+      const healers = ['Pala', 'Priest', 'Sham', 'Dru']
+        .slice(0, count)
+        .map((name, i) =>
+          member(
+            name,
+            { Pala: 'Paladin', Priest: 'Priest', Sham: 'Shaman', Dru: 'Druid' }[name]!,
+            'HEALER',
+            i + 1,
+          ),
+        );
+      const plan = planRaidAssignments(
+        hyjal,
+        [...tanks, ...healers],
+        rules,
+        new Map([['council of thorns', '3 tanks']]),
+      );
+      return plan.assignments.find((a) => a.scopeLabel === 'Council of Thorns')!;
+    };
+    assert.equal(withHealers(4).maps[0].image, 'council-3-tanks-4-healers.png');
+    // Three healers: nobody heals the raid from the middle, so the other picture.
+    assert.equal(withHealers(3).maps[0].image, 'council-3-tanks-3-healers.png');
   });
 
   it('keep the Council’s poisons on each group’s shaman', () => {
