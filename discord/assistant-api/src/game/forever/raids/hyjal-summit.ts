@@ -172,6 +172,9 @@ export default defineRaid({
           script: 'map',
           image: 'elder-minderel.png',
           ink: 'dark',
+          // Said in game too (Sérgio, 2026-12-21), as the Council's are: a raid warning per
+          // marker, "{skull} Skull tanked by …".
+          inGame: true,
           spots: [
             {
               target: 'Skull',
@@ -575,6 +578,8 @@ export default defineRaid({
           script: 'map',
           image: 'nythus.png',
           size: 30,
+          // Said in game too (Sérgio, 2026-12-21).
+          inGame: true,
           spots: [
             {
               target: 'Nythus the Dreambound',

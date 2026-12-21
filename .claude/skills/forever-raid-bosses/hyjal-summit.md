@@ -170,7 +170,8 @@ Affliction is decursed as soon as possible. RL notes: assign decursers and kiter
 Marker: Star.
 
 Assignments (all of them Sérgio's, 2026-12-21):
-- 4 spots on the map `elder-minderel.png`, Discord only: a tank on {Cross} and a tank on {Skull},
+- 4 spots on the map `elder-minderel.png`, said in Discord and in game: a tank on {Cross} and a
+  tank on {Skull},
   then the **ranged DPS split between {Star} and {Circle}** — one pool divided as evenly as it
   allows, up to four a side (his slide shows three; four is so a 20-man's ranged all fit).
   Standing there is a place, not a job: these ranged still decurse. The names are written as the
@@ -263,7 +264,8 @@ Marker: none. The four below tag the council members instead, which is this figh
 available"), one per tank plus a spare.
 
 Assignments (the map and its pairs rewritten 2026-12-21):
-- Spots on the map `council-of-thorns.png` (**a new picture** as of 2026-12-21), Discord only. A
+- Spots on the map `council-of-thorns.png` (**a new picture** as of 2026-12-21), said in Discord
+  and in game. A
   council member per corner, each with its marker, and the names the art leaves room for:
 
   | Member | Marker | Spots on the picture |
@@ -304,7 +306,8 @@ Assignments (the map and its pairs rewritten 2026-12-21):
   switched. Picking another way to fight it draws a new one, each way having its own picture.
 - **Said in game too** (2026-12-21): each member's sentence is its own raid warning,
   `{diamond} Baelin tanked by Shivan Darkwhisp healed by Cassian Sanctiel`. Elder Minderel's and
-  Nythus' pictures are still Discord's alone. _(open: whether he wants theirs in game as well.)_
+  Nythus' are too — he asked for both the same day — so every map a Hyjal boss has is said in
+  game as well as drawn.
 - **The markers go on the bosses in game** (2026-12-21): pressing the Council's button in Raid
   Sort marks **Baelin Ashleaf** {Diamond}, **Elder Sendariel** {Triangle}, **Mave Whisperwind**
   {Circle} and **Lady Starsong** {Star} — the names the game gives them, which he confirmed.
@@ -352,7 +355,8 @@ Marker: none. _(open: he hasn't given this boss one; the picture's Skull is wher
 tanked and its Diamond and Square are the soak spots.)_
 
 Assignments (new, Sérgio 2026-12-21):
-- 3 spots on the map `nythus.png`, Discord only: the **tanking spot**, which takes **both tanks**,
+- 3 spots on the map `nythus.png`, said in Discord and in game: the **tanking spot**, which takes
+  **both tanks**,
   the raid's main tanks first, their two names stacked there; then **{Diamond}** and **{Square}**,
   a **Soaker** each.
 - The soakers are DPS, picked **Warlock > Mage > Balance Druid > ranged Hunter > ranged Shaman**
