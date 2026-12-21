@@ -466,8 +466,12 @@ its endpoints are `/api/guilds/:id/roster-simulations` and `/api/roster-simulati
   `keepPinned: false`; a big channel carries on a minute later, and the event is posted once it is
   empty), and posts the
   next one from its saved event form (type, name, location, description, timezone, who can sign
-  up) for
-  the next chosen weekday and time (e.g. next Wednesday at 20:00). The events belong to the Officer
+  up, how many it is for, and when invites start) for
+  the next chosen weekday and time (e.g. next Wednesday at 20:00). Its **invite time** (`inviteTime`,
+  "HH:mm", empty for none) is put on each event it posts, worked out for that event's own day like a
+  single event's (`parseInviteTime`: the evening before when it is later than the event's time), so
+  the posts say "📨 Invites from …" and RaidSort can invite from then without anyone editing the
+  event. A week whose clocks change at that hour is posted without one, and the run says so. The events belong to the Officer
   who added the plugin. When it is added, its first event is posted right away or at a date and
   time picked in the form (`firstRun` on create: `now` or `yyyy-MM-ddTHH:mm`, any plugin kind);
   that first post archives and deletes nothing, then the weekly schedule takes over. Editing it changes the

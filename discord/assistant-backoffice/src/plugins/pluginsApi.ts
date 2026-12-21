@@ -48,6 +48,11 @@ export interface RecurringEventConfig {
   /** The event's day (ISO weekday 1-7) and "HH:mm": it starts on the next one after each run. */
   weekday: number;
   time: string;
+  /**
+   * When raid invites start, "HH:mm" in the event's timezone — the evening before when that is
+   * later than the event's own time. '' or missing (a plugin saved before invite times) = none.
+   */
+  inviteTime?: string;
   /** `ST` (server time) or an IANA zone. */
   timezone: string;
   /**
