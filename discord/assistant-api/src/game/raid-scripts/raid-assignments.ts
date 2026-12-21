@@ -130,12 +130,23 @@ export function mapsFromNames(
     .map((use) => ({
       image: use.image,
       ...(use.size === undefined ? {} : { size: use.size }),
-      labels: use.spots.flatMap((spot) => {
+      ...(use.ink === undefined ? {} : { ink: use.ink }),
+      spots: use.spots.flatMap((spot) => {
         const name = nameOn(spot.target);
-        return name ? [{ x: spot.x, y: spot.y, name, marker: spot.marker ?? null }] : [];
+        return name
+          ? [
+              {
+                x: spot.x,
+                y: spot.y,
+                names: [name],
+                ...(spot.align ? { align: spot.align } : {}),
+                ...(spot.room ? { room: spot.room } : {}),
+              },
+            ]
+          : [];
       }),
     }))
-    .filter((map) => map.labels.length > 0);
+    .filter((map) => map.spots.length > 0);
 }
 
 /**

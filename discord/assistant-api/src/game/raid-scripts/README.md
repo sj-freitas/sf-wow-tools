@@ -44,16 +44,22 @@ file says what it says and nothing more.
 | `interrupts` | `target`: what to interrupt; `count` (1)                                                                  | `count` from the version's `interrupts`, best first, on one line: "Interrupt (Shriek): Ann, Bo".                                                                                                                                                                                                          |
 | `task`       | `task`: the job's name; `count` (1); `roles` (ranged, then melee DPS); `classes` (any); `on`: 'main tank' | `count` players of those roles (and classes), on one line: "Spot (Horrors): Ann, Bo". With `on`, the main tank (the first tank) is the line's target: "Fear Ward Ann: Bo, Cy".                                                                                                                            |
 | `tanks`      | `targets`: up to 8 names                                                                                  | A tank per target, in order, the first being the main tank: "Tank Onyxia: Ann". Then DPS whose character tanks (a flex, noted). No markers: they tag bosses only (Sérgio, 2026-12-16).                                                                                                                    |
-| `map`        | `image`: a file in the version's `maps/`; `spots`: up to 8 `{ target, x, y, marker? }`; `size`; `inGame`  | A tank per spot, as `tanks` picks them, and **the fight's map with their names drawn on it**, under the post in Discord: "Tank Baelin Ashleaf Diamond: Ann". A spot's marker tags its tank, which is the one place a marker isn't a boss's. The lines are Discord's alone unless `inGame`.                |
+| `map`        | `image`: a file in the version's `maps/`; `spots`: up to 8 `{ target, x, y, align?, room?, marker? }`; `size`; `ink`; `inGame`  | A tank per spot, as `tanks` picks them, and **the fight's map with their names written on it**, under the post in Discord: "Tank Baelin Ashleaf Diamond: Ann". A spot's marker tags its tank, which is the one place a marker isn't a boss's. The lines are Discord's alone unless `inGame`.                |
 | `sides`      | `odd`, `even`: each `{ side, marker }`                                                                    | Where the groups stand, a line per side naming groups, not players: "Groups 1, 3, 5, 7: left {star}" (Onyxia). Only the groups someone is in.                                                                                                                                                             |
 | `tank-swap`  | `on`: what forces the swap                                                                                | "Tank first" for the first tank, "Taunt after each `on`" for the second. No raid uses it now.                                                                                                                                                                                                             |
 
 **A picture, and lines Discord keeps to itself.** A script can ask for a map as well as lines
-(`maps` in its output, `PlannedMap`): which of the version's maps, and a name and raid marker for
-each spot on it, in the map's own pixels. The plan is plain data; `map-drawing.ts` turns it into a
-PNG from the version's `maps/` folder (`../maps.ts`) and its marker icons, with nothing but
-Node's zlib behind it (`../images/`: a PNG reader and writer, a stroke font, a few drawing
-helpers). Autosort hangs the picture on the assignment as an image it owns (`generated` on
+(`maps` in its output, `PlannedMap`): which of the version's maps, and the names on each spot of
+it, in the map's own pixels. The plan is plain data; `map-drawing.ts` turns it into a PNG from the
+version's `maps/` folder (`../maps.ts`), with nothing but Node's zlib behind it (`../images/`: a
+PNG reader and writer, a TrueType reader, a text filler and a few drawing helpers).
+
+**The base image carries everything but the names** (Sérgio, 2026-12-21): the raid markers, the
+role icons and the boss names are drawn into the picture already, so the API writes only who is
+on each spot, in Liberation Sans Bold (`images/fonts/`, SIL OFL 1.1). A spot says whether its
+point is the name's left edge, right edge or middle (`align`), how much `room` it has before it
+would run into the art (a longer name is written smaller), and it can hold several names, one
+under the other. `ink` is the colour: light on a dark picture, dark on a light one. Autosort hangs the picture on the assignment as an image it owns (`generated` on
 `signup_images`), **drawn once and then left alone** (Sérgio, 2026-12-20): a later run keeps the
 picture that is there, whoever is in the groups by then, so a sign-off changes the lines but not
 the picture. **Redraw map** on the assignment draws it again (`POST

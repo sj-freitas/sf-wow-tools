@@ -46,7 +46,10 @@ the scripts (`raid-scripts/scripts.ts`), so a change here is a change there.
    a healer > ranged DPS > melee DPS > tanks"): by role first, then within a role by the class
    order below. A tank only when nobody else can.
 3. **Curses: Boomkins and Resto druids first**, then mages, then other druids (within a role, rule
-   2: a Resto druid comes before a Boomkin).
+   2: a Resto druid comes before a Boomkin). **A boss can override this**, and two now do
+   (Sérgio, 2026-12-21): Sylvestris Dusksong and Elder Minderel both want **mages first**, then
+   balance druids, then healing druids. An order written in a boss's section beats rules 2 to 5
+   for that boss only; the raid-wide order here is still the default.
 4. **Poisons: Poison Cleansing Totem**, which is why Autosort wants a shaman in each group: each
    group's shaman drops it. Someone from the poison list (druids, paladins, shamans) is named only
    when a group has no shaman, and the note after Autosort says which group.
@@ -80,6 +83,18 @@ How and when ("once they've moved left") is the strategy, said in the posts, not
 - **In Discord** (2026-12-16: "add the user tag instead of character name"): `### Kathris the
   Haunted`, then `**Interrupt (Shriek):** @Wwolf @Effe`, no markers or icons (no emojis). The tags
   ping only when the assignment's Ping switch is on.
+
+  **Being replaced** (Sérgio, 2026-12-21): a line gets a **category** heading and reads as a
+  sentence, with the target's raid marker as an emoji in front of it —
+
+  ```
+  ## Council of Throrns
+  ### Tank assignments:
+   - :diamond: **Baelin** tanked by: <@324324234234> healed by <@345345345345>.
+  ```
+
+  which reverses "no emojis" above for Discord posts (the raid warning in game keeps `{diamond}`).
+  _(open: whether `:diamond:` is a custom guild emoji he uploads or a Unicode one.)_
 
 **Markers**: each assigned boss has its own raid marker after its name in game, written in its
 section here ("Marker: Diamond"). Sérgio chose Old Gloomlurker Triangle and Kathris Diamond, and
@@ -135,11 +150,19 @@ its README has the options):
 Anything else: ask, then add a script if it needs one (README: "Adding a script").
 
 A **map** is a picture of the fight in `discord/assistant-api/src/game/forever/maps/`, and the
-spots' `x` and `y` are that picture's own pixels, from its top left. Autosort draws each tank's
-name on their spot and puts the picture under the boss's post in Discord. It is drawn once and
-then left as it is; **Redraw map** on the assignment draws it again from that assignment's own
-lines, so switching who is on a line changes who is on the picture. A marker the version has no
-icon for in `raid-markers/` is left off the picture; the line still names it.
+spots' `x` and `y` are that picture's own pixels, from its top left — `y` being the **baseline**
+of the spot's first name. Autosort writes each name on its spot and puts the picture under the
+boss's post in Discord. It is drawn once and then left as it is; **Redraw map** on the assignment
+draws it again from that assignment's own lines, so switching who is on a line changes who is on
+the picture.
+
+Since 2026-12-21 the picture carries its own raid markers, role icons and boss names (Sérgio's
+PowerPoint), so the API writes **nothing but the names**, in Liberation Sans Bold. A spot says
+whether its point is the name's left edge, its right edge or its middle (`align`), so the name
+always grows away from the art beside it, and `room` how many pixels it has before it would run
+into something — a longer name is written smaller rather than over the icons (Sérgio, 2026-12-21:
+"avoid overlap of the names with the icons, make the font smaller if you have to"). `ink` is the
+colour: `light` on a dark picture, `dark` on a light one.
 
 ## Applying it
 

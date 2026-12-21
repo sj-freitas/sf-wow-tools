@@ -197,7 +197,7 @@ describe("Forever's raids", () => {
     const plan = planRaidAssignments(raidOf(forever.raids, 'Hyjal')!, twenty(), rules);
     // This twenty has two tanks, and the Council wants four.
     assert.deepEqual(plan.notes, [
-      'Council of Thorns: Nobody to tank Lady Starsong and Elder Sendariel.',
+      'Council of Thorns: Nobody to tank Mave Whisperwind and Lady Starsong.',
     ]);
     assert.deepEqual(
       plan.assignments.map((a) => [a.scopeLabel, a.marker, ...tasks(a)]),
@@ -225,7 +225,7 @@ describe("Forever's raids", () => {
           'Council of Thorns',
           null,
           'id-Warrior1 Tank Baelin Ashleaf',
-          'id-Druid6 Tank Mave Whisperwind',
+          'id-Druid6 Tank Elder Sendariel',
           'id-Priest7, id-Paladin2 Dispel Magic',
           'id-Shaman3, id-Shaman8, id-Shaman12, id-Shaman17 Poison Cleansing Totem',
         ],
@@ -258,30 +258,30 @@ describe("Forever's raids", () => {
       member(name, 'Warrior', 'TANK', i + 1),
     );
     const thorns = council(tanks);
-    // The spots in the raid's order: Baelin first, so the raid's first tank holds the buster.
+    // The spots in the raid's order, which is his order of tankiest first (2026-12-21):
+    // Baelin, Sendariel, Mave, Starsong. So the raid's first tank holds the buster.
     assert.deepEqual(
       thorns.lines.slice(0, 4).map((line) => [line.task, line.target, line.entryIds[0]]),
       [
         ['Tank Baelin Ashleaf', { kind: 'marker', marker: 'DIAMOND' }, 'id-Beef'],
-        ['Tank Mave Whisperwind', { kind: 'marker', marker: 'CIRCLE' }, 'id-Second'],
-        ['Tank Lady Starsong', { kind: 'marker', marker: 'STAR' }, 'id-Third'],
-        ['Tank Elder Sendariel', { kind: 'marker', marker: 'TRIANGLE' }, 'id-Fourth'],
+        ['Tank Elder Sendariel', { kind: 'marker', marker: 'TRIANGLE' }, 'id-Second'],
+        ['Tank Mave Whisperwind', { kind: 'marker', marker: 'CIRCLE' }, 'id-Third'],
+        ['Tank Lady Starsong', { kind: 'marker', marker: 'STAR' }, 'id-Fourth'],
       ],
     );
     // Discord's alone: the picture says it, so the raid warning doesn't repeat it.
     assert.ok(thorns.lines.slice(0, 4).every((line) => line.discordOnly === true));
     assert.ok(thorns.lines.slice(4).every((line) => line.discordOnly === undefined));
     assert.deepEqual(
-      thorns.maps.map((map) => [map.image, map.size, map.labels]),
+      thorns.maps.map((map) => [map.image, map.spots]),
       [
         [
           'council-of-thorns.png',
-          24,
           [
-            { x: 383, y: 512, name: 'Beef', marker: 'DIAMOND' },
-            { x: 548, y: 190, name: 'Second', marker: 'CIRCLE' },
-            { x: 930, y: 148, name: 'Third', marker: 'STAR' },
-            { x: 825, y: 655, name: 'Fourth', marker: 'TRIANGLE' },
+            { x: 985, y: 555, names: ['Beef'], align: 'right' },
+            { x: 945, y: 233, names: ['Second'], align: 'right' },
+            { x: 252, y: 330, names: ['Third'], align: 'left' },
+            { x: 352, y: 175, names: ['Fourth'], align: 'right' },
           ],
         ],
       ],
@@ -301,9 +301,9 @@ describe("Forever's raids", () => {
       thorns.lines.slice(0, 4).map((line) => [line.task, line.entryIds[0]]),
       [
         ['Tank Baelin Ashleaf', 'id-Beef'],
-        ['Tank Mave Whisperwind', 'id-Second'],
-        ['Tank Lady Starsong', 'id-Third'],
-        ['Tank Elder Sendariel', 'id-Offspec'],
+        ['Tank Elder Sendariel', 'id-Second'],
+        ['Tank Mave Whisperwind', 'id-Third'],
+        ['Tank Lady Starsong', 'id-Offspec'],
       ],
     );
     const plan = planRaidAssignments(
@@ -312,7 +312,7 @@ describe("Forever's raids", () => {
       rules,
     );
     assert.deepEqual(plan.notes, [
-      'Council of Thorns: Offspec tanks Elder Sendariel as a flex (signed up as DPS).',
+      'Council of Thorns: Offspec tanks Lady Starsong as a flex (signed up as DPS).',
     ]);
   });
 
@@ -331,10 +331,9 @@ describe("Forever's raids", () => {
       [
         {
           image: 'council-of-thorns.png',
-          size: 24,
-          labels: [
-            { x: 383, y: 512, name: 'Swapped In', marker: 'DIAMOND' },
-            { x: 930, y: 148, name: 'Mírel Dawnsong', marker: 'STAR' },
+          spots: [
+            { x: 985, y: 555, names: ['Swapped In'], align: 'right' },
+            { x: 352, y: 175, names: ['Mírel Dawnsong'], align: 'right' },
           ],
         },
       ],

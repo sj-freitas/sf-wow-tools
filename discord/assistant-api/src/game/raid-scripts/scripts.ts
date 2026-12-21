@@ -1,5 +1,8 @@
 import type { Role } from '@prisma/client';
 import { isMarker, type AssignmentLine, type Marker } from '../../signup/assignment-lines';
+// Types only, so a script still gives back nothing but plain data: how a name sits on a map.
+import type { MapInk } from '../images/fight-map';
+import type { TextAlign } from '../images/text';
 
 /**
  * The base scripts: what a raid's config can have the setup's Autosort assign for a boss (or the
@@ -94,28 +97,41 @@ export interface ScriptOutput {
 export interface PlannedMap {
   /** The file in the version's `maps/` folder: "council-of-thorns.png". */
   image: string;
-  /** The height of a capital letter on it, in the map's own pixels; the drawing picks one if not. */
+  /** The em size of the names on it, in the map's own pixels; the drawing picks one if not. */
   size?: number;
-  labels: readonly PlannedMapLabel[];
+  /** Which colour the names are written in: the picture decides (`ink` in the raid's config). */
+  ink?: MapInk;
+  spots: readonly PlannedMapSpot[];
 }
 
-export interface PlannedMapLabel {
+export interface PlannedMapSpot {
   /** Where on the map, in its own pixels. */
   x: number;
   y: number;
-  /** Whose name to write there. */
-  name: string;
-  /** The raid marker drawn before the name, as its icon where the version has one. */
-  marker: Marker | null;
+  /** Whose names to write there, one under the other. */
+  names: readonly string[];
+  /** Whether `x` is the text's left edge, right edge or middle. */
+  align?: TextAlign;
+  /** How much room the names have before the next thing on the picture; wider ones shrink. */
+  room?: number;
 }
 
-/** A place on a fight's map, what is tanked there, and the raid marker that tags its tank. */
+/**
+ * A place on a fight's map, what is tanked there, and the raid marker that tags its tank.
+ *
+ * Since 2026-12-21 the base image carries the raid markers and the role icons already, so the
+ * drawing writes nothing but the name: `align` and `room` say how it sits beside the art.
+ */
 export interface MapSpot {
   /** What is tanked there: "Baelin Ashleaf". */
   target: string;
   /** Where the tank's name goes, in the map's own pixels. */
   x: number;
   y: number;
+  /** Whether `x` is the name's left edge, its right edge or its middle (left by default). */
+  align?: TextAlign;
+  /** How much room the name has, in pixels; a longer one is written smaller to fit. */
+  room?: number;
   /** The raid marker for that tank. Markers otherwise tag bosses only. */
   marker?: Marker;
 }
@@ -175,8 +191,10 @@ export type ScriptUse = { title?: string } & (
       image: string;
       /** Up to 8 places on it, each tanked by one tank. */
       spots: readonly MapSpot[];
-      /** The height of a capital letter on the map, in its own pixels (30 by default). */
+      /** The em size of the names on the map, in its own pixels (28 by default). */
       size?: number;
+      /** Light names for a dark picture (the default), dark for a light one (Minderel's snow). */
+      ink?: MapInk;
       /** Say its lines in the raid warning too, not in Discord alone. */
       inGame?: boolean;
     }
@@ -391,16 +409,28 @@ const spotProblems = (value: unknown, i: number): string[] => {
       ? []
       : [`${where}.target must say what is tanked there`]),
     ...(number(spot.x) && number(spot.y) ? [] : [`${where} must have x and y on the map`]),
+    ...(spot.align === undefined || ALIGNMENTS.includes(spot.align)
+      ? []
+      : [`${where}.align must be left, right or center`]),
+    ...(spot.room === undefined || (typeof spot.room === 'number' && spot.room > 0)
+      ? []
+      : [`${where}.room must be how many pixels the name has`]),
     ...(spot.marker === undefined || isMarker(spot.marker)
       ? []
       : [`${where}.marker must be a raid marker`]),
   ];
 };
 
+/** The ways a name can sit beside the art at its spot. */
+const ALIGNMENTS: readonly TextAlign[] = ['left', 'right', 'center'];
+/** The colours a map's names can be written in. */
+const INKS: readonly MapInk[] = ['light', 'dark'];
+
 const map: BaseScript<Extract<ScriptUse, { script: 'map' }>> = {
-  options: ['image', 'spots', 'size', 'inGame'],
+  options: ['image', 'spots', 'size', 'ink', 'inGame'],
   title: () => 'Tanks',
-  problems: ({ image, spots, size, inGame }) => [
+  problems: ({ image, spots, size, ink, inGame }) => [
+    ...(ink === undefined || INKS.includes(ink as MapInk) ? [] : ['ink must be light or dark']),
     ...(typeof image === 'string' && MAP_FILE.test(image)
       ? []
       : ['image must be a .png in the version’s maps folder']),
@@ -415,10 +445,10 @@ const map: BaseScript<Extract<ScriptUse, { script: 'map' }>> = {
       ? []
       : ['inGame must be true or false']),
   ],
-  run: ({ image, spots, size, inGame }, { players }) => {
+  run: ({ image, spots, size, ink, inGame }, { players }) => {
     const available = tanksOf(players);
     const lines: ScriptLine[] = [];
-    const labels: PlannedMapLabel[] = [];
+    const drawn: PlannedMapSpot[] = [];
     const notes: string[] = [];
     const untanked: string[] = [];
     spots.forEach((spot, i) => {
@@ -433,11 +463,21 @@ const map: BaseScript<Extract<ScriptUse, { script: 'map' }>> = {
         target: spot.marker ? { kind: 'marker', marker: spot.marker } : null,
         ...(inGame ? {} : { discordOnly: true as const }),
       });
-      labels.push({ x: spot.x, y: spot.y, name: tank.player.name, marker: spot.marker ?? null });
+      drawn.push({
+        x: spot.x,
+        y: spot.y,
+        names: [tank.player.name],
+        ...(spot.align ? { align: spot.align } : {}),
+        ...(spot.room ? { room: spot.room } : {}),
+      });
       if (tank.flex) notes.push(flexNote(tank.player.name, `tanks ${spot.target}`));
     });
     if (untanked.length > 0) notes.push(`Nobody to tank ${listed(untanked)}.`);
-    return { lines, notes, maps: labels.length > 0 ? [{ image, size, labels }] : [] };
+    return {
+      lines,
+      notes,
+      maps: drawn.length > 0 ? [{ image, size, ...(ink ? { ink } : {}), spots: drawn }] : [],
+    };
   },
 };
 

@@ -417,8 +417,8 @@ describe('the map script', () => {
     script: 'map',
     image: 'council-of-thorns.png',
     spots: [
-      { target: 'Baelin Ashleaf', x: 383, y: 512, marker: 'DIAMOND' },
-      { target: 'Mave Whisperwind', x: 548, y: 190, marker: 'CIRCLE' },
+      { target: 'Baelin Ashleaf', x: 383, y: 512, align: 'right', marker: 'DIAMOND' },
+      { target: 'Mave Whisperwind', x: 548, y: 190, room: 200, marker: 'CIRCLE' },
       { target: 'Lady Starsong', x: 930, y: 148 },
     ],
   } as const;
@@ -443,10 +443,10 @@ describe('the map script', () => {
       {
         image: 'council-of-thorns.png',
         size: undefined,
-        labels: [
-          { x: 383, y: 512, name: 'Warr', marker: 'DIAMOND' },
-          { x: 548, y: 190, name: 'Bear', marker: 'CIRCLE' },
-          { x: 930, y: 148, name: 'Pala', marker: null },
+        spots: [
+          { x: 383, y: 512, names: ['Warr'], align: 'right' },
+          { x: 548, y: 190, names: ['Bear'], room: 200 },
+          { x: 930, y: 148, names: ['Pala'] },
         ],
       },
     ]);
@@ -467,14 +467,14 @@ describe('the map script', () => {
     });
     // A healer is never pulled onto a boss, whatever their character plays.
     assert.deepEqual(notes, ['Flex tanks Lady Starsong as a flex (signed up as DPS).']);
-    assert.equal(maps?.[0].labels[2].name, 'Flex');
+    assert.deepEqual(maps?.[0].spots[2].names, ['Flex']);
   });
 
   it('leaves a spot nobody can tank off the map, and says which', () => {
     const { lines, notes, maps } = run(use, [player('Warr', 'Warrior', 'TANK', 1)]);
     assert.equal(lines.length, 1);
     assert.deepEqual(notes, ['Nobody to tank Mave Whisperwind and Lady Starsong.']);
-    assert.equal(maps?.[0].labels.length, 1);
+    assert.equal(maps?.[0].spots.length, 1);
   });
 
   it('asks for no map at all when nobody can tank anything', () => {

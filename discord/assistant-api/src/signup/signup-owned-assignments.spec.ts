@@ -345,8 +345,7 @@ describe('a raid’s assignments (Autosort runs the raid’s scripts)', () => {
     maps: [
       {
         image: 'council-of-thorns.png',
-        size: 24,
-        labels: [{ x: 383, y: 512, name: 'Shivan Darkwhisp', marker: 'DIAMOND' as const }],
+        spots: [{ x: 985, y: 555, names: ['Shivan Darkwhisp'], align: 'right' as const }],
       },
     ],
   });
