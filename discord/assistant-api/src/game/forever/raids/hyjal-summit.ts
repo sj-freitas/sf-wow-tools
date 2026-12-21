@@ -11,6 +11,18 @@ import { defineRaid } from '../../game-config';
  * Balance Druid > Ranged Hunter > Range Shaman"). A Balance druid is a Druid signed up as ranged
  * DPS, and so on for the last two.
  */
+/**
+ * Decursing on the bosses that want **mages first** (Sérgio, 2026-12-21, for Sylvestris Dusksong
+ * and Elder Minderel): mages, then balance druids, then healing druids. This is the boss's own
+ * order, not the raid's — the raid-wide one puts Boomkins and Resto druids first, and healers
+ * before DPS (the forever-raid-bosses skill, rules 2 and 3).
+ */
+const DECURSE_MAGES_FIRST = [
+  'Mage',
+  { class: 'Druid', role: 'RANGED_DPS' },
+  { class: 'Druid', role: 'HEALER' },
+] as const;
+
 const SOAKERS = [
   { class: 'Warlock' },
   { class: 'Mage' },
@@ -59,7 +71,13 @@ export default defineRaid({
       // With Stormwraith. Ruination's type is Wowhead's (a curse); the post says to dispel it.
       name: 'Sylvestris Dusksong',
       marker: 'CIRCLE',
-      assignments: [{ script: 'cures', type: 'curse', debuff: 'Ruination' }],
+      assignments: [
+        { script: 'cures', type: 'curse', debuff: 'Ruination', who: DECURSE_MAGES_FIRST },
+        {
+          script: 'reminder',
+          says: 'Armor Aura, and Nature resistance from the shaman’s totem and the hunters',
+        },
+      ],
     },
     // Southern Peaks
     {
@@ -69,8 +87,26 @@ export default defineRaid({
       name: 'Anara Chillwind',
       marker: 'MOON',
       assignments: [
-        { script: 'cures', type: 'magic', debuff: 'Lunar and Umbral Fire', count: 1 },
-        { script: 'cures', type: 'magic', debuff: 'Lunar and Umbral Mark' },
+        // The tanks' dedicated dispeller stands at the dispel point with them, so it is the
+        // melee paladin and nobody else (Sérgio, 2026-12-21).
+        {
+          script: 'cures',
+          type: 'magic',
+          debuff: 'Lunar and Umbral Fire',
+          count: 1,
+          who: [{ class: 'Paladin', role: 'MELEE_DPS' }],
+        },
+        {
+          script: 'cures',
+          type: 'magic',
+          debuff: 'Lunar and Umbral Mark',
+          who: [
+            { class: 'Paladin', role: 'HEALER' },
+            { class: 'Priest', role: 'HEALER' },
+            { class: 'Priest', role: 'RANGED_DPS' },
+          ],
+        },
+        { script: 'reminder', says: 'Armor Aura and Shadow Resistance Aura' },
       ],
     },
     {
@@ -141,7 +177,35 @@ export default defineRaid({
             },
           ],
         },
-        { script: 'cures', type: 'curse', debuff: 'Prismatic Affliction' },
+        {
+          script: 'cures',
+          type: 'curse',
+          debuff: 'Prismatic Affliction',
+          who: [...DECURSE_MAGES_FIRST, { class: 'Druid', role: 'MELEE_DPS' }],
+        },
+        {
+          // Two dispellers "for each kind of affliction" (Sérgio, 2026-12-21). He named no
+          // debuff for these two, so they say only what they remove.
+          script: 'cures',
+          type: 'magic',
+          who: [
+            { class: 'Paladin', role: 'HEALER' },
+            { class: 'Priest', role: 'HEALER' },
+            { class: 'Priest', role: 'RANGED_DPS' },
+            { class: 'Paladin', role: 'TANK' },
+            { class: 'Paladin', role: 'MELEE_DPS' },
+          ],
+        },
+        {
+          script: 'cures',
+          type: 'poison',
+          who: [
+            { class: 'Paladin', role: 'HEALER' },
+            { class: 'Druid', role: 'RANGED_DPS' },
+            { class: 'Druid', role: 'HEALER' },
+            'Shaman',
+          ],
+        },
       ],
     },
     { name: 'Tracker Stillwind' },

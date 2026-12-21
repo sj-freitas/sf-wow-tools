@@ -195,8 +195,10 @@ describe("Forever's raids", () => {
 
   it("plan every Hyjal boss with assignments, in Sérgio's order: two per dispel, healers first", () => {
     const plan = planRaidAssignments(raidOf(forever.raids, 'Hyjal')!, twenty(), rules);
-    // This twenty has two tanks, and the Council wants four.
+    // This twenty has two tanks, and the Council wants four. It also has no melee paladin,
+    // which is the only one Anara's dedicated dispeller may be (Sérgio, 2026-12-21).
     assert.deepEqual(plan.notes, [
+      'Anara Chillwind: Nobody in the groups removes Lunar and Umbral Fire (magic).',
       'Council of Thorns: Nobody to tank Mave Whisperwind and Lady Starsong.',
     ]);
     assert.deepEqual(
@@ -212,13 +214,20 @@ describe("Forever's raids", () => {
         ],
         ['Ancient of Decay', 'SKULL', 'id-Priest7, id-Paladin2 Dispel Disease'],
         ['Time-Lost Battalion', 'CROSS', 'id-Priest7, id-Paladin2 Dispel Magic'],
-        ['Sylvestris Dusksong', 'CIRCLE', 'id-Druid11, id-Druid16 Dispel Curse'],
+        [
+          'Sylvestris Dusksong',
+          'CIRCLE',
+          // This boss wants mages first, which the raid-wide curse order doesn't.
+          'id-Mage13, id-Mage14 Dispel Curse',
+          ' Resistances: Armor Aura, and Nature resistance from the shaman’s totem and the hunters',
+        ],
         [
           'Anara Chillwind',
           'MOON',
-          // The tanks' dispeller is dedicated: the marks go to the others.
-          'id-Priest7 Dispel Magic (Lunar and Umbral Fire)',
-          'id-Paladin2, id-Priest18 Dispel Magic (Lunar and Umbral Mark)',
+          // The tanks' dedicated dispeller is a melee paladin, and this twenty has none, so only
+          // the marks are dispelled (and the debuff isn't said, there being one line).
+          'id-Paladin2, id-Priest7 Dispel Magic',
+          ' Resistances: Armor Aura and Shadow Resistance Aura',
         ],
         [
           'Elder Minderel',
@@ -228,7 +237,10 @@ describe("Forever's raids", () => {
           // Standing on Star or Circle is a place, not a job: the decursers are still free.
           'id-Hunter10, id-Shaman12, id-Mage13, id-Mage14 Spread Star',
           'id-Hunter15, id-Druid16, id-Priest18, id-Warlock19 Spread Circle',
-          'id-Druid11, id-Druid16 Dispel Curse',
+          // Mages first here too, then the two he named no debuff for.
+          'id-Mage13, id-Mage14 Dispel Curse',
+          'id-Paladin2, id-Priest7 Dispel Magic',
+          'id-Druid16, id-Druid11 Dispel Poison',
         ],
         [
           'Council of Thorns',
@@ -373,6 +385,7 @@ describe("Forever's raids", () => {
       rules,
     );
     assert.deepEqual(plan.notes, [
+      'Anara Chillwind: Nobody in the groups removes Lunar and Umbral Fire (magic).',
       'Council of Thorns: Offspec tanks Lady Starsong as a flex (signed up as DPS).',
     ]);
   });

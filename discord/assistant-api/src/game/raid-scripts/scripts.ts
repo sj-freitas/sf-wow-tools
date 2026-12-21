@@ -201,6 +201,20 @@ export type ScriptUse = { title?: string } & (
     }
   | {
       /**
+       * A line that says something instead of giving anyone a job: what a boss wants the raid to
+       * run (Sérgio, 2026-12-21: "Resistance Reminder: Armor & Nature (totem and hunters)").
+       * Nobody is named, so nobody is used up.
+       */
+      script: 'reminder';
+      /** What it says: "Armor Aura, and Nature resistance from the totem and the hunters". */
+      says: string;
+      /** What it is about, in bold in front of it; "Resistances" by default. */
+      about?: string;
+      /** Say it in the raid warning too; Discord's alone by default. */
+      inGame?: boolean;
+    }
+  | {
+      /**
        * Who removes `type`: a totem in each group that has someone to drop it (`cureTotems`),
        * then, for the groups without, `count` (at most 3) of the version's `cures`: healers
        * first, then ranged DPS, melee DPS and tanks (`pickCurers`). No groups: they remove it from
@@ -215,6 +229,13 @@ export type ScriptUse = { title?: string } & (
       debuff?: string;
       /** How many remove it, 1 to 3 (2 by default): 1 for a dedicated dispeller. */
       count?: number;
+      /**
+       * This boss's own order, best first, in place of the version's list for that type
+       * (Sylvestris and Elder Minderel want mages before druids, which the raid-wide order
+       * doesn't; Sérgio, 2026-12-21). Picked by this list and then group order, so it is not
+       * sorted by role first either, and no totem is dropped for it: these people do it.
+       */
+      who?: readonly Who[];
     }
   | {
       /**
@@ -434,6 +455,31 @@ const tanks: BaseScript<Extract<ScriptUse, { script: 'tanks' }>> = {
     if (untanked.length > 0) notes.push(`Nobody to tank ${listed(untanked)}.`);
     return { lines, notes };
   },
+};
+
+const reminder: BaseScript<Extract<ScriptUse, { script: 'reminder' }>> = {
+  options: ['says', 'about', 'inGame'],
+  title: () => 'Reminders',
+  problems: ({ says, about, inGame }) => [
+    ...(text(says) && says.length <= MAX_TASK ? [] : ['says must be what to remind the raid of']),
+    ...(about === undefined || (text(about) && about.length <= MAX_TASK)
+      ? []
+      : ['about must be a few words']),
+    ...(inGame === undefined || typeof inGame === 'boolean'
+      ? []
+      : ['inGame must be true or false']),
+  ],
+  run: ({ says, about = 'Resistances', inGame }) => ({
+    lines: [
+      {
+        entryIds: [],
+        task: `${about}: ${says}`,
+        target: null,
+        ...(inGame ? {} : { discordOnly: true as const }),
+      },
+    ],
+    notes: [],
+  }),
 };
 
 const tankSwap: BaseScript<Extract<ScriptUse, { script: 'tank-swap' }>> = {
@@ -656,12 +702,15 @@ export const MAX_CURERS = 3;
 export const DEFAULT_CURERS = 2;
 
 const cures: BaseScript<Extract<ScriptUse, { script: 'cures' }>> = {
-  options: ['type', 'debuff', 'count'],
+  options: ['type', 'debuff', 'count', 'who'],
   title: ({ type }) => CURE_WORDS[type].title,
-  problems: ({ type, debuff, count }) => [
+  problems: ({ type, debuff, count, who }) => [
     ...((CURE_TYPES as readonly unknown[]).includes(type)
       ? []
       : [`type must be one of ${CURE_TYPES.join(', ')}`]),
+    ...(who === undefined || (Array.isArray(who) && who.length > 0 && who.every(isWho))
+      ? []
+      : ['who must be a list of classes, roles or attributes, best first']),
     ...(debuff === undefined || text(debuff) ? [] : ['debuff must be its name']),
     ...(count === undefined ||
     (typeof count === 'number' && Number.isInteger(count) && count >= 1 && count <= MAX_CURERS)
@@ -669,7 +718,7 @@ const cures: BaseScript<Extract<ScriptUse, { script: 'cures' }>> = {
       : [`count must be a whole number from 1 to ${MAX_CURERS}`]),
   ],
   run: (
-    { type, debuff, count = DEFAULT_CURERS },
+    { type, debuff, count = DEFAULT_CURERS, who },
     { players, cures: byType = {}, cureTotems = {}, taken },
   ) => {
     // For the notes: "Mycosis (disease)", or "diseases".
@@ -678,7 +727,8 @@ const cures: BaseScript<Extract<ScriptUse, { script: 'cures' }>> = {
     const lines: ScriptLine[] = [];
     const notes: string[] = [];
     // A totem first, where the group has someone to drop it: the group's first of that class.
-    const totem = cureTotems[type];
+    // A boss that names its own people skips the totems: it is their job.
+    const totem = who ? undefined : cureTotems[type];
     const droppers: RaidPlayer[] = [];
     if (totem) {
       const groups = [...new Set(players.map((player) => player.group))].sort((a, b) => a - b);
@@ -701,11 +751,10 @@ const cures: BaseScript<Extract<ScriptUse, { script: 'cures' }>> = {
       if (without.length === 0) return { lines, notes };
       notes.push(`No ${totem.class} in ${groupsText(without)} for ${totem.totem}.`);
     }
-    const curers = pickCurers(
-      players.filter((player) => !droppers.includes(player)),
-      byType[type] ?? [],
-      taken,
-    ).slice(0, count);
+    const free = players.filter((player) => !droppers.includes(player));
+    const curers = who
+      ? pickWanted(free, who, count, taken)
+      : pickCurers(free, byType[type] ?? [], taken).slice(0, count);
     if (curers.length === 0) {
       notes.push(`Nobody in the groups removes ${what}.`);
       return { lines, notes };
@@ -804,6 +853,7 @@ const BASE_SCRIPTS: { [N in ScriptName]: BaseScript<Extract<ScriptUse, { script:
   cures,
   interrupts,
   task,
+  reminder,
 };
 
 export const SCRIPT_NAMES = Object.keys(BASE_SCRIPTS) as ScriptName[];

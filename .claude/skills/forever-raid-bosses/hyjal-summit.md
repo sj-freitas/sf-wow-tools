@@ -150,7 +150,9 @@ Assignments:
 - Dispel magic (1 dispeller): Lunar and Umbral Fire. _(Wowhead: magic)_ The tanks' dedicated
   dispeller, and it goes to a **melee DPS paladin** (Sérgio, 2026-12-21: "Tank Dispel (both umbral
   and lunar fire): Melee DPS Paladin 1 dispeller") — he wants the melee paladin here, not a healer,
-  because the dispeller stands at the dispel point with the tank.
+  because the dispeller stands at the dispel point with the tank. **Only** a melee paladin: with
+  none in the raid Autosort leaves it and says so, rather than giving it to someone he didn't
+  name. _(open: whether he'd rather it fell back to another dispeller.)_
 - Dispel magic (2 dispellers): Lunar and Umbral Mark. _(Wowhead: magic)_ **Healing Paladin >
   Healing Priest > Shadow Priest** (2026-12-21).
 - Resistance reminder: **Armor Aura & Shadow Resistance Aura** (2026-12-21).

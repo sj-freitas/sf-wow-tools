@@ -412,6 +412,72 @@ describe('the task script', () => {
   });
 });
 
+describe('a boss that names its own curers', () => {
+  const sylvestris = {
+    script: 'cures',
+    type: 'curse',
+    debuff: 'Ruination',
+    who: ['Mage', { class: 'Druid', role: 'RANGED_DPS' }, { class: 'Druid', role: 'HEALER' }],
+  } as const;
+
+  it('takes them in its own order, not the raid’s, and not healers first', () => {
+    const { lines } = run(sylvestris, [
+      player('Resto', 'Druid', 'HEALER', 1),
+      player('Boomy', 'Druid', 'RANGED_DPS', 1),
+      player('Magi', 'Mage', 'RANGED_DPS', 2),
+    ]);
+    // The raid-wide order would put the Resto druid first; this boss wants the mage.
+    assert.deepEqual(lines[0].entryIds, ['id-Magi', 'id-Boomy']);
+  });
+
+  it('drops no totem for a poison it names people for', () => {
+    const { lines } = run(
+      {
+        script: 'cures',
+        type: 'poison',
+        who: [{ class: 'Paladin', role: 'HEALER' }, 'Shaman'],
+      } as const,
+      [player('Sham', 'Shaman', 'HEALER', 1), player('Pal', 'Paladin', 'HEALER', 2)],
+    );
+    assert.deepEqual(
+      lines.map((line) => [line.task, line.entryIds]),
+      [['Dispel Poison', ['id-Pal', 'id-Sham']]],
+    );
+  });
+});
+
+describe('the reminder script', () => {
+  it('says something without naming anyone, in Discord alone', () => {
+    const { lines, notes } = run(
+      { script: 'reminder', says: 'Armor Aura and Shadow Resistance Aura' } as const,
+      [player('Warr', 'Warrior', 'TANK', 1)],
+    );
+    assert.deepEqual(lines, [
+      {
+        entryIds: [],
+        task: 'Resistances: Armor Aura and Shadow Resistance Aura',
+        target: null,
+        discordOnly: true,
+      },
+    ]);
+    assert.deepEqual(notes, []);
+  });
+
+  it('can be said in game too, and under its own words', () => {
+    const { lines } = run(
+      {
+        script: 'reminder',
+        says: 'bring Fire Protection',
+        about: 'Potions',
+        inGame: true,
+      } as const,
+      [],
+    );
+    assert.deepEqual(lines[0].task, 'Potions: bring Fire Protection');
+    assert.equal(lines[0].discordOnly, undefined);
+  });
+});
+
 describe('the map script', () => {
   const use = {
     script: 'map',

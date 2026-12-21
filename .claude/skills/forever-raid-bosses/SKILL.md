@@ -138,6 +138,8 @@ its README has the options):
 | ------------------------------------------------- | -------------------------------------------------------------------------- |
 | Decurse / Dispel magic / Cure poison / disease: X | `cures`, `type` and `debuff: 'X'` (rules 1 to 5)                           |
 | … (n dispellers): X                               | the same, `count: n` (1 to 3; 2 when not said)                             |
+| … in this boss's own order (mages first)          | the same, `who: ['Mage', { class: 'Druid', role: 'RANGED_DPS' }, …]`: replaces the raid-wide order for this boss, not sorted by role, and no totem |
+| Resistance reminder: Armor & Shadow Aura          | `reminder`, `says: 'Armor Aura and Shadow Resistance Aura'`; Discord only unless `inGame` |
 | n interrupters (on X)                             | `interrupts`, `count: n`, `target`: X, else the boss                       |
 | n hunters (any class): Job                        | `task`, `classes: ['Hunter']`, `count: n`, `task: 'Job'`                   |
 | n ranged (or melee, healers): Job                 | `task`, `roles`, `count`, `task`                                           |

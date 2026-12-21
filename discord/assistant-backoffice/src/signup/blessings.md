@@ -45,12 +45,14 @@ out, so the config stays as short as the raid is.
 ### Who wants something else
 
 `ROLE_EXCEPTIONS` is for players whose **role** wants a different first blessing than their class
-does: a Retribution paladin and a feral druid (bear or cat) want Might where their class gets
+does: a Retribution paladin, a feral druid (bear or cat) and a hunter signed up as melee (Sérgio,
+2026-12-21: "Hunters get wisdom if ranged but might if melee") want Might where their class gets
 Wisdom. Only the first want is swapped, so a Retribution paladin ends up with Might, then Kings,
 then Wisdom. These go out as PallyPower's own per-player assignments, which is exactly what they are
 for.
 
-A moonkin or a healing druid keeps Wisdom: the exception is by role, not by class.
+A moonkin, a healing druid or a hunter signed up as ranged keeps Wisdom: the exception is by role,
+not by class.
 
 ### Which blessings exist
 
