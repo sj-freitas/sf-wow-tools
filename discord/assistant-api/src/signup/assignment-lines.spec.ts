@@ -6,8 +6,9 @@ import {
   parseLines,
   readLines,
   remapLines,
-  whoByTask,
+  namesByTask,
   renderLine,
+  renderLines,
 } from './assignment-lines';
 
 const ENTRIES = new Set(['dark', 'teary', 'arthas']);
@@ -170,33 +171,116 @@ describe('who each line names, by its task (for drawing a map again)', () => {
     ({ shivan: 'Shivan Darkwhisp', tearyn: 'Tearyn Moonbrook' })[id] ?? null;
   const line = (entryIds: string[], task: string) => ({ entryIds, task, target: null });
 
-  it('takes the first player of each line, by its task in lower case', () => {
-    const named = whoByTask(
-      [line(['shivan'], 'Tank Baelin Ashleaf'), line(['tearyn'], '  Tank Mave Whisperwind ')],
+  it('takes every player of each line, by its task in lower case', () => {
+    const named = namesByTask(
+      [line(['shivan'], 'Tank Baelin Ashleaf'), line(['tearyn', 'shivan'], '  Spread Star ')],
       nameOf,
     );
     assert.deepEqual(
       [...named],
       [
-        ['tank baelin ashleaf', 'Shivan Darkwhisp'],
-        ['tank mave whisperwind', 'Tearyn Moonbrook'],
+        ['tank baelin ashleaf', ['Shivan Darkwhisp']],
+        ['spread star', ['Tearyn Moonbrook', 'Shivan Darkwhisp']],
       ],
     );
   });
 
   it('passes over a player who is no longer signed up, and a line nobody is left on', () => {
-    const named = whoByTask(
+    const named = namesByTask(
       [line(['gone', 'tearyn'], 'Tank Baelin Ashleaf'), line(['gone'], 'Tank Lady Starsong')],
       nameOf,
     );
-    assert.deepEqual([...named], [['tank baelin ashleaf', 'Tearyn Moonbrook']]);
+    assert.deepEqual([...named], [['tank baelin ashleaf', ['Tearyn Moonbrook']]]);
   });
 
   it('keeps the first of two lines with the same task, and skips one with none', () => {
-    const named = whoByTask(
+    const named = namesByTask(
       [line([], ''), line(['shivan'], 'Tank X'), line(['tearyn'], 'tank x')],
       nameOf,
     );
-    assert.deepEqual([...named], [['tank x', 'Shivan Darkwhisp']]);
+    assert.deepEqual([...named], [['tank x', ['Shivan Darkwhisp']]]);
+  });
+});
+
+describe('renderLines: categories and sentences', () => {
+  const marker = (name: string) => `:${name.toLowerCase()}:`;
+  const sentence = (
+    task: string,
+    entryIds: string[],
+    subject: string,
+    verb: string,
+    extra: Record<string, unknown> = {},
+  ) => ({ entryIds, task, target: null, category: 'Tank assignments', subject, verb, ...extra });
+
+  it('joins the lines about one subject into a sentence, under its heading', () => {
+    assert.deepEqual(
+      renderLines(
+        [
+          sentence('Tank Baelin', ['dark'], 'Baelin', 'tanked by', {
+            target: { kind: 'marker', marker: 'DIAMOND' },
+          }),
+          sentence('Heal Baelin', ['teary'], 'Baelin', 'healed by'),
+          sentence('Tank Starsong', ['arthas'], 'Starsong', 'tanked and dispelled by'),
+        ],
+        nameOf,
+        marker,
+      ),
+      [
+        '### Tank assignments:',
+        '- :diamond: **Baelin** tanked by <@Darkshivan> healed by <@Tearyn>.',
+        '- **Starsong** tanked and dispelled by <@Arthas>.',
+      ],
+    );
+  });
+
+  it('writes every marker a line carries, where one spot covers two bosses', () => {
+    assert.deepEqual(
+      renderLines(
+        [
+          sentence('Tank both', ['dark'], 'Sendariel + Mave', 'tanked by', {
+            markers: ['TRIANGLE', 'CIRCLE'],
+          }),
+        ],
+        nameOf,
+        marker,
+      ),
+      [
+        '### Tank assignments:',
+        '- :triangle::circle: **Sendariel + Mave** tanked by <@Darkshivan>.',
+      ],
+    );
+  });
+
+  it('leaves a line with nobody out of the sentence, and keeps plain lines as they were', () => {
+    assert.deepEqual(
+      renderLines(
+        [
+          sentence('Tank Baelin', ['dark'], 'Baelin', 'tanked by'),
+          sentence('Heal Baelin', ['gone'], 'Baelin', 'healed by'),
+          { entryIds: ['teary'], task: 'Dispel Curse', target: null },
+        ],
+        nameOf,
+        marker,
+      ),
+      [
+        '### Tank assignments:',
+        '- **Baelin** tanked by <@Darkshivan>.',
+        '**Dispel Curse:** <@Tearyn>',
+      ],
+    );
+  });
+
+  it('starts the sentence again when the subject comes back after another one', () => {
+    const written = renderLines(
+      [
+        sentence('Tank Baelin', ['dark'], 'Baelin', 'tanked by'),
+        sentence('Tank Mave', ['teary'], 'Mave', 'tanked by'),
+        sentence('Heal Baelin', ['arthas'], 'Baelin', 'healed by'),
+      ],
+      nameOf,
+      marker,
+    );
+    assert.equal(written.length, 4);
+    assert.equal(written[3], '- **Baelin** healed by <@Arthas>.');
   });
 });

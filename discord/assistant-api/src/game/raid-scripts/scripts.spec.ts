@@ -477,6 +477,99 @@ describe('the map script', () => {
     assert.equal(maps?.[0].spots.length, 1);
   });
 
+  it('fills a spot that says who it wants, and reads as a sentence in Discord', () => {
+    const jobs = {
+      script: 'map',
+      image: 'council-of-thorns.png',
+      spots: [
+        {
+          target: 'Baelin Ashleaf',
+          category: 'Tank assignments',
+          subject: 'Baelin',
+          verb: 'tanked by',
+          marker: 'DIAMOND',
+          x: 10,
+          y: 10,
+        },
+        {
+          target: 'Baelin Ashleaf',
+          task: 'Heal Baelin Ashleaf',
+          category: 'Tank assignments',
+          subject: 'Baelin',
+          verb: 'healed by',
+          want: [{ class: 'Paladin', role: 'HEALER' }, { role: 'HEALER' }],
+          x: 10,
+          y: 40,
+        },
+        {
+          target: 'Baelin Ashleaf',
+          task: 'Tranquilizing Shot Baelin Ashleaf',
+          category: 'Tank assignments',
+          subject: 'Baelin',
+          verb: 'Tranquilizing Shot by',
+          want: [{ class: 'Hunter', attribute: 'Tranq Shot' }, { class: 'Hunter' }],
+          x: 10,
+          y: 70,
+        },
+      ],
+    } as const;
+    const hunter = {
+      ...player('Bowman', 'Hunter', 'RANGED_DPS', 3),
+      attributes: ['tranq shot'],
+    };
+    const { lines, notes } = run(jobs, [
+      player('Warr', 'Warrior', 'TANK', 1),
+      player('Holy', 'Priest', 'HEALER', 1),
+      player('Pala', 'Paladin', 'HEALER', 2),
+      player('Shoots', 'Hunter', 'RANGED_DPS', 2),
+      hunter,
+    ]);
+    assert.deepEqual(
+      lines.map((line) => [line.task, line.entryIds, line.subject, line.verb, line.category]),
+      [
+        ['Tank Baelin Ashleaf', ['id-Warr'], 'Baelin', 'tanked by', 'Tank assignments'],
+        ['Heal Baelin Ashleaf', ['id-Pala'], 'Baelin', 'healed by', 'Tank assignments'],
+        [
+          'Tranquilizing Shot Baelin Ashleaf',
+          ['id-Bowman'],
+          'Baelin',
+          'Tranquilizing Shot by',
+          'Tank assignments',
+        ],
+      ],
+    );
+    assert.deepEqual(notes, []);
+  });
+
+  it('takes several names on one spot, and says when a spot has nobody', () => {
+    const spread = {
+      script: 'map',
+      image: 'council-of-thorns.png',
+      spots: [
+        {
+          target: 'Star',
+          task: 'Spread Star',
+          want: [{ role: 'RANGED_DPS' }],
+          count: 3,
+          shared: true,
+          x: 10,
+          y: 10,
+        },
+        { target: 'Circle', task: 'Soak Circle', want: [{ class: 'Warlock' }], x: 10, y: 40 },
+      ],
+    } as const;
+    const { lines, notes, maps, shared } = run(spread, [
+      player('Mage1', 'Mage', 'RANGED_DPS', 1),
+      player('Mage2', 'Mage', 'RANGED_DPS', 1),
+      player('Hunt', 'Hunter', 'RANGED_DPS', 2),
+    ]);
+    assert.deepEqual(lines[0].entryIds, ['id-Mage1', 'id-Mage2', 'id-Hunt']);
+    assert.deepEqual(maps?.[0].spots[0].names, ['Mage1', 'Mage2', 'Hunt']);
+    assert.deepEqual(notes, ['Nobody for Soak Circle.']);
+    // Standing somewhere is a place, not a job: they are still free for the boss's other scripts.
+    assert.deepEqual(shared, ['id-Mage1', 'id-Mage2', 'id-Hunt']);
+  });
+
   it('asks for no map at all when nobody can tank anything', () => {
     const { lines, maps } = run(use, [player('Rogue', 'Rogue', 'MELEE_DPS', 1)]);
     assert.deepEqual(lines, []);

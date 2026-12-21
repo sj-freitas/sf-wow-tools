@@ -140,6 +140,17 @@ export interface AssignmentLine {
    * picture: the map under the post already says who tanks what.
    */
   discordOnly?: boolean;
+  /**
+   * How a line reads in Discord since 2026-12-21 (the API's `renderLines`): the `###` heading it
+   * sits under, the bold subject of the sentence it belongs to ("Baelin"), how it reads inside
+   * that sentence ("tanked by"), and the raid markers in front of the subject. Lines next to
+   * each other with the same category and subject are one sentence. Without them a line reads as
+   * it always did, "**Task:** @a @b".
+   */
+  category?: string;
+  subject?: string;
+  verb?: string;
+  markers?: Marker[];
 }
 
 export interface Assignment {

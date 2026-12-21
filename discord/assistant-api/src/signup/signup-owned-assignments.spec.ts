@@ -3,6 +3,7 @@ import { beforeEach, describe, it } from 'node:test';
 import type { PrismaService } from '../database/prisma.service';
 import type { DiscordBotService } from '../discord/discord-bot.service';
 import type { RealtimeService } from '../realtime/realtime.service';
+import type { ClassEmojiService } from '../discord/class-emojis.service';
 import {
   isOwnedAssignmentKey,
   SignupAssignmentsService,
@@ -101,6 +102,8 @@ describe('assignments the backoffice owns (Autosort’s buff plan)', () => {
         count: () => Promise.resolve(0),
       },
       signupImage: { updateMany: () => Promise.resolve({ count: 0 }) },
+      // The guild's attributes, so a script can ask for one by name ("Tranq Shot").
+      guildAttribute: { findMany: () => Promise.resolve([]) },
     };
     const events = {
       deleteQuietly: (_channel: string, messageId: string) => {
@@ -113,6 +116,7 @@ describe('assignments the backoffice owns (Autosort’s buff plan)', () => {
       {} as DiscordBotService,
       events as unknown as SignupEventsService,
       { publish: () => undefined } as unknown as RealtimeService,
+      { markersFor: () => Promise.resolve(() => null) } as unknown as ClassEmojiService,
     );
   });
 
@@ -282,6 +286,8 @@ describe('a raid’s assignments (Autosort runs the raid’s scripts)', () => {
             return Promise.resolve({ count: 0 });
           },
         },
+        // The guild's attributes, which a script can ask for by name ("Tranq Shot").
+        guildAttribute: { findMany: () => Promise.resolve([]) },
       } as unknown as PrismaService,
       {} as DiscordBotService,
       {
@@ -291,6 +297,7 @@ describe('a raid’s assignments (Autosort runs the raid’s scripts)', () => {
         },
       } as unknown as SignupEventsService,
       { publish: () => undefined } as unknown as RealtimeService,
+      { markersFor: () => Promise.resolve(() => null) } as unknown as ClassEmojiService,
     );
   });
 

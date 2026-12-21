@@ -8,13 +8,15 @@ import { MAX_IMAGE_BYTES } from '../officer-requests/attachments';
 import { RealtimeService } from '../realtime/realtime.service';
 import {
   isMarker,
+  MARKER_LABELS,
   parseLines,
   readLines,
   remapLines,
-  whoByTask,
+  namesByTask,
   type AssignmentLine,
   type Marker,
 } from './assignment-lines';
+import { emojiText, ClassEmojiService } from '../discord/class-emojis.service';
 import { formatCharacterName } from '../characters/character-name';
 import { getGame } from '../game/games';
 import {
@@ -133,6 +135,7 @@ export class SignupAssignmentsService {
     private readonly discord: DiscordBotService,
     private readonly events: SignupEventsService,
     private readonly realtime: RealtimeService,
+    private readonly classEmojis: ClassEmojiService,
   ) {}
 
   list(eventId: string): Promise<AssignmentRow[]> {
@@ -307,6 +310,15 @@ export class SignupAssignmentsService {
     const raid = raidOf(game?.raids, event.location, event.title);
     const byId = new Map(event.entries.map((entry) => [entry.id, entry]));
     const groups = layoutOf(event).groupCount;
+    // The guild's attributes by id, so a script can ask for one by name ("Tranq Shot").
+    const attributeNames = new Map(
+      (
+        await this.prisma.guildAttribute.findMany({
+          where: { guildId: event.guildId },
+          select: { id: true, name: true },
+        })
+      ).map((attribute) => [attribute.id, attribute.name]),
+    );
     const players: RaidPlayer[] = placements
       .filter(
         (place) =>
@@ -326,6 +338,10 @@ export class SignupAssignmentsService {
           characterRoles: characterRolesInGuild(entry.character, event.guildId),
           group: place.group!,
           slot: place.slot ?? 0,
+          attributes: (entry.character?.attributes ?? []).flatMap((given) => {
+            const name = attributeNames.get(given.attributeId);
+            return name ? [name] : [];
+          }),
         };
       });
     const totemPlan = game?.raidTotems ? planTotems(players, game.raidTotems) : null;
@@ -412,8 +428,8 @@ export class SignupAssignmentsService {
     const raid = raidOf(getGame(gameVersion)?.raids, event.location, event.title);
     if (!raid) throw new BadRequestException('This event names no raid, so it has no map.');
     const byId = new Map(event.entries.map((entry) => [entry.id, entry]));
-    // What each line says, by its task: "tank baelin ashleaf" → the first player still signed up.
-    const named = whoByTask(readLines(assignment.lines), (id) => {
+    // What each line says, by its task: "tank baelin ashleaf" → the players still signed up.
+    const named = namesByTask(readLines(assignment.lines), (id) => {
       const entry = byId.get(id);
       if (!entry) return null;
       return entry.character ? formatCharacterName(entry.character) : entry.discordName;
@@ -421,11 +437,11 @@ export class SignupAssignmentsService {
     const maps = mapsFromNames(
       raid,
       assignment.scopeLabel,
-      (target) => named.get(`tank ${target}`.toLowerCase()) ?? null,
+      (task) => named.get(task.toLowerCase()) ?? [],
     );
     if (maps.length === 0) {
       throw new BadRequestException(
-        'Nothing to draw: the lines name nobody to tank what the map shows.',
+        'Nothing to draw: the lines name nobody the map has a place for.',
       );
     }
     const drawn = await this.drawMaps(event.id, maps, assignment.scopeLabel, gameVersion);
@@ -866,6 +882,21 @@ export class SignupAssignmentsService {
     }
   }
 
+  /**
+   * Writes a raid marker as the guild's own emoji (`<:m_diamond:123>`), for the sentences a
+   * boss's assignment reads as. Nothing when Discord hasn't the emojis (it is uploading them, or
+   * refused): a marker is the sentence's decoration, not what it says.
+   */
+  private async markerText(guildId: string): Promise<(marker: Marker) => string> {
+    const guild = await this.prisma.guild.findUnique({
+      where: { id: guildId },
+      select: { gameVersion: true },
+    });
+    if (!guild) return () => '';
+    const markers = await this.classEmojis.markersFor(guild.gameVersion);
+    return (marker) => emojiText(markers(MARKER_LABELS[marker]));
+  }
+
   /** Posts the assignment's message, or replaces it (text and images) when it is posted. */
   private async post(event: EventRow, assignmentId: string): Promise<void> {
     const [assignment, now] = await Promise.all([
@@ -878,8 +909,10 @@ export class SignupAssignmentsService {
     const message = renderAssignmentMessage(
       { ...assignment, lines: readLines(assignment.lines) },
       (now?.entries ?? []).map(toEntryView),
-      // Its team, in a split event ("### Totems · Team 2").
+      // Its team, in a split event ("## Totems · Team 2").
       { number: assignment.team, count: teamCount(now ?? event) },
+      // The raid markers as the guild's own emojis, in front of a sentence's subject.
+      await this.markerText(event.guildId),
     );
     const files: BotFile[] = assignment.images.map((image, index) => ({
       name: `assignment-${index + 1}.${image.contentType.split('/')[1] ?? 'png'}`,

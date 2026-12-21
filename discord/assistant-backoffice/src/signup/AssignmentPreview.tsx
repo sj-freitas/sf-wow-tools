@@ -1,5 +1,6 @@
 import { Fragment } from 'react';
-import { AssignmentLineView } from './AssignmentLineView';
+import { AssignmentLineView, AssignmentSentence } from './AssignmentLineView';
+import { groupLines } from './assignmentLines';
 import { DiscordMarkdown } from './DiscordMarkdown';
 import { MARKERS } from './labels';
 import { MarkerMark } from './MarkerMark';
@@ -79,6 +80,8 @@ export function AssignmentBody({
     (line) => line.entryIds.some((id) => entries.some((e) => e.id === id)) || line.task.trim(),
   );
   const notes = assignment.notes.trim();
+  // The same grouping the API posts: categories as headings, sentences under them.
+  const groups = groupLines(lines);
   return (
     <>
       {lines.length === 0 && notes === '' ? (
@@ -86,11 +89,21 @@ export function AssignmentBody({
       ) : (
         lines.length > 0 && (
           <ul className="assignment-lines">
-            {lines.map((line, i) => (
-              <li key={i}>
-                <AssignmentLineView line={line} entries={entries} />
-              </li>
-            ))}
+            {groups.map((group, i) =>
+              group.kind === 'heading' ? (
+                <li key={i} className="assignment-lines-heading">
+                  {group.text}
+                </li>
+              ) : (
+                <li key={i}>
+                  {group.kind === 'sentence' ? (
+                    <AssignmentSentence group={group} entries={entries} gameVersion={gameVersion} />
+                  ) : (
+                    <AssignmentLineView line={group.line} entries={entries} />
+                  )}
+                </li>
+              ),
+            )}
           </ul>
         )
       )}

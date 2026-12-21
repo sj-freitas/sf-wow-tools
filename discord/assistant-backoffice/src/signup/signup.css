@@ -563,6 +563,26 @@
   list-style: none;
   overflow-wrap: anywhere;
 }
+/* A category over the lines under it ("Tank assignments"), as Discord's ### heading. */
+.assignment-lines-heading {
+  margin-top: 0.5rem;
+  font-weight: 600;
+}
+.assignment-lines-heading:first-child {
+  margin-top: 0;
+}
+/* The raid markers in front of a sentence's subject: the site's own icons, Discord's emojis. */
+.assignment-line-markers {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.15rem;
+  margin-right: 0.3rem;
+}
+/* What a sentence says after its subject: "tanked by @a healed by @b." */
+.assignment-sentence-said {
+  min-width: 0;
+}
+
 /* A player tagged in Discord, as Discord draws a mention. */
 .discord-mention {
   padding: 0 0.15rem;
@@ -600,6 +620,17 @@
     display: grid;
     justify-items: start;
     gap: 0.2rem;
+  }
+  /* A sentence stays a sentence on a phone: the subject on top, the rest flowing under it. */
+  .assignment-sentence-said {
+    flex-basis: 100%;
+  }
+  /* A category heading is no card: it labels the cards under it. */
+  .assignment-lines > li.assignment-lines-heading {
+    display: block;
+    padding: 0.35rem 0 0;
+    border: 0;
+    background: none;
   }
 }
 

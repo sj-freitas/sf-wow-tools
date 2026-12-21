@@ -4,6 +4,7 @@ import { raidKey, type RaidConfig } from '../game-config';
 import {
   runScript,
   scriptTitle,
+  spotTask,
   type PlannedMap,
   type RaidPlayer,
   type RaidRules,
@@ -117,14 +118,15 @@ export const bossHasMap = (raid: RaidConfig, bossName: string): boolean =>
   mapsOf(raid, bossName).length > 0;
 
 /**
- * The pictures a boss wants, with a name on each spot taken from `nameOn` rather than from the
- * groups: the Redraw on an assignment, which reads its own lines, so a tank swapped there by hand
- * is the one drawn. A spot `nameOn` has nobody for is left off.
+ * The pictures a boss wants, with the names on each spot taken from `namesOn` rather than from
+ * the groups: the Redraw on an assignment, which reads its own lines, so a tank swapped there by
+ * hand is the one drawn. `namesOn` is asked by the spot's **task** ("Tank Baelin Ashleaf", "Heal
+ * Baelin Ashleaf"), which is what its line says. A spot it has nobody for is left off.
  */
 export function mapsFromNames(
   raid: RaidConfig,
   bossName: string,
-  nameOn: (target: string) => string | null,
+  namesOn: (task: string) => readonly string[],
 ): PlannedMap[] {
   return mapsOf(raid, bossName)
     .map((use) => ({
@@ -132,13 +134,13 @@ export function mapsFromNames(
       ...(use.size === undefined ? {} : { size: use.size }),
       ...(use.ink === undefined ? {} : { ink: use.ink }),
       spots: use.spots.flatMap((spot) => {
-        const name = nameOn(spot.target);
-        return name
+        const names = namesOn(spotTask(spot));
+        return names.length > 0
           ? [
               {
                 x: spot.x,
                 y: spot.y,
-                names: [name],
+                names: [...names],
                 ...(spot.align ? { align: spot.align } : {}),
                 ...(spot.room ? { room: spot.room } : {}),
               },
@@ -192,7 +194,13 @@ export function planRaidAssignments(
     const taken = new Set<string>();
     for (const use of part.uses) {
       const output = runScript(use, { ...rules, players, taken });
-      for (const line of output.lines) line.entryIds.forEach((id) => taken.add(id));
+      // A place is not a job: whoever only stands somewhere is still free for the next script.
+      const shared = new Set(output.shared ?? []);
+      for (const line of output.lines) {
+        line.entryIds.forEach((id) => {
+          if (!shared.has(id)) taken.add(id);
+        });
+      }
       maps.push(...(output.maps ?? []));
       if (output.lines.length > 0) {
         lines.push(...output.lines);

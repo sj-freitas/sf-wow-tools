@@ -40,6 +40,26 @@ export interface AssignmentLine {
   task: string;
   target: AssignmentTarget;
   /**
+   * The `###` heading this line sits under in Discord ("Tank assignments"), and what groups it
+   * with the lines around it. Sérgio, 2026-12-21: a boss's post reads as categories of
+   * sentences rather than a flat list of jobs.
+   */
+  category?: string;
+  /**
+   * Who or what the sentence is about, in bold ("Baelin"). Lines next to each other with the
+   * same category and subject are **one sentence**: "{diamond} **Baelin** tanked by @a healed by
+   * @b." So a job stays its own line — its own players, its own place on the map, its own line
+   * in the raid warning — and only Discord joins them up.
+   */
+  subject?: string;
+  /** How this line reads inside that sentence: "tanked by", "healed and dispelled by". */
+  verb?: string;
+  /**
+   * The raid markers drawn in front of the subject, where the line's own target marker isn't
+   * enough: the Council fought with three tanks has one tank on two of them.
+   */
+  markers?: Marker[];
+  /**
    * Said in Discord only, and left out of the raid warning in game (the backoffice's
    * `raidWarning.ts`). What a picture carries is Discord's alone: the `map` script writes the
    * tanks' names onto the fight's map and marks its lines this way, so the warning isn't filled
@@ -51,7 +71,42 @@ export interface AssignmentLine {
 
 export const MAX_LINES = 30;
 export const MAX_TASK_LENGTH = 200;
+/** A category, a subject or a verb is a few words, not a sentence of its own. */
+export const MAX_PHRASE_LENGTH = 80;
 const MAX_PLAYERS_PER_LINE = 40;
+const MAX_MARKERS_PER_LINE = 4;
+
+/** How a line reads in Discord, or what is wrong with it. Only set when given, so a plain line
+ * is stored exactly as it always was. */
+function parsePhrases(
+  line: Record<string, unknown>,
+): Pick<AssignmentLine, 'category' | 'subject' | 'verb' | 'markers'> | string {
+  const phrase = (name: 'category' | 'subject' | 'verb'): string | null | string[] => {
+    const value = line[name];
+    if (value === undefined || value === null || value === '') return null;
+    if (typeof value !== 'string') return [`A line's ${name} must be text.`];
+    const trimmed = value.trim();
+    if (trimmed.length > MAX_PHRASE_LENGTH) {
+      return [`A line's ${name} can be at most ${MAX_PHRASE_LENGTH} characters.`];
+    }
+    return trimmed === '' ? null : trimmed;
+  };
+  const found: Pick<AssignmentLine, 'category' | 'subject' | 'verb' | 'markers'> = {};
+  for (const name of ['category', 'subject', 'verb'] as const) {
+    const value = phrase(name);
+    if (Array.isArray(value)) return value[0];
+    if (value !== null) found[name] = value;
+  }
+  if (line.markers !== undefined && line.markers !== null) {
+    if (!Array.isArray(line.markers)) return 'A line’s markers must be a list of raid markers.';
+    const markers = (line.markers as unknown[]).filter(isMarker);
+    if (markers.length !== line.markers.length || markers.length > MAX_MARKERS_PER_LINE) {
+      return 'A line’s markers must be a list of raid markers.';
+    }
+    if (markers.length > 0) found.markers = markers;
+  }
+  return found;
+}
 
 /** Only set when it is true, so a line that isn't Discord's alone is stored as it always was. */
 const onlyDiscord = (value: unknown): { discordOnly?: true } =>
@@ -104,8 +159,10 @@ export function parseLines(
     }
     const target = parseTarget(line.target, entryIds);
     if (typeof target === 'string') return target;
+    const phrases = parsePhrases(line);
+    if (typeof phrases === 'string') return phrases;
     if (players.length === 0 && task === '' && target === null) continue;
-    lines.push({ entryIds: players, task, target, ...onlyDiscord(line.discordOnly) });
+    lines.push({ entryIds: players, task, target, ...phrases, ...onlyDiscord(line.discordOnly) });
   }
   if (lines.length > MAX_LINES) return `An assignment can have at most ${MAX_LINES} lines.`;
   return lines;
@@ -122,11 +179,13 @@ export function readLines(value: unknown): AssignmentLine[] {
       : [];
     const task = typeof line.task === 'string' ? line.task : '';
     const target = parseTarget(line.target, null);
+    const phrases = parsePhrases(line);
     return [
       {
         entryIds,
         task,
         target: typeof target === 'string' ? null : target,
+        ...(typeof phrases === 'string' ? {} : phrases),
         ...onlyDiscord(line.discordOnly),
       },
     ];
@@ -134,22 +193,25 @@ export function readLines(value: unknown): AssignmentLine[] {
 }
 
 /**
- * The first player each line names, by the line's task in lower case: "tank baelin ashleaf" →
- * "Shivan Darkwhisp". How a fight's map finds who is on each spot when it is drawn again from an
- * assignment's own lines (Redraw), so a tank swapped there by hand is the one on the picture.
- * A player `nameOf` doesn't know (no longer signed up) is passed over, and so is a line left with
- * nobody.
+ * The players each line names, by the line's task in lower case: "tank baelin ashleaf" →
+ * ["Shivan Darkwhisp"]. How a fight's map finds who is on each spot when it is drawn again from
+ * an assignment's own lines (Redraw), so a tank swapped there by hand is the one on the picture.
+ * A spot can hold several names (Nythus' two tanks, Minderel's three ranged a side), so every
+ * player of the line is kept, in order. A player `nameOf` doesn't know (no longer signed up) is
+ * passed over, and so is a line left with nobody.
  */
-export function whoByTask(
+export function namesByTask(
   lines: readonly AssignmentLine[],
   nameOf: (entryId: string) => string | null,
-): Map<string, string> {
-  const named = new Map<string, string>();
+): Map<string, string[]> {
+  const named = new Map<string, string[]>();
   for (const line of lines) {
     const task = line.task.trim().toLowerCase();
     if (task === '' || named.has(task)) continue;
-    const name = line.entryIds.map(nameOf).find((found) => found !== null && found !== '');
-    if (name) named.set(task, name);
+    const names = line.entryIds
+      .map(nameOf)
+      .filter((found): found is string => found !== null && found !== '');
+    if (names.length > 0) named.set(task, names);
   }
   return named;
 }
@@ -201,6 +263,69 @@ export function renderLine(
 }
 
 /**
+ * Every line of an assignment as Discord shows them: the categories as `###` headings, the lines
+ * under each as sentences, and the plain lines as they always were.
+ *
+ * Lines next to each other that share a category and a subject become **one** sentence, in the
+ * order they were written: "{diamond} **Baelin** tanked by @a healed by @b." A line with a
+ * category but no subject keeps the old shape under the heading; a line with neither is written
+ * exactly as before, so nothing that doesn't ask for the new format changes.
+ *
+ * `markerText` writes a raid marker — the guild's own emoji in Discord, its name where there are
+ * none. Players nobody can be found for are left out, and a line left with nobody is dropped.
+ */
+export function renderLines(
+  lines: readonly AssignmentLine[],
+  personOf: (entryId: string) => string | null,
+  markerText: (marker: Marker) => string,
+): string[] {
+  const written: string[] = [];
+  let heading: string | null = null;
+  let sentence: { category: string; subject: string; at: number } | null = null;
+
+  for (const line of lines) {
+    const players = line.entryIds
+      .map(personOf)
+      .filter((person): person is string => person !== null);
+    const category = line.category?.trim() ?? '';
+    const subject = line.subject?.trim() ?? '';
+
+    if (category === '' && subject === '') {
+      sentence = null;
+      const plain = renderLine(line, personOf);
+      if (plain !== null) written.push(plain);
+      continue;
+    }
+    if (category !== heading) {
+      heading = category;
+      sentence = null;
+      if (category !== '') written.push(`### ${category}:`);
+    }
+    if (subject === '') {
+      sentence = null;
+      const plain = renderLine(line, personOf);
+      if (plain !== null) written.push(plain);
+      continue;
+    }
+    // Nobody on the line: the sentence it would join still reads, so skip it.
+    if (players.length === 0) continue;
+    const said = [line.verb?.trim(), players.join(' ')].filter((part) => part).join(' ');
+    if (sentence && sentence.category === category && sentence.subject === subject) {
+      // Another part of the sentence already written: put it before the full stop.
+      written[sentence.at] = `${written[sentence.at].slice(0, -1)} ${said}.`;
+      continue;
+    }
+    const markers = (line.markers ?? (line.target?.kind === 'marker' ? [line.target.marker] : []))
+      .map(markerText)
+      .filter((text) => text !== '')
+      .join('');
+    written.push(`- ${markers === '' ? '' : `${markers} `}**${subject}** ${said}.`);
+    sentence = { category, subject, at: written.length - 1 };
+  }
+  return written;
+}
+
+/**
  * Lines copied to another event: each player (a sign-up entry of the old event) becomes their
  * entry in the new one (`mapEntry`, null when they aren't signed up there). Players who aren't are
  * dropped, a target player who isn't loses the target, and a line left with nothing is dropped.
@@ -226,7 +351,16 @@ export function remapLines(
       target = mapped === null ? null : { kind: 'player', entryId: mapped };
     }
     if (entryIds.length === 0 && line.task === '' && target === null) continue;
-    result.push({ entryIds, task: line.task, target, ...onlyDiscord(line.discordOnly) });
+    result.push({
+      entryIds,
+      task: line.task,
+      target,
+      ...(line.category === undefined ? {} : { category: line.category }),
+      ...(line.subject === undefined ? {} : { subject: line.subject }),
+      ...(line.verb === undefined ? {} : { verb: line.verb }),
+      ...(line.markers === undefined ? {} : { markers: [...line.markers] }),
+      ...onlyDiscord(line.discordOnly),
+    });
   }
   return { lines: result, dropped };
 }

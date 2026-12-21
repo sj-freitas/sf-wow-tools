@@ -6,6 +6,19 @@ import { defineRaid } from '../../game-config';
  * from Sérgio's tactics posts: what is assigned here is what it says, and nothing else. Change the
  * skill, then this file. The bosses are in the posts' order, wing by wing; Rootspire is last.
  */
+/**
+ * Who soaks Nythus' Diamond and Square, best first (Sérgio, 2026-12-21: "Warlock > Mage >
+ * Balance Druid > Ranged Hunter > Range Shaman"). A Balance druid is a Druid signed up as ranged
+ * DPS, and so on for the last two.
+ */
+const SOAKERS = [
+  { class: 'Warlock' },
+  { class: 'Mage' },
+  { class: 'Druid', role: 'RANGED_DPS' },
+  { class: 'Hunter', role: 'RANGED_DPS' },
+  { class: 'Shaman', role: 'RANGED_DPS' },
+] as const;
+
 export default defineRaid({
   name: 'Hyjal Summit',
   aliases: ['Hyjal'],
@@ -22,6 +35,7 @@ export default defineRaid({
     'Anara Chillwind',
     'Elder Minderel',
     'Council of Thorns',
+    'Nythus the Dreambound',
     'The Wild King',
   ],
   // Each boss's marker tags its raid warning: Old Gloomlurker's and Kathris's are Sérgio's
@@ -60,9 +74,75 @@ export default defineRaid({
       ],
     },
     {
+      // Sérgio, 2026-12-21: a tank on Skull and a tank on Cross, and the ranged DPS split
+      // between Star and Circle, three a side as his slide has them. The map's spots are
+      // `elder-minderel.png`'s own pixels, measured off that slide; its snow wants dark names.
       name: 'Elder Minderel',
       marker: 'STAR',
-      assignments: [{ script: 'cures', type: 'curse', debuff: 'Prismatic Affliction' }],
+      assignments: [
+        {
+          script: 'map',
+          image: 'elder-minderel.png',
+          ink: 'dark',
+          spots: [
+            {
+              target: 'Skull',
+              task: 'Tank Skull',
+              category: 'Tank assignments',
+              subject: 'Skull',
+              verb: 'tanked by',
+              marker: 'SKULL',
+              x: 912,
+              y: 137,
+              align: 'right',
+            },
+            {
+              target: 'Cross',
+              task: 'Tank Cross',
+              category: 'Tank assignments',
+              subject: 'Cross',
+              verb: 'tanked by',
+              marker: 'CROSS',
+              x: 229,
+              y: 142,
+              align: 'left',
+            },
+            {
+              target: 'Star',
+              task: 'Spread Star',
+              category: 'Where the ranged stand',
+              subject: 'Star',
+              verb: 'taken by',
+              marker: 'STAR',
+              want: [{ role: 'RANGED_DPS' }],
+              count: 4,
+              // Standing somewhere is no job: these ranged still decurse.
+              shared: true,
+              x: 191,
+              y: 282,
+              align: 'left',
+              room: 230,
+            },
+            {
+              target: 'Circle',
+              task: 'Spread Circle',
+              category: 'Where the ranged stand',
+              subject: 'Circle',
+              verb: 'taken by',
+              marker: 'CIRCLE',
+              want: [{ role: 'RANGED_DPS' }],
+              count: 4,
+              // Standing somewhere is no job: these ranged still decurse.
+              shared: true,
+              x: 806,
+              y: 285,
+              align: 'left',
+              room: 235,
+            },
+          ],
+        },
+        { script: 'cures', type: 'curse', debuff: 'Prismatic Affliction' },
+      ],
     },
     { name: 'Tracker Stillwind' },
     // Undergrove
@@ -104,19 +184,187 @@ export default defineRaid({
           script: 'map',
           image: 'council-of-thorns.png',
           // The spots are the picture's own pixels, measured off the example slide he drew by
-          // hand: each name sits beside its council member's shield, growing away from it.
+          // hand: each name sits beside its own icon, growing away from it. They are written a
+          // council member at a time, which is both how Discord reads them (one sentence a
+          // member) and the order the tanks are taken in: Baelin, Sendariel, Mave, Starsong.
           spots: [
-            { target: 'Baelin Ashleaf', x: 985, y: 555, align: 'right', marker: 'DIAMOND' },
-            { target: 'Elder Sendariel', x: 945, y: 233, align: 'right', marker: 'TRIANGLE' },
-            { target: 'Mave Whisperwind', x: 252, y: 330, align: 'left', marker: 'CIRCLE' },
-            { target: 'Lady Starsong', x: 352, y: 175, align: 'right', marker: 'STAR' },
+            {
+              target: 'Baelin Ashleaf',
+              category: 'Tank assignments',
+              subject: 'Baelin',
+              verb: 'tanked by',
+              marker: 'DIAMOND',
+              x: 985,
+              y: 555,
+              align: 'right',
+            },
+            {
+              // A tank buster: a paladin healer, else any healer.
+              target: 'Baelin Ashleaf',
+              task: 'Heal Baelin Ashleaf',
+              category: 'Tank assignments',
+              subject: 'Baelin',
+              verb: 'healed by',
+              want: [{ class: 'Paladin', role: 'HEALER' }, { role: 'HEALER' }],
+              x: 768,
+              y: 431,
+              align: 'left',
+            },
+            {
+              // Whoever the guild gave the "Tranq Shot" attribute, else any hunter.
+              target: 'Baelin Ashleaf',
+              task: 'Tranquilizing Shot Baelin Ashleaf',
+              category: 'Tank assignments',
+              subject: 'Baelin',
+              verb: 'Tranquilizing Shot by',
+              want: [{ class: 'Hunter', attribute: 'Tranq Shot' }, { class: 'Hunter' }],
+              x: 768,
+              y: 376,
+              align: 'left',
+            },
+            {
+              target: 'Elder Sendariel',
+              category: 'Tank assignments',
+              subject: 'Sendariel',
+              verb: 'tanked by',
+              marker: 'TRIANGLE',
+              x: 945,
+              y: 233,
+              align: 'right',
+            },
+            {
+              target: 'Elder Sendariel',
+              task: 'Heal Elder Sendariel',
+              category: 'Tank assignments',
+              subject: 'Sendariel',
+              verb: 'healed by',
+              want: [
+                { class: 'Shaman', role: 'HEALER' },
+                { class: 'Druid', role: 'HEALER' },
+                { role: 'HEALER' },
+              ],
+              x: 822,
+              y: 290,
+              align: 'left',
+            },
+            {
+              target: 'Mave Whisperwind',
+              category: 'Tank assignments',
+              subject: 'Mave',
+              verb: 'tanked by',
+              marker: 'CIRCLE',
+              x: 252,
+              y: 330,
+              align: 'left',
+            },
+            {
+              target: 'Mave Whisperwind',
+              task: 'Heal Mave Whisperwind',
+              category: 'Tank assignments',
+              subject: 'Mave',
+              verb: 'healed by',
+              want: [
+                { class: 'Shaman', role: 'HEALER' },
+                { class: 'Druid', role: 'HEALER' },
+                { role: 'HEALER' },
+              ],
+              x: 368,
+              y: 442,
+              align: 'right',
+            },
+            {
+              // Tranquility, a 1.5 s cast: a rogue, else a shaman.
+              target: 'Mave Whisperwind',
+              task: 'Interrupt (Tranquility) Mave Whisperwind',
+              category: 'Tank assignments',
+              subject: 'Mave',
+              verb: 'interrupted by',
+              want: [{ class: 'Rogue' }, { class: 'Shaman' }],
+              x: 252,
+              y: 383,
+              align: 'left',
+            },
+            {
+              target: 'Lady Starsong',
+              category: 'Tank assignments',
+              subject: 'Starsong',
+              verb: 'tanked by',
+              marker: 'STAR',
+              x: 352,
+              y: 175,
+              align: 'right',
+            },
+            {
+              // Her healer takes Moonfire off the tank too, so the line says so.
+              target: 'Lady Starsong',
+              task: 'Heal Lady Starsong',
+              category: 'Tank assignments',
+              subject: 'Starsong',
+              verb: 'healed and dispelled by',
+              want: [
+                { class: 'Priest', role: 'HEALER' },
+                { class: 'Paladin', role: 'HEALER' },
+                { role: 'HEALER' },
+              ],
+              x: 591,
+              y: 122,
+              align: 'left',
+            },
           ],
         },
         { script: 'cures', type: 'magic', debuff: 'Moonfire' },
         { script: 'cures', type: 'poison', debuff: 'Mass Insect Swarm' },
       ],
     },
-    { name: 'Nythus the Dreambound' },
+    {
+      // Sérgio, 2026-12-21: both tanks at the tanking spot, the main tanks first, and a soaker
+      // on the Diamond and on the Square. The spots are `nythus.png`'s own pixels.
+      name: 'Nythus the Dreambound',
+      assignments: [
+        {
+          script: 'map',
+          image: 'nythus.png',
+          size: 30,
+          spots: [
+            {
+              target: 'Nythus the Dreambound',
+              category: 'Tank assignments',
+              subject: 'Nythus',
+              verb: 'tanked by',
+              marker: 'SKULL',
+              count: 2,
+              x: 287,
+              y: 139,
+              align: 'right',
+            },
+            {
+              target: 'Diamond',
+              task: 'Soak Diamond',
+              category: 'Soakers',
+              subject: 'Diamond',
+              verb: 'soaked by',
+              marker: 'DIAMOND',
+              want: SOAKERS,
+              x: 456,
+              y: 400,
+              align: 'center',
+            },
+            {
+              target: 'Square',
+              task: 'Soak Square',
+              category: 'Soakers',
+              subject: 'Square',
+              verb: 'soaked by',
+              marker: 'SQUARE',
+              want: SOAKERS,
+              x: 994,
+              y: 331,
+              align: 'center',
+            },
+          ],
+        },
+      ],
+    },
     {
       // The post doesn't name the poison: the ones in Spider Form.
       name: 'The Wild King',

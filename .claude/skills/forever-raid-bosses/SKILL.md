@@ -84,17 +84,19 @@ How and when ("once they've moved left") is the strategy, said in the posts, not
   Haunted`, then `**Interrupt (Shriek):** @Wwolf @Effe`, no markers or icons (no emojis). The tags
   ping only when the assignment's Ping switch is on.
 
-  **Being replaced** (Sérgio, 2026-12-21): a line gets a **category** heading and reads as a
-  sentence, with the target's raid marker as an emoji in front of it —
+  **Since 2026-12-21** a boss's post is `## <boss>`, and a line that carries a **category** goes
+  under a `###` heading and reads as a sentence, the raid marker in front of it as the guild's own
+  emoji (the bot uploads the marker icons itself, `ClassEmojiService.markersFor`) —
 
   ```
-  ## Council of Throrns
+  ## Council of Thorns
   ### Tank assignments:
-   - :diamond: **Baelin** tanked by: <@324324234234> healed by <@345345345345>.
+  - <:m_diamond:1234> **Baelin** tanked by <@1> healed by <@2>.
   ```
 
-  which reverses "no emojis" above for Discord posts (the raid warning in game keeps `{diamond}`).
-  _(open: whether `:diamond:` is a custom guild emoji he uploads or a Unicode one.)_
+  Lines next to each other with the same category and subject are one sentence, so each job keeps
+  its own line, players and place on the map. This reverses "no emojis" above for Discord posts;
+  the raid warning in game is unchanged. A line with no category reads as it always did.
 
 **Markers**: each assigned boss has its own raid marker after its name in game, written in its
 section here ("Marker: Diamond"). Sérgio chose Old Gloomlurker Triangle and Kathris Diamond, and
@@ -140,7 +142,10 @@ its README has the options):
 | n hunters (any class): Job                        | `task`, `classes: ['Hunter']`, `count: n`, `task: 'Job'`                   |
 | n ranged (or melee, healers): Job                 | `task`, `roles`, `count`, `task`                                           |
 | Tanks: X, Y                                       | `tanks`, `targets: ['X', 'Y']`; the first is the main tank, no markers     |
-| n tanks on the map `m.png`: X {Diamond}, Y …      | `map`, `image: 'm.png'`, `spots: [{ target: 'X', x, y, marker: 'DIAMOND' }, …]`, the first the main tank; Discord only unless `inGame` |
+| n tanks on the map `m.png`: X {Diamond}, Y …      | `map`, `image: 'm.png'`, `spots: [{ target: 'X', x, y, align, marker: 'DIAMOND' }, …]`, the tank spots filled in the order written; Discord only unless `inGame` |
+| A job on a map spot: "healed by a paladin healer" | the same, a spot with `want: [{ class: 'Paladin', role: 'HEALER' }, …]` (best first), `count`, `verb` and `category` |
+| n of them on one spot (three ranged on Star)      | the same, `count: n`; `shared: true` where it is a place, not a job |
+| Whoever carries an attribute ("Tranq Shot")       | `want: [{ class: 'Hunter', attribute: 'Tranq Shot' }, { class: 'Hunter' }]` |
 | Sides: odd groups X on Star, even Y on Square     | `sides`, `odd: { side: 'X', marker: 'STAR' }`, `even` the same             |
 | n (class): Job on the main tank                   | `task`, `classes`, `count`, `task`, `on: 'main tank'`                      |
 | Tank swap on X                                    | `tank-swap`, `on: 'X'`                                                     |

@@ -26,7 +26,12 @@ export const ROLES: readonly Role[] = ['TANK', 'HEALER', 'MELEE_DPS', 'RANGED_DP
  * a Druid as RANGED_DPS, a Resto druid a Druid as HEALER). Characters have no spec, so the role
  * they signed up as stands for it.
  */
-export type Who = string | { class: string; role: Role };
+/**
+ * A kind of player, as a raid's config names one: a class on its own ("Rogue"), or any of a
+ * class, the role they signed up as and a character attribute the guild gives ("Tranq Shot").
+ * Only what is given has to match, so `{ role: 'HEALER' }` is any healer and `{}` is anyone.
+ */
+export type Who = string | { class?: string; role?: Role; attribute?: string };
 
 /** Who removes each kind of debuff, best first: the version's config, `cures`. */
 export type Cures = Partial<Record<CureType, readonly Who[]>>;
@@ -58,6 +63,8 @@ export interface RaidPlayer {
   /** 1 to 8. */
   group: number;
   slot: number;
+  /** The guild's attributes on their character, by name ("Tranq Shot"); none without one. */
+  attributes?: readonly string[];
 }
 
 export interface ScriptContext extends RaidRules {
@@ -86,6 +93,11 @@ export interface ScriptOutput {
   notes: string[];
   /** Pictures to draw under the assignment in Discord (`map`), as plain data: see `PlannedMap`. */
   maps?: PlannedMap[];
+  /**
+   * Players this script named for a **place**, not a job (where the ranged stand): the boss's
+   * later scripts may still ask them, so standing somewhere doesn't stop anyone decursing.
+   */
+  shared?: string[];
 }
 
 /**
@@ -123,17 +135,43 @@ export interface PlannedMapSpot {
  * drawing writes nothing but the name: `align` and `room` say how it sits beside the art.
  */
 export interface MapSpot {
-  /** What is tanked there: "Baelin Ashleaf". */
+  /** What is done there, and what the line's task says: "Baelin Ashleaf". */
   target: string;
-  /** Where the tank's name goes, in the map's own pixels. */
+  /** Where the names go, in the map's own pixels; `y` is the first one's baseline. */
   x: number;
   y: number;
   /** Whether `x` is the name's left edge, its right edge or its middle (left by default). */
   align?: TextAlign;
   /** How much room the name has, in pixels; a longer one is written smaller to fit. */
   room?: number;
-  /** The raid marker for that tank. Markers otherwise tag bosses only. */
+  /** The raid marker for that spot. Markers otherwise tag bosses only. */
   marker?: Marker;
+  /**
+   * More markers in front of the sentence's subject, where one spot covers two bosses: the
+   * Council fought with three tanks has one tank on Sendariel and Mave both.
+   */
+  markers?: readonly Marker[];
+  /** The `###` heading its line sits under in Discord ("Tank assignments"). */
+  category?: string;
+  /** The bold subject of the sentence there ("Baelin"); `target` when left out. */
+  subject?: string;
+  /** How the line reads in that sentence: "tanked by". Without it the line stays plain. */
+  verb?: string;
+  /** What the line's task says in game and in the backoffice; "Tank <target>" when left out. */
+  task?: string;
+  /** How many names the spot takes, 1 by default (Minderel's three ranged a side). */
+  count?: number;
+  /**
+   * Who stands there, best first. Left out, the spot is a **tank spot**: the tank spots of a map
+   * are filled by the raid's tanks in the order they are written, then by DPS whose character
+   * tanks.
+   */
+  want?: readonly Who[];
+  /**
+   * A place, not a job: whoever is written here can still be given one on this boss. Where the
+   * ranged stand is a place; tanking, healing and interrupting are jobs.
+   */
+  shared?: boolean;
 }
 
 /** A base script used in a raid's config: its name and its options. `title` replaces its own. */
@@ -243,6 +281,8 @@ const MAX_TASK = 150;
 const MAX_COUNT = 10;
 /** At most this many targets for the tanks: one per raid group. */
 const MAX_TARGETS = 8;
+/** At most this many places on one picture: the Council's has ten, a tank or a job each. */
+const MAX_SPOTS = 16;
 
 const countProblems = (count: unknown): string[] =>
   count === undefined ||
@@ -253,7 +293,34 @@ const countProblems = (count: unknown): string[] =>
 const whoMatches = (who: Who, player: RaidPlayer): boolean =>
   typeof who === 'string'
     ? player.characterClass === who
-    : player.characterClass === who.class && player.role === who.role;
+    : (who.class === undefined || player.characterClass === who.class) &&
+      (who.role === undefined || player.role === who.role) &&
+      (who.attribute === undefined || hasAttribute(player, who.attribute));
+
+/** Whether the guild gives this character that attribute, however it is capitalised. */
+const hasAttribute = (player: RaidPlayer, attribute: string): boolean =>
+  (player.attributes ?? []).some((given) => given.toLowerCase() === attribute.toLowerCase());
+
+/**
+ * The `count` players a map spot wants, by the first `want` entry each matches, then group
+ * order. Never a tank unless a `want` asks for one: they are holding a boss. Anyone already
+ * named on this boss comes only when nobody else would do.
+ */
+export function pickWanted(
+  players: readonly RaidPlayer[],
+  want: readonly Who[],
+  count: number,
+  taken: ReadonlySet<string> = new Set(),
+): RaidPlayer[] {
+  const wantsTanks = want.some((who) => typeof who !== 'string' && who.role === 'TANK');
+  const rank = (player: RaidPlayer) => want.findIndex((entry) => whoMatches(entry, player));
+  const ranked = players
+    .map((player, i) => ({ player, i, rank: rank(player) }))
+    .filter(({ player, rank }) => rank >= 0 && (wantsTanks || player.role !== 'TANK'))
+    .sort((a, b) => a.rank - b.rank || a.i - b.i)
+    .map(({ player }) => player);
+  return freeFirst(ranked, taken).slice(0, count);
+}
 
 /**
  * The players `who` wants, best first: by the first entry each matches, then healers (they watch
@@ -418,7 +485,39 @@ const spotProblems = (value: unknown, i: number): string[] => {
     ...(spot.marker === undefined || isMarker(spot.marker)
       ? []
       : [`${where}.marker must be a raid marker`]),
+    ...(spot.markers === undefined ||
+    (Array.isArray(spot.markers) && spot.markers.length > 0 && spot.markers.every(isMarker))
+      ? []
+      : [`${where}.markers must be a list of raid markers`]),
+    ...(['category', 'subject', 'verb', 'task'] as const).flatMap((name) =>
+      spot[name] === undefined || (text(spot[name]) && spot[name].length <= MAX_TASK)
+        ? []
+        : [`${where}.${name} must be a few words`],
+    ),
+    ...countProblems(spot.count).map((problem) => `${where}.${problem}`),
+    ...(spot.shared === undefined || typeof spot.shared === 'boolean'
+      ? []
+      : [`${where}.shared must be true or false`]),
+    ...(spot.want === undefined ||
+    (Array.isArray(spot.want) && spot.want.length > 0 && spot.want.every(isWho))
+      ? []
+      : [`${where}.want must be a list of classes, roles or attributes`]),
   ];
+};
+
+/** Whether a raid's config names a kind of player the way `Who` means it. */
+const isWho = (value: unknown): boolean => {
+  if (typeof value === 'string') return value.trim() !== '';
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const who = value as Record<string, unknown>;
+  const keys = Object.keys(who);
+  return (
+    keys.length > 0 &&
+    keys.every((key) => ['class', 'role', 'attribute'].includes(key)) &&
+    (who.class === undefined || text(who.class)) &&
+    (who.attribute === undefined || text(who.attribute)) &&
+    (who.role === undefined || ROLES.includes(who.role as Role))
+  );
 };
 
 /** The ways a name can sit beside the art at its spot. */
@@ -434,9 +533,9 @@ const map: BaseScript<Extract<ScriptUse, { script: 'map' }>> = {
     ...(typeof image === 'string' && MAP_FILE.test(image)
       ? []
       : ['image must be a .png in the version’s maps folder']),
-    ...(Array.isArray(spots) && spots.length > 0 && spots.length <= MAX_TARGETS
+    ...(Array.isArray(spots) && spots.length > 0 && spots.length <= MAX_SPOTS
       ? spots.flatMap((spot, i) => spotProblems(spot, i))
-      : [`spots must be a list of 1 to ${MAX_TARGETS} places on the map`]),
+      : [`spots must be a list of 1 to ${MAX_SPOTS} places on the map`]),
     ...(size === undefined ||
     (typeof size === 'number' && size >= MAP_SIZE.min && size <= MAP_SIZE.max)
       ? []
@@ -445,41 +544,73 @@ const map: BaseScript<Extract<ScriptUse, { script: 'map' }>> = {
       ? []
       : ['inGame must be true or false']),
   ],
-  run: ({ image, spots, size, ink, inGame }, { players }) => {
-    const available = tanksOf(players);
+  run: ({ image, spots, size, ink, inGame }, { players, taken }) => {
+    const availableTanks = tanksOf(players);
+    let tanksTaken = 0;
     const lines: ScriptLine[] = [];
     const drawn: PlannedMapSpot[] = [];
     const notes: string[] = [];
     const untanked: string[] = [];
-    spots.forEach((spot, i) => {
-      const tank = available[i];
-      if (!tank) {
-        untanked.push(spot.target);
-        return;
+    const unfilled: string[] = [];
+    // Nobody does two jobs on this picture while anyone else can do the second.
+    const used = new Set(taken ?? []);
+    const shared: string[] = [];
+
+    for (const spot of spots) {
+      const count = spot.count ?? 1;
+      const picked: RaidPlayer[] = [];
+      if (spot.want) {
+        picked.push(...pickWanted(players, spot.want, count, used));
+        if (picked.length === 0) unfilled.push(spotTask(spot));
+      } else {
+        // A tank spot: the raid's tanks in the order the spots are written.
+        for (let n = 0; n < count; n++) {
+          const tank = availableTanks[tanksTaken];
+          if (!tank) {
+            untanked.push(spot.target);
+            break;
+          }
+          tanksTaken++;
+          picked.push(tank.player);
+          if (tank.flex) notes.push(flexNote(tank.player.name, `tanks ${spot.target}`));
+        }
+      }
+      if (picked.length === 0) continue;
+      for (const player of picked) {
+        used.add(player.entryId);
+        if (spot.shared) shared.push(player.entryId);
       }
       lines.push({
-        entryIds: [tank.player.entryId],
-        task: `Tank ${spot.target}`,
+        entryIds: picked.map((player) => player.entryId),
+        task: spotTask(spot),
         target: spot.marker ? { kind: 'marker', marker: spot.marker } : null,
+        ...(spot.category ? { category: spot.category } : {}),
+        ...(spot.verb ? { subject: spot.subject ?? spot.target, verb: spot.verb } : {}),
+        ...(spot.markers ? { markers: [...spot.markers] } : {}),
         ...(inGame ? {} : { discordOnly: true as const }),
       });
       drawn.push({
         x: spot.x,
         y: spot.y,
-        names: [tank.player.name],
+        names: picked.map((player) => player.name),
         ...(spot.align ? { align: spot.align } : {}),
         ...(spot.room ? { room: spot.room } : {}),
       });
-      if (tank.flex) notes.push(flexNote(tank.player.name, `tanks ${spot.target}`));
-    });
-    if (untanked.length > 0) notes.push(`Nobody to tank ${listed(untanked)}.`);
+    }
+    if (untanked.length > 0) notes.push(`Nobody to tank ${listed([...new Set(untanked)])}.`);
+    if (unfilled.length > 0) notes.push(`Nobody for ${listed(unfilled)}.`);
     return {
       lines,
       notes,
       maps: drawn.length > 0 ? [{ image, size, ...(ink ? { ink } : {}), spots: drawn }] : [],
+      ...(shared.length > 0 ? { shared } : {}),
     };
   },
 };
+
+/** What a spot's line says it is: its own words, or "Tank <what is tanked>". */
+export const spotTask = (spot: Pick<MapSpot, 'task' | 'target'>): string =>
+  spot.task ?? `Tank ${spot.target}`;
 
 const sideProblems = (name: string, value: unknown): string[] => {
   const side = value as Partial<Side> | null;
