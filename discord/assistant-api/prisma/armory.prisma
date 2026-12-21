@@ -1,0 +1,54 @@
+// What a character was wearing, and which spec it was in, at a point in time: snapshots taken by
+// the background armory sync (src/armory/armory-snapshot.service.ts). Without these nothing
+// server-side can read a character's gear or its derived stats — the character page computed them
+// live on every view, so a feature like "rank the tanks by defense" had nothing to read.
+//
+// A row is written only when the gear or the talents actually changed (`hash`); an unchanged pass
+// just moves `lastSeenAt` on the newest row, so a character that wears the same set for a month is
+// one row, dated from when it was first seen in it. That makes the table a history: a character
+// seen as Protection one week and Retribution the next has a row for each, and its page shows one
+// tab per spec, each the newest snapshot of that spec (`latestPerSpec`).
+model CharacterGearSnapshot {
+  id          String    @id @default(uuid()) @db.Uuid
+  characterId String    @map("character_id") @db.Uuid
+  character   Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
+  // The spec the character was in when this was taken: the active talent build's, as the game's
+  // config names it (`SpecInference.main`, src/armory/spec-roles.ts), with that spec's first role.
+  // Null when the armory gave no talents, which is also a tab ("Unknown spec"): the gear is still
+  // worth keeping. The two are stored rather than derived on read so the tabs and any future
+  // "tanks by defense" can be grouped and filtered in SQL.
+  spec        String?
+  specRole    Role?     @map("spec_role")
+  // The whole inference (`SpecInference`: main, secondary, roles), for the secondary spec of a
+  // character with dual spec, and for the `guessed` flag the page shows.
+  specs       Json?
+  // Blizzard's answers as they came: `EquipmentResponse` and `StatisticsResponse`
+  // (src/armory/armory-equipment.ts, armory-statistics.ts). Raw rather than parsed so that
+  // `parseEquipment` and `statGroups` stay a view over them — those two still change (Forever's
+  // stats were only worked out in December 2026), and a change to them then reads old snapshots
+  // correctly instead of leaving them written in whatever the code said that day. Item icons are
+  // not in here: they are a request each, cached a month, and resolved when the page is read.
+  equipment   Json
+  // Null when the armory gave the gear but not the stats (it does happen); the gear still counts.
+  statistics  Json?
+  // Lifted out of `statistics` so a query can sort and filter on them without opening the JSON:
+  // the effective values, as the character sheet shows them. Null when there were no stats.
+  // `defense` is the one this was built for (440 to be uncrittable by a raid boss).
+  defense     Int?
+  health      Int?
+  armor       Int?
+  // What makes this snapshot different from the one before it: the equipped items (slot, item and
+  // enchantment) and the talent builds, hashed (`gearHash`). Deliberately not a hash of the whole
+  // answer, which would write a new row every time Blizzard reworded a tooltip.
+  hash        String
+  // When this gear was first seen, and when it was last confirmed still worn. A snapshot's own
+  // date is `takenAt`; `lastSeenAt` says how long it lasted, and tells the next pass whether
+  // anything changed.
+  takenAt     DateTime  @default(now()) @map("taken_at")
+  lastSeenAt  DateTime  @map("last_seen_at")
+
+  // The newest snapshot of a character, and the newest of one of its specs (the page's tabs).
+  @@index([characterId, takenAt(sort: Desc)])
+  @@index([characterId, spec, takenAt(sort: Desc)])
+  @@map("character_gear_snapshots")
+}

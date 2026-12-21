@@ -239,6 +239,8 @@ model Character {
   professions        CharacterProfession[]
   droppedProfessions ProfessionDrop[]
   professionSnapshot ProfessionSnapshot?
+  // What it was wearing and which spec it was in, over time (prisma/armory.prisma).
+  gearSnapshots      CharacterGearSnapshot[]
   attunements        CharacterAttunement[]
   createdAt          DateTime                   @default(now()) @map("created_at")
   updatedAt          DateTime                   @updatedAt @map("updated_at")

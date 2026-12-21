@@ -245,8 +245,32 @@ export class ArmoryService {
    * (`parseEquipment`). Icons are a request each (`itemIcon`).
    */
   async equipment(query: ArmoryQuery): Promise<EquippedItemDto[]> {
-    const body = await this.characterPart<EquipmentResponse>(query, 'equipment');
-    return parseEquipment(body);
+    return parseEquipment(await this.equipmentResponse(query));
+  }
+
+  /**
+   * The same answer unparsed, as gear snapshots keep it (`ArmorySnapshotService`): `parseEquipment`
+   * is a view over it, so a snapshot taken today still reads correctly once that parsing changes.
+   */
+  async equipmentResponse(query: ArmoryQuery): Promise<EquipmentResponse> {
+    return this.characterPart<EquipmentResponse>(query, 'equipment');
+  }
+
+  /**
+   * EXPERIMENTAL: a character's talent builds, from `<character>/specializations`, addressed like
+   * the other parts of its profile. `lookup` fetches these too; this is for callers that want the
+   * talents without the profile, to say which spec a gear snapshot was worn in
+   * (`ArmorySnapshotService`). Best effort: null when the armory gave none.
+   */
+  async talentBuilds(query: ArmoryQuery): Promise<TalentBuild[] | null> {
+    try {
+      return parseTalents(
+        await this.characterPart<SpecializationsResponse>(query, 'specializations'),
+      );
+    } catch (error) {
+      if (error instanceof ArmoryError && error.failure === 'not-found') throw error;
+      return null;
+    }
   }
 
   /** A character's stats, from `<character>/statistics`, as Blizzard answers them (`statGroups`). */

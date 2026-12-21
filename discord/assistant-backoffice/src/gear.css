@@ -34,6 +34,62 @@
   text-overflow: ellipsis;
 }
 
+/* The specs the character has been seen in, one tab each, and one line saying what the picked one
+   is: both always here, their space reserved, so the gear below never moves — not when the armory
+   answers, and not when another tab is picked. The tabs wrap instead of scrolling sideways, and on
+   a phone the line drops under them. */
+.gear-specs {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0 0.75rem;
+  min-height: var(--control-height);
+  margin-bottom: 0.5rem;
+  border-bottom: 1px solid var(--border);
+}
+.gear-spec-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  min-width: 0;
+}
+.gear-spec-tabs button {
+  padding: 0.35rem 0.75rem;
+  border: none;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.gear-spec-tabs button:hover {
+  color: var(--text);
+}
+.gear-spec-tabs button[aria-selected='true'] {
+  color: var(--text);
+  border-bottom-color: var(--accent);
+}
+.gear-spec-when {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 0.9rem;
+  text-align: right;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+@media (max-width: 720px) {
+  .gear-specs {
+    min-height: calc(var(--control-height) + 1.6rem);
+  }
+  .gear-spec-when {
+    flex-basis: 100%;
+    padding: 0 0.75rem 0.35rem;
+    text-align: left;
+  }
+}
+
 .gear {
   display: grid;
   grid-template-columns: minmax(0, 1fr) min(16rem, 28%) minmax(0, 1fr);

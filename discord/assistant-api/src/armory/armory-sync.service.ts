@@ -4,6 +4,7 @@ import { ROLE_LABELS } from '../characters/role-labels';
 import { PrismaService } from '../database/prisma.service';
 import { armoryNamespaceFor, classesOf, classesOfRace, racesOf, rolesOfClass } from '../game/games';
 import { RealtimeService } from '../realtime/realtime.service';
+import { ArmorySnapshotService } from './armory-snapshot.service';
 import { ArmoryError, ArmoryService, type ArmoryCharacter } from './armory.service';
 
 const PASS_MS = 10 * 60 * 1000;
@@ -68,9 +69,11 @@ export function armoryPatch(
 /**
  * In the background (the worker), keeps characters in step with their version's armory: every 10
  * minutes it looks up the characters checked longest ago (never, or over 6 hours ago) and updates
- * race, class and level when the armory says otherwise (`armoryPatch`). A character the armory
- * doesn't have is left as it is, checked again later; when Blizzard is down the pass stops and the
- * next one carries on. Nothing runs without the Battle.net client (BLIZZARD_CLIENT_ID/SECRET).
+ * race, class and level when the armory says otherwise (`armoryPatch`). Each one it finds also has
+ * its gear and spec kept as a dated snapshot (`ArmorySnapshotService`), which is what lets anything
+ * server-side read a character's gear at all. A character the armory doesn't have is left as it is,
+ * checked again later; when Blizzard is down the pass stops and the next one carries on. Nothing
+ * runs without the Battle.net client (BLIZZARD_CLIENT_ID/SECRET).
  */
 @Injectable()
 export class ArmorySyncService implements OnApplicationShutdown {
@@ -81,6 +84,7 @@ export class ArmorySyncService implements OnApplicationShutdown {
   constructor(
     private readonly prisma: PrismaService,
     private readonly armory: ArmoryService,
+    private readonly snapshots: ArmorySnapshotService,
     // Live updates of open rosters; not there when the worker runs in its own process.
     @Optional() private readonly realtime?: RealtimeService,
   ) {}
@@ -137,9 +141,21 @@ export class ArmorySyncService implements OnApplicationShutdown {
                 name: character.firstName,
                 lastName: character.lastName,
               },
-              { talents: false },
+              { talents: true },
             );
             patch = armoryPatch(character, found);
+            // Keep what it is wearing, in the spec its talents say (never throws).
+            await this.snapshots.recordFromArmory(
+              { id: character.id, gameVersion: character.gameVersion, class: character.class },
+              {
+                namespace,
+                region: character.region,
+                name: character.firstName,
+                lastName: character.lastName,
+              },
+              found.talents,
+              now,
+            );
           } catch (error) {
             // Not there (yet): checked, left as it is. Anything else: Blizzard is down, try later.
             if (!(error instanceof ArmoryError) || error.failure !== 'not-found') break;

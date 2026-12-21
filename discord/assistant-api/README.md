@@ -880,6 +880,34 @@ form shows why and the character is added by hand as before.
 - **Verify with Battle.net** (below) reads the same armory, on the character's own server (its
   rule set, `armoryRuleset`).
 
+## Gear snapshots
+
+What a character wears and which spec it is in are kept as dated snapshots
+(`src/armory/armory-snapshot.service.ts`, `character_gear_snapshots`), so the gear and its derived
+stats can be read **server-side** rather than computed live on every view of a character's page.
+That is what a feature like "rank the tanks by defense" reads; before this there was nothing to read.
+
+- **Who writes them:** the background sync, for every character it finds (above), and a view of a
+  character's page, so the newest snapshot is never further behind than the page is.
+- **What one holds:** Blizzard's `equipment` and `statistics` answers as they came, the inferred
+  specs (`spec-roles.ts`), and `defense`, `health` and `armor` lifted into their own columns so a
+  query can sort and filter on them without opening the JSON. The answers are kept raw so that
+  `parseEquipment` and `statGroups` stay a view over them: those still change, and a change then
+  reads old snapshots correctly instead of leaving them written in whatever the code said that day.
+  Item icons aren't in there (a request each, cached a month, resolved when the page is read).
+- **When a row is written:** only when the gear or the talents changed — the equipped items (slot,
+  item, enchantment) and the talent trees are hashed (`gearHash`), deliberately not the whole
+  answer, which would write a row every time Blizzard reworded a tooltip. An unchanged pass moves
+  `last_seen_at` on the newest row instead, so a character that wears the same set for a month is
+  one row, dated from when the gear was first seen.
+- **How many are kept:** the newest 30 per character, except the newest of each spec, which always
+  stays: those are the tabs on its page, and a spec played rarely would otherwise lose its only
+  snapshot and disappear.
+- **Reading them:** `latest(characterId)` for the newest, whatever spec; `latestPerSpec(characterId)`
+  for the newest of each spec, newest first. The character page's gear is the second: **one tab per
+  spec** the character has been seen in, the first what it wears now, the others the gear it was last
+  seen in in that spec (a Paladin that tanked last month and heals now has both).
+
 ## Import from armory
 
 Officers have **Import from armory** on the Roster (`/roster/armory`): the guild's members in its

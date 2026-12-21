@@ -3,7 +3,14 @@ import { GameTooltip, TooltipLines } from './GameTooltip';
 import { useGameTooltip, type TooltipAnchor } from './useGameTooltip';
 import { ChevronIcon, ExternalIcon } from './Icons';
 import { InlineSpinner } from './Loading';
-import type { CharacterEquipment, CharacterStat, CharacterStatGroup } from './types';
+import { timeAgo } from './time';
+import {
+  ROLE_LABELS,
+  type CharacterEquipment,
+  type CharacterSpecGear,
+  type CharacterStat,
+  type CharacterStatGroup,
+} from './types';
 import './gear.css';
 
 /** The armory's paper doll: its left column, the character, its right column, then weapons. */
@@ -42,9 +49,14 @@ const SLOT_NAMES: Record<string, string> = {
  * game's character sheet groups them, folded until opened, each group folding too. Items and stats
  * have the game's tooltips: on hover or keyboard focus, or a first tap on a phone (a second tap on
  * an item follows its link, which the tooltip also has). Every slot is always there, empty or
- * loading, and so is the Stats heading, so nothing moves when the answer arrives. `openStats` (the
- * address's `?stats=open`, the roster's "Character") opens the stats from the start and scrolls to
- * them once the armory has answered, as a profession in the address is.
+ * loading, and so is the Stats heading and the row of specs, so nothing moves when the answer
+ * arrives. `openStats` (the address's `?stats=open`, the roster's "Character") opens the stats
+ * from the start and scrolls to them once the armory has answered, as a profession in the address
+ * is.
+ *
+ * A character has a tab per spec it has been snapshotted in (the API keeps its gear each time it
+ * reads the armory), newest first: the first is what it wears now, the others the gear it was last
+ * seen in in that spec. One spec still shows its tab, so the panel says which spec the gear is for.
  */
 export function CharacterGear({
   characterId,
@@ -64,10 +76,14 @@ export function CharacterGear({
   const tooltipId = `game-tooltip-${characterId}`;
   const tooltip = useGameTooltip(tooltipId);
 
-  const items = new Map(
-    (equipment?.status === 'ok' ? equipment.items : []).map((item) => [item.slot, item]),
-  );
-  const stats = equipment?.status === 'ok' ? equipment.stats : null;
+  const specs = equipment?.status === 'ok' ? equipment.specs : [];
+  // Which spec's gear is shown; back to the newest when the page moves to another character.
+  const [shownSpec, setShownSpec] = useState(0);
+  useEffect(() => setShownSpec(0), [characterId]);
+  const spec = specs[Math.min(shownSpec, Math.max(specs.length - 1, 0))] ?? null;
+
+  const items = new Map((spec?.items ?? []).map((item) => [item.slot, item]));
+  const stats = spec?.stats ?? null;
   const render = equipment?.status === 'ok' ? equipment.media.render : null;
   const loading = !equipment && !error;
 
@@ -157,7 +173,33 @@ export function CharacterGear({
         <h3>Gear</h3>
         <span className="gear-status muted">{status}</span>
       </div>
-      <div className="gear" aria-busy={loading}>
+      {/* One tab per spec, always here so the gear doesn't move when the answer arrives. The row
+          wraps rather than scrolling sideways; a character has a handful of specs at most. */}
+      <div className="gear-specs">
+        <div className="gear-spec-tabs" role="tablist" aria-label="Specs">
+          {specs.map((one, index) => (
+            <button
+              key={`${one.spec ?? 'unknown'}:${one.takenAt}`}
+              id={`${tabId(characterId, index)}`}
+              type="button"
+              role="tab"
+              aria-selected={one === spec}
+              aria-controls={`gear-${characterId}`}
+              onClick={() => setShownSpec(index)}
+            >
+              {one.spec ?? 'Unknown spec'}
+            </button>
+          ))}
+        </div>
+        <span className="gear-spec-when muted">{specWhen(spec)}</span>
+      </div>
+      <div
+        className="gear"
+        id={`gear-${characterId}`}
+        role={spec ? 'tabpanel' : undefined}
+        aria-labelledby={spec ? tabId(characterId, specs.indexOf(spec)) : undefined}
+        aria-busy={loading}
+      >
         <ul className="gear-column">{LEFT.map(slot)}</ul>
         <CharacterRender key={render ?? ''} name={name} src={render} />
         <ul className="gear-column">{RIGHT.map(slot)}</ul>
@@ -225,6 +267,24 @@ export function CharacterGear({
       )}
     </section>
   );
+}
+
+/** A tab's id, so the gear below it can name which spec it is showing. */
+const tabId = (characterId: string, index: number) => `gear-spec-${characterId}-${index}`;
+
+/**
+ * The one line under the tabs: the spec's role and when this gear was last seen worn. Always one
+ * line, whichever tab is picked and while the armory is still answering, so nothing moves.
+ */
+function specWhen(spec: CharacterSpecGear | null): string {
+  if (!spec) return '';
+  const role = spec.role ? ROLE_LABELS[spec.role] : null;
+  return [
+    role && spec.guessed ? `${role} (assumed)` : role,
+    `last seen ${timeAgo(spec.lastSeenAt)}`,
+  ]
+    .filter(Boolean)
+    .join(' · ');
 }
 
 /**

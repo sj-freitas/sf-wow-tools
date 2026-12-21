@@ -8,6 +8,7 @@ import {
   armoryPatch,
   type SyncedCharacter,
 } from './armory-sync.service';
+import type { ArmorySnapshotService } from './armory-snapshot.service';
 import { ArmoryError, type ArmoryService } from './armory.service';
 
 const shivan = (over: Partial<SyncedCharacter> = {}): SyncedCharacter => ({
@@ -26,6 +27,7 @@ const armory = (
   class: 'Warrior',
   level: 11,
   faction: 'Alliance',
+  talents: null,
   ...over,
 });
 
@@ -80,6 +82,8 @@ describe('ArmorySyncService', () => {
   let updates: any[];
   let published: string[];
   let lookups: any[];
+  /** What the pass asked to be kept as a gear snapshot. */
+  let snapshotted: { id: string; name: string; talents: unknown }[];
   let answer: (name: string) => Promise<unknown>;
   let service: ArmorySyncService;
 
@@ -102,6 +106,7 @@ describe('ArmorySyncService', () => {
     rows = [row('a', 'Shivan'), row('b', 'Nobody'), row('c', 'Old', { gameVersion: 'Retail' })];
     queries = [];
     updates = [];
+    snapshotted = [];
     published = [];
     lookups = [];
     answer = async (name) =>
@@ -122,7 +127,13 @@ describe('ArmorySyncService', () => {
     const realtime = {
       publish: (guildId: string) => void published.push(guildId),
     } as unknown as RealtimeService;
-    service = new ArmorySyncService(prisma, armoryService, realtime);
+    const snapshots = {
+      recordFromArmory: async (character: any, query: any, talents: any) => {
+        snapshotted.push({ id: character.id, name: query.name, talents });
+        return { changed: true };
+      },
+    } as unknown as ArmorySnapshotService;
+    service = new ArmorySyncService(prisma, armoryService, snapshots, realtime);
   });
 
   it('looks up the characters checked longest ago and updates the ones that changed', async () => {
@@ -139,7 +150,7 @@ describe('ArmorySyncService', () => {
         name: 'Shivan',
         lastName: 'Darkwhisp',
       },
-      options: { talents: false },
+      options: { talents: true },
     });
     assert.deepEqual(updates[0], {
       where: { id: 'a' },
@@ -150,6 +161,12 @@ describe('ArmorySyncService', () => {
     assert.deepEqual(updates[2].data, { armoryCheckedAt: now });
     assert.equal(lookups.length, 2, 'the version without an armory is not asked');
     assert.deepEqual(published, ['g1'], 'open rosters reload');
+  });
+
+  it('keeps a gear snapshot of every character it looked up', async () => {
+    await service.run(now);
+    // Only the ones the armory had: "Nobody" isn't there, and 'Retail' has no armory.
+    assert.deepEqual(snapshotted, [{ id: 'a', name: 'Shivan', talents: null }]);
   });
 
   it('stops the pass when Blizzard is down, leaving the rest for the next one', async () => {

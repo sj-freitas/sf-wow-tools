@@ -178,11 +178,29 @@ export interface CharacterStatGroup {
  * `no-armory`: its version has no armory; `not-found`: the armory doesn't know the character.
  * `stats` is null when the armory gave the gear but not the stats.
  */
+/**
+ * One of a character's specs, with the gear it was last seen wearing in it: a tab on its page. The
+ * API keeps a dated snapshot of a character's gear every time it reads the armory, so a character
+ * that tanked last month and heals now has one of each.
+ */
+export interface CharacterSpecGear {
+  /** The spec as the game names it ("Protection"); null when the armory gave no talents. */
+  spec: string | null;
+  role: Role | null;
+  /** The spec was assumed rather than read from talents. */
+  guessed: boolean;
+  items: EquippedItem[];
+  stats: CharacterStatGroup[] | null;
+  /** When this gear was first seen in this spec, and when it was last confirmed still worn. */
+  takenAt: string;
+  lastSeenAt: string;
+}
+
 export type CharacterEquipment =
   | {
       status: 'ok';
-      items: EquippedItem[];
-      stats: CharacterStatGroup[] | null;
+      /** One per spec the character has been seen in, newest first: the first is what it wears now. */
+      specs: CharacterSpecGear[];
       /** Its pictures in the original (SD) models: portrait and whole body; null when none. */
       media: { portrait: string | null; render: string | null };
     }
