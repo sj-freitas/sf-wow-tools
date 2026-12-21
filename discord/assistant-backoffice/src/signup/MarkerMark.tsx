@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useImageFailed } from '../useImageFailed';
 
 /** Served by the API from `src/game/<version>/raid-markers/<Marker>.png`. */
 const markerUrl = (gameVersion: string, marker: string): string =>
@@ -6,15 +6,8 @@ const markerUrl = (gameVersion: string, marker: string): string =>
 
 /** A raid marker (`Skull`, …) as its icon, or "[Skull]" when it has none (as in Discord). */
 export function MarkerMark({ gameVersion, label }: { gameVersion: string; label: string }) {
-  const [noIcon, setNoIcon] = useState(false);
-  if (noIcon) return <>[{label}]</>;
-  return (
-    <img
-      className="marker-icon"
-      src={markerUrl(gameVersion, label)}
-      alt={label}
-      title={label}
-      onError={() => setNoIcon(true)}
-    />
-  );
+  const src = markerUrl(gameVersion, label);
+  const { failed, onError } = useImageFailed(src);
+  if (failed) return <>[{label}]</>;
+  return <img className="marker-icon" src={src} alt={label} title={label} onError={onError} />;
 }

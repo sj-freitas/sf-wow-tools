@@ -1,5 +1,5 @@
-import { useState } from 'react';
 import { useClassColor } from './classColor';
+import { useImageFailed } from './useImageFailed';
 
 /** Served by the API from `src/game/<version>/class-icons/<Class>.png`. */
 const iconUrl = (gameVersion: string, className: string): string =>
@@ -17,17 +17,12 @@ export function ClassMark({
   className: string | null;
 }) {
   const colorOf = useClassColor(gameVersion);
-  const [noIcon, setNoIcon] = useState(false);
+  const src = className ? iconUrl(gameVersion, className) : '';
+  const { failed, onError } = useImageFailed(src);
   if (!className) return null;
-  if (!noIcon) {
+  if (!failed) {
     return (
-      <img
-        className="class-icon"
-        src={iconUrl(gameVersion, className)}
-        alt={className}
-        title={className}
-        onError={() => setNoIcon(true)}
-      />
+      <img className="class-icon" src={src} alt={className} title={className} onError={onError} />
     );
   }
   return (

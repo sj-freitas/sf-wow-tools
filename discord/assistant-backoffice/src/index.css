@@ -2534,6 +2534,25 @@ label.btn.disabled {
   width: 1.35rem;
   height: 1.35rem;
 }
+/* A role whose icon is missing, as its short name: as tall as the icon it stands for. */
+.role-name {
+  display: inline-block;
+  font-size: 0.75rem;
+  line-height: 1.15rem;
+  white-space: nowrap;
+}
+.role-marks .role-name {
+  line-height: 1.35rem;
+}
+/* The roster table shows two roles; "+2" stands for the rest, named in its tooltip (or a tap). */
+.role-marks .role-more {
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.35rem;
+  white-space: nowrap;
+  cursor: default;
+}
 /* The role a character mainly plays in this guild: a ring round the same icon, so a row is exactly
    as tall and wide whether it has a main spec or not. The ring is on the icon itself, so that a
    clickable one (below) can be padded for fingers without the ring growing with it. */
@@ -2541,9 +2560,12 @@ label.btn.disabled {
   display: inline-flex;
   align-items: center;
 }
-.role-marks .role-main .role-icon,
-.role-marks .role-main [role='img'] {
+.role-marks .role-main .role-icon {
   border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--accent);
+}
+.role-marks .role-main .role-name {
+  border-radius: 4px;
   box-shadow: 0 0 0 2px var(--accent);
 }
 /* A role icon that does something when clicked (on the roster it becomes the main spec): the icon

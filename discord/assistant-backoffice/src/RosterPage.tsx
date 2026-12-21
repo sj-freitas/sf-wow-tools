@@ -537,13 +537,24 @@ export function RosterPage({ guild, currentUser }: Props) {
    * A character's roles as icons, the one it mains in this guild first and ringed. Whoever may
    * edit the row clicks one to make it the main spec; a character that plays a single role has
    * nothing to choose, so its icon stays a plain icon.
+   *
+   * `most`: the table's column fits two icons, so past that the rest are a "+2" that names them
+   * on hover or a tap (the phone card, and the character's form, still show and pick them all).
    */
-  const roleMarks = (player: Player | null, character: Character, name: string) => {
+  const roleMarks = (
+    player: Player | null,
+    character: Character,
+    name: string,
+    most = Infinity,
+  ) => {
     const mayPick = canEditRow(player) && character.roles.length > 1;
     const saving = savingSpecIds.has(character.id);
+    const roles = rolesMainFirst(character);
+    const rest = roles.slice(most).map((role) => ROLE_LABELS[role]);
+    const others = `Also ${rest.join(', ')}`;
     return (
       <span className={saving ? 'role-marks role-marks-saving' : 'role-marks'}>
-        {rolesMainFirst(character).map((role) => {
+        {roles.slice(0, most).map((role) => {
           const main = role === character.mainSpec;
           const mark = (
             <RoleMark
@@ -573,6 +584,17 @@ export function RosterPage({ guild, currentUser }: Props) {
             <Fragment key={role}>{mark}</Fragment>
           );
         })}
+        {rest.length > 0 && (
+          <span
+            className="tip role-more"
+            data-tip={others}
+            aria-label={others}
+            tabIndex={0}
+            onClick={() => showToast(others)}
+          >
+            +{rest.length}
+          </span>
+        )}
       </span>
     );
   };
@@ -862,7 +884,7 @@ export function RosterPage({ guild, currentUser }: Props) {
                             </td>
                             {/* Icons, the role on hover: several roles as words widened the table. */}
                             <td data-label="Roles" className="cell-compact cell-roles">
-                              {roleMarks(player, character, name)}
+                              {roleMarks(player, character, name, 2)}
                             </td>
                             <td data-label="Level" className="cell-compact cell-level">
                               {character.level}
