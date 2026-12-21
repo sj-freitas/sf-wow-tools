@@ -8,9 +8,14 @@ import { CHANNEL_CLEANUP, type ChannelCleanupConfig } from './channel-cleanup';
 const SERVER = '111111111111111111';
 const CHANNEL = '222222222222222222';
 
-/** A message id from a day ago (young enough for Discord's bulk delete); `n` keeps ids apart. */
+/**
+ * A message id from a day ago (young enough for Discord's bulk delete); `n` keeps ids apart. The
+ * moment is read once, when this file loads: an id built later in the test would differ by the
+ * milliseconds in between, and no longer be the id the fake channel holds.
+ */
+const DAY_AGO = Date.now() - 24 * 60 * 60 * 1000;
 const messageId = (n: number): string =>
-  String(((BigInt(Date.now() - 24 * 60 * 60 * 1000) - 1_420_070_400_000n) << 22n) + BigInt(n));
+  String(((BigInt(DAY_AGO) - 1_420_070_400_000n) << 22n) + BigInt(n));
 
 type Message = { id: string; pinned: boolean; bot: boolean };
 
