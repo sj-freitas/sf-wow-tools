@@ -456,8 +456,11 @@ its endpoints are `/api/guilds/:id/roster-simulations` and `/api/roster-simulati
 
 - **Channel Clean Up** (`CHANNEL_CLEANUP`): deletes a channel's messages daily, weekly (a weekday) or
   monthly (a day 1-31; a shorter month runs on its last day), at a time in the guild's timezone.
-  Pinned messages are always kept, and by default the messages of bots and webhooks too (sign-up
-  posts, Raid-Helper). It deletes the way `/clear-channel` does (`src/moderation/channel-cleaner.ts`).
+  Two switches on its form say what survives, both on by default: **Keep pinned messages**
+  (`keepPinned`) and **Keep messages from bots** (`keepBotMessages`: sign-up posts, Raid-Helper).
+  With both off it empties the channel, pins and all, the way a Recurring Event does; a plugin
+  saved before `keepPinned` existed keeps its pins, as it always did. It deletes the way
+  `/clear-channel` does (`src/moderation/channel-cleaner.ts`).
   A run stops after 3 minutes (within the worker's 5-minute lease) and the next carries on a minute
   later from where it stopped, until the channel is done. Creating one asks for confirmation.
 - **Recurring Event** (`RECURRING_EVENT`, event sign-ups' kind: `src/signup/recurring-event.plugin.ts`):

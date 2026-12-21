@@ -35,6 +35,11 @@ export interface ChannelCleanupConfig {
   serverId: string;
   channelId: string;
   keepBotMessages: boolean;
+  /**
+   * Keep pinned messages (on by default; missing on a plugin saved before this switch, which
+   * keeps them). Off empties the channel completely, pins and all.
+   */
+  keepPinned?: boolean;
 }
 
 /** Recurring Event (event sign-ups' kind, its form is in ../signup): the event it posts. */
