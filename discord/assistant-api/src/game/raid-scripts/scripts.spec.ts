@@ -636,6 +636,36 @@ describe('the map script', () => {
     assert.deepEqual(shared, ['id-Mage1', 'id-Mage2', 'id-Hunt']);
   });
 
+  it('splits one pool of players between the spots that share it', () => {
+    const sides = {
+      script: 'map',
+      image: 'council-of-thorns.png',
+      spots: (['Star', 'Circle'] as const).map((side, i) => ({
+        target: side,
+        task: `Spread ${side}`,
+        want: [{ role: 'RANGED_DPS' as const }],
+        count: 4,
+        shared: true,
+        split: 'ranged',
+        x: 10,
+        y: 10 + i * 40,
+      })),
+    } as const;
+    const ranged = ['One', 'Two', 'Three', 'Four'].map((name) =>
+      player(name, 'Mage', 'RANGED_DPS', 1),
+    );
+    const { lines } = run(sides, ranged);
+    // Four ranged: two a side, not four on each. (Without the split, the second spot would fall
+    // back to everyone, since nobody is left free.)
+    assert.deepEqual(
+      lines.map((line) => line.entryIds),
+      [
+        ['id-One', 'id-Two'],
+        ['id-Three', 'id-Four'],
+      ],
+    );
+  });
+
   it('asks for no map at all when nobody can tank anything', () => {
     const { lines, maps } = run(use, [player('Rogue', 'Rogue', 'MELEE_DPS', 1)]);
     assert.deepEqual(lines, []);

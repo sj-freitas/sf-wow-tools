@@ -75,6 +75,7 @@ under the other. `ink` is the colour: light on a dark picture, dark on a light o
 | `count` | How many names, 1 by default |
 | `want` | Who stands there, best first: `{ class, role, attribute }` or a class's name. Left out, it is a tank spot |
 | `shared` | A place, not a job: whoever is written here can still be given one on this boss |
+| `split` | Spots named the same divide one pool between them, as evenly as it allows (Minderel's ranged) |
 
 **How the lines read in Discord** (Sérgio, 2026-12-21): a line with a `category` goes under a
 `###` heading, and lines next to each other with the same category and subject become **one

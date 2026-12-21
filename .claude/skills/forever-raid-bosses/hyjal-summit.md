@@ -171,9 +171,10 @@ Marker: Star.
 
 Assignments (all of them Sérgio's, 2026-12-21):
 - 4 spots on the map `elder-minderel.png`, Discord only: a tank on {Cross} and a tank on {Skull},
-  then the **ranged DPS split between {Star} and {Circle}**, up to three names a side as the
-  example shows. The names are written as the slide writes them: black, the two tank spots one
-  name each, the two ranged spots stacked.
+  then the **ranged DPS split between {Star} and {Circle}** — one pool divided as evenly as it
+  allows, up to four a side (his slide shows three; four is so a 20-man's ranged all fit).
+  Standing there is a place, not a job: these ranged still decurse. The names are written as the
+  slide writes them: black, the two tank spots one name each, the two ranged spots stacked.
 - Decurse (2 decursers): Prismatic Affliction. **Mages > balance druids > healing druids > feral
   druids**, this boss's own order.
 - Dispel magic (2 dispellers): **paladin healers > priest healers > priest DPS > paladin tank >

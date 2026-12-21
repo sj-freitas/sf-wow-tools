@@ -172,6 +172,14 @@ export interface MapSpot {
    * ranged stand is a place; tanking, healing and interrupting are jobs.
    */
   shared?: boolean;
+  /**
+   * Spots that **divide one pool of players between them**, named: Elder Minderel's ranged are
+   * split between Star and Circle, so with four ranged they are two a side rather than four on
+   * each. They are filled together, as evenly as the pool allows, the earlier spots first, and
+   * each takes at most its own `count`. They should all want the same kind of player; the first
+   * one's `want` is the one used.
+   */
+  split?: string;
 }
 
 /** A base script used in a raid's config: its name and its options. `title` replaces its own. */
@@ -544,6 +552,9 @@ const spotProblems = (value: unknown, i: number): string[] => {
     ...(spot.shared === undefined || typeof spot.shared === 'boolean'
       ? []
       : [`${where}.shared must be true or false`]),
+    ...(spot.split === undefined || (text(spot.split) && spot.split.length <= MAX_TASK)
+      ? []
+      : [`${where}.split must name the pool the spots share`]),
     ...(spot.want === undefined ||
     (Array.isArray(spot.want) && spot.want.length > 0 && spot.want.every(isWho))
       ? []
@@ -601,11 +612,16 @@ const map: BaseScript<Extract<ScriptUse, { script: 'map' }>> = {
     // Nobody does two jobs on this picture while anyone else can do the second.
     const used = new Set(taken ?? []);
     const shared: string[] = [];
+    const pickedFor = splitPools(spots, players, used);
 
     for (const spot of spots) {
       const count = spot.count ?? 1;
       const picked: RaidPlayer[] = [];
-      if (spot.want) {
+      const share = pickedFor.get(spot);
+      if (share) {
+        picked.push(...share);
+        if (picked.length === 0) unfilled.push(spotTask(spot));
+      } else if (spot.want) {
         picked.push(...pickWanted(players, spot.want, count, used));
         if (picked.length === 0) unfilled.push(spotTask(spot));
       } else {
@@ -653,6 +669,35 @@ const map: BaseScript<Extract<ScriptUse, { script: 'map' }>> = {
     };
   },
 };
+
+/**
+ * The spots that share a pool (`split`), each with its share of it: one pick for the lot, dealt
+ * out as evenly as the pool allows, the earlier spots taking the extra. So the ranged really are
+ * split between Star and Circle instead of both sides naming everybody.
+ */
+function splitPools(
+  spots: readonly MapSpot[],
+  players: readonly RaidPlayer[],
+  taken: ReadonlySet<string>,
+): Map<MapSpot, RaidPlayer[]> {
+  const pools = new Map<string, MapSpot[]>();
+  for (const spot of spots) {
+    if (spot.split) pools.set(spot.split, [...(pools.get(spot.split) ?? []), spot]);
+  }
+  const shares = new Map<MapSpot, RaidPlayer[]>();
+  for (const sharing of pools.values()) {
+    const total = sharing.reduce((sum, spot) => sum + (spot.count ?? 1), 0);
+    const pool = pickWanted(players, sharing[0].want ?? [], total, taken);
+    const each = Math.ceil(pool.length / sharing.length);
+    let at = 0;
+    for (const spot of sharing) {
+      const take = Math.min(spot.count ?? 1, each);
+      shares.set(spot, pool.slice(at, at + take));
+      at += take;
+    }
+  }
+  return shares;
+}
 
 /** What a spot's line says it is: its own words, or "Tank <what is tanked>". */
 export const spotTask = (spot: Pick<MapSpot, 'task' | 'target'>): string =>

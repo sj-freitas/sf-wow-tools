@@ -152,8 +152,10 @@ export default defineRaid({
               marker: 'STAR',
               want: [{ role: 'RANGED_DPS' }],
               count: 4,
-              // Standing somewhere is no job: these ranged still decurse.
+              // Standing somewhere is no job: these ranged still decurse. The two spots split
+              // the ranged between them, so a raid with four has two a side.
               shared: true,
+              split: 'ranged',
               x: 191,
               y: 282,
               align: 'left',
@@ -168,8 +170,10 @@ export default defineRaid({
               marker: 'CIRCLE',
               want: [{ role: 'RANGED_DPS' }],
               count: 4,
-              // Standing somewhere is no job: these ranged still decurse.
+              // Standing somewhere is no job: these ranged still decurse. The two spots split
+              // the ranged between them, so a raid with four has two a side.
               shared: true,
+              split: 'ranged',
               x: 806,
               y: 285,
               align: 'left',

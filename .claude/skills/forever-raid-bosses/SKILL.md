@@ -147,6 +147,7 @@ its README has the options):
 | n tanks on the map `m.png`: X {Diamond}, Y …      | `map`, `image: 'm.png'`, `spots: [{ target: 'X', x, y, align, marker: 'DIAMOND' }, …]`, the tank spots filled in the order written; Discord only unless `inGame` |
 | A job on a map spot: "healed by a paladin healer" | the same, a spot with `want: [{ class: 'Paladin', role: 'HEALER' }, …]` (best first), `count`, `verb` and `category` |
 | n of them on one spot (three ranged on Star)      | the same, `count: n`; `shared: true` where it is a place, not a job |
+| …split between two spots (Star and Circle)        | the same, `split: 'ranged'` on both: one pool, divided as evenly as it allows |
 | Whoever carries an attribute ("Tranq Shot")       | `want: [{ class: 'Hunter', attribute: 'Tranq Shot' }, { class: 'Hunter' }]` |
 | Sides: odd groups X on Star, even Y on Square     | `sides`, `odd: { side: 'X', marker: 'STAR' }`, `even` the same             |
 | n (class): Job on the main tank                   | `task`, `classes`, `count`, `task`, `on: 'main tank'`                      |
