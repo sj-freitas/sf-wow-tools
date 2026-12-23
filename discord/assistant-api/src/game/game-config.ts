@@ -104,6 +104,34 @@ export interface BossStrategy {
 /** For a raid's file: checks its type, nothing else (`gameConfigProblems` checks the rest). */
 export const defineRaid = (raid: RaidConfig): RaidConfig => raid;
 
+/**
+ * One slot a raider is expected to have enchanted, for the enchant audit
+ * (`src/audit/enchant-audit.service.ts`). A slot listed here is audited; a slot left out is not
+ * looked at, which is how a slot whose enchants don't exist in a version stays out of the score.
+ */
+export interface EnchantSlotConfig {
+  /** The slot, as the armory types it: `HEAD`, `WRIST`, `MAIN_HAND`, `OFF_HAND`. */
+  slot: string;
+  /**
+   * Only audited when the item worn there is one of these inventory types, as the armory types
+   * them — an off hand takes an enchant as a `SHIELD` or a `WEAPONOFFHAND` but not as a
+   * `HOLDABLE`, and a ranged slot takes a scope as a bow but not as a `RELIC`. Left out: whatever
+   * is worn there counts.
+   */
+  inventoryTypes?: readonly string[];
+  /**
+   * The enchants worth the second point, written exactly as the armory writes them on the item
+   * ("Crusader", "Agility +10", "+16 Spell Power"). Blizzard is not consistent about the order of
+   * the stat and the number, so these are compared as whole strings, whatever the case and spacing.
+   * Left out or empty: every enchant in this slot is worth one point, and nothing scores two.
+   */
+  good?: readonly string[];
+}
+
+/** For a version's enchant file: checks its type, nothing else. */
+export const defineEnchants = (slots: readonly EnchantSlotConfig[]): readonly EnchantSlotConfig[] =>
+  slots;
+
 /** How a raid's name or alias is compared: "Onyxia's Lair" and "onyxias-lair" are the same. */
 export const raidKey = (text: string): string =>
   text
@@ -213,6 +241,12 @@ export interface GameConfig<C extends string = string> {
    * raid setup's buff plan picks the resistance auras by it. Left out: no raid is known.
    */
   raids?: readonly RaidConfig[];
+  /**
+   * The slots a raider is expected to have enchanted, and which enchants count as good, for the
+   * enchant audit. One file each in `src/game/<version>/enchants.ts` (`defineEnchants`). Left out:
+   * the version has no enchant audit.
+   */
+  enchants?: readonly EnchantSlotConfig[];
   /**
    * Who removes each kind of debuff (curse, poison, disease, magic), best first, for the raids'
    * `cures` scripts: classes, or a class as a role ("Druid" as RANGED_DPS for a Boomkin). Left

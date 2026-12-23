@@ -18,6 +18,7 @@ import { GuildsModule } from './guilds/guilds.module';
 import { RealtimeModule } from './realtime/realtime.module';
 import { ModerationModule } from './moderation/moderation.module';
 import { ArmoryModule } from './armory/armory.module';
+import { AuditModule } from './audit/audit.module';
 import { BattleNetModule } from './battlenet/battlenet.module';
 import { OfficerRequestsModule } from './officer-requests/officer-requests.module';
 import { PlayersModule } from './players/players.module';
@@ -64,6 +65,7 @@ import { ProblemsModule } from './problems/problems.module';
     OfficerRequestsModule,
     ModerationModule,
     ArmoryModule,
+    AuditModule,
     BattleNetModule,
     SignupModule,
     McpModule,

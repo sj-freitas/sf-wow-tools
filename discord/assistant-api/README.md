@@ -51,6 +51,7 @@ authorization), the character and guild rules, token encryption and name parsing
 | GET    | `/api/recipe-sources`               | How recipes are obtained, as players' addons found it (no login) — see Professions                            |
 | GET    | `/api/guilds/:id/live-tags`         | What a post's tags can use: the roster's labels, roles and shape, and the sample reactions (Officers)         |
 | POST   | `/api/guilds/:id/live-tags/preview` | `{ content }` with its tags filled in, for the post form's "Try the tags" (Officers; saves and posts nothing) |
+| GET    | `/api/guilds/:id/audit/enchants`    | Every character on the roster scored on the enchants its version expects (Officers) — see Raid kit audit      |
 
 Backoffice auth: Discord OAuth2 login using the **same Discord application** as the bot (add the
 redirect URI under OAuth2 → Redirects; set `DISCORD_CLIENT_SECRET` and
@@ -208,6 +209,7 @@ case and punctuation, and renaming a guild moves its address (the settings page 
 | `<guild>/roster/create`, `/edit/:id`                 | Add / edit a character                                   | members: their own; Officers: any |
 | `<guild>/posts?q=&page=`                             | Posts (search and page in the address)                   | Officers                          |
 | `<guild>/posts/create`, `/edit/:id`                  | New / edit post                                          | Officers                          |
+| `<guild>/audit`                                      | Enchant audit: the roster scored on its enchants         | Officers                          |
 | `<guild>/plugins`, `/create/:kind`, `/edit/:id`      | Plugins: add one, the guild's plugins and honeypots      | Officers                          |
 | `<guild>/officer-requests`, `/:id`                   | Members' messages to officers; officers reply            | Officers                          |
 | `<guild>/settings`                                   | Guild settings, incl. the welcome post                   | Guild-Assistants and Officers     |
@@ -1701,6 +1703,51 @@ crafter`, `DEFAULT_PHRASES` in `crafter-question.ts`), **Send a DM** (on by defa
   1.5.0 exports them apart (`specializations`, not read yet), and its older versions pass a
   guildmate's on among the recipes, so `parseProfessionExport` leaves them out of `spells`
   (`SPECIALIZATION_SPELLS`).
+
+## Raid kit audit (`src/audit/`)
+
+Who turned up to a raid properly kitted. The enchants half is here; the consumables half will read
+a raid's combat log and join it.
+
+`GET /api/guilds/:id/audit/enchants` (Officers) scores every character on the roster on the slots
+its game version expects enchanted, worst first, for the backoffice's **Audit** tab.
+
+- **What is expected is one file per version**, `src/game/<version>/enchants.ts`
+  (`defineEnchants`), listed as the version's `enchants`. Forever's is the guild's own policy and
+  **Sérgio's to edit**: a slot listed there is audited, a slot left out is not looked at.
+- **The `good` lists come from Forever's own game data**, not from what Classic allows. Every
+  Enchanting recipe is `SkillLineAbility` with `SkillLine` 333, joined through `SpellEffect`
+  (`Effect` 53) to `SpellItemEnchantment`; the text the armory shows is that row's `Name_lang` with
+  the game's `$k1`/`$k2` filled in from `EffectPointsMin_*`, which reproduces the armory's own
+  answers exactly. The tier is `TrivialSkillLineRankLow`, because Forever flattened
+  `MinSkillLineRank` to 1 for every recipe. `good` is everything within 15 skill of the slot's best,
+  plus the armor kits the guild's post asks for, and within one stat family anything at least as big
+  as a good one (Forever puts "Strength +25" below "Strength +15", so the better enchant would
+  otherwise score worse). The tables are the ones `addons/scripts/database` already downloads from
+  wago.tools for product `wowf`.
+- **Shoulder and the ranged slot are deliberately left out.** There is no `Enchant Shoulder` recipe
+  in Forever's data at all — of the 41 level-60 characters on the roster in December 2026 only 4 had
+  anything there, and all four were resistance, which comes off an item. A scope is Engineering's,
+  not an enchant, and the guild's post never asks for one.
+- **Head, neck and legs are audited but ungraded**, since their enchants are Librams, Arcanums and
+  armor kits rather than Enchanting recipes: the join cannot rank those, and grading them on a
+  partial list would mark down people who did what the post asks.
+- **The scale** is one point for an enchanted slot and two for one carrying an enchant the file's
+  `good` list names. A slot with no `good` list is worth **one** point, not two, so enchanting
+  everything is 100% and nobody is marked down for a bar that has not been set; adding a `good`
+  list raises that slot to two.
+- **A slot with nothing to enchant is not counted** at all — an empty slot, or a caster's
+  held-in-off-hand (`inventoryTypes` says which kinds of item take one). So an empty slot never
+  costs anyone a point.
+- **Only permanent enchantments count.** The armory reports a temporary one a consumable put there
+  (a sharpening stone, a warlock's spellstone) in the same list, and `EquippedItemDto.enchant`
+  shows either — `enchantPermanent` tells them apart, and the audit reads that. Forever's armory
+  really does answer `Spellstone 3` for a warlock's weapon.
+- **The gear is the armory's latest**, which is where a character last logged out, not the raid.
+  Judging the gear as it was on a given night needs dated gear snapshots, which are not here yet.
+- A character the armory does not know (new, renamed, not played since) is still listed, without a
+  score, so nobody quietly disappears from the report. The report is cached ten minutes per guild
+  and asks the armory for at most six characters at once.
 
 ## MCP server for AI agents (`src/mcp/`)
 

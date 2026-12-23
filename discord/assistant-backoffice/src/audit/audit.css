@@ -1,0 +1,125 @@
+/* The raid kit audit (EnchantAuditPage). */
+
+.audit-head h2 {
+  margin: 0 0 0.35rem;
+}
+.audit-intro {
+  margin: 0 0 1rem;
+  max-width: 62ch;
+  color: var(--muted);
+}
+
+/* At the top of the page, so neither pushes a row about. */
+.audit-error {
+  margin: 0 0 1rem;
+  padding: 0.6rem 0.85rem;
+  border: 1px solid var(--danger);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--danger) 12%, transparent);
+  color: var(--danger);
+}
+/* Always there, with a placeholder while the report loads, so its arrival never pushes the table. */
+.audit-summary {
+  margin: 0 0 1rem;
+  min-height: 1.5em;
+}
+
+/* Fixed widths, as the roster's table has: what is in a row never resizes a column, and the card
+   list takes over under 720px rather than the table scrolling sideways. */
+.audit-table table {
+  table-layout: fixed;
+}
+.audit-table th:not(:first-child),
+.audit-table td:not(:first-child) {
+  padding-left: 0.6rem;
+  padding-right: 0.6rem;
+}
+/* Percentages, not fixed widths: whatever the window, the five always add up to the table's width,
+   so the table can never be wider than its container (the roster's rem widths add up to more than a
+   narrow window, and lean on `.table-wrap`'s overflow as a safety net). */
+.audit-table .col-name {
+  width: 26%;
+}
+.audit-table .col-player {
+  width: 18%;
+}
+.audit-table .col-spec {
+  width: 14%;
+}
+.audit-table .col-score {
+  width: 16%;
+}
+.audit-table .col-missing {
+  width: 26%;
+}
+.audit-table .discord-name,
+.audit-table .discord-name .name-truncate {
+  max-width: 100%;
+}
+/* The slots that are bare are the point of the row: they wrap onto as many lines as they need,
+   which is always better than a sideways scroll. */
+.audit-table td.audit-missing {
+  white-space: normal;
+}
+.audit-table td.cell-detail {
+  white-space: normal;
+}
+
+/* A long name wraps onto a second line rather than making the table scroll sideways. */
+.audit-table td.cell-name {
+  white-space: normal;
+}
+.audit-character-name {
+  min-width: 0;
+}
+.audit-character {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  max-width: 100%;
+  color: inherit;
+  text-decoration: none;
+}
+.audit-character:hover {
+  text-decoration: underline;
+}
+
+.audit-score-cell {
+  display: table-cell;
+  white-space: normal;
+}
+.audit-score {
+  margin-left: 0.4rem;
+}
+
+/* The band as a coloured line icon: its colour says what it means, not the text's. */
+.audit-band {
+  display: inline-flex;
+  vertical-align: -0.125em;
+}
+.audit-band-good {
+  color: var(--success);
+}
+.audit-band-fair {
+  color: var(--gold);
+}
+.audit-band-poor {
+  color: var(--danger);
+}
+.audit-band-unknown {
+  color: var(--accent);
+}
+
+.audit-all-done {
+  color: var(--success);
+}
+.audit-dim {
+  color: var(--muted);
+}
+
+@media (max-width: 720px) {
+  /* As a card, the score line is a flex row like every other cell. */
+  .audit-score-cell {
+    display: flex;
+  }
+}

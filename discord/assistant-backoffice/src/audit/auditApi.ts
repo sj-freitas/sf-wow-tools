@@ -1,0 +1,55 @@
+import { request } from '../api';
+import type { Role } from '../types';
+
+/** The raid kit audit (API: src/audit). Enchants so far; consumables from a raid log will join it. */
+
+/** What the audit made of one slot. `none`: nothing there to enchant, so it is not counted. */
+export type EnchantVerdict = 'good' | 'enchanted' | 'bare' | 'none';
+
+export interface EnchantSlotResult {
+  slot: string;
+  slotName: string;
+  item: { id: number; name: string; quality: string } | null;
+  enchant: string | null;
+  verdict: EnchantVerdict;
+  points: number;
+  /** The most this slot could have earned: 2 where the version grades quality, 1 where it doesn't. */
+  maxPoints: number;
+}
+
+export interface EnchantScore {
+  slots: EnchantSlotResult[];
+  points: number;
+  max: number;
+  percent: number;
+  enchanted: number;
+  counted: number;
+}
+
+export interface CharacterEnchantAudit {
+  characterId: string;
+  firstName: string;
+  lastName: string;
+  class: string;
+  level: number;
+  mainSpec: Role | null;
+  player: { discordUserId: string; username: string | null; displayName: string | null } | null;
+  /** Null when the armory doesn't know the character (new, renamed, not played since). */
+  score: EnchantScore | null;
+}
+
+export interface GuildEnchantAudit {
+  takenAt: string;
+  slots: { slot: string; slotName: string }[];
+  /** Worst first. */
+  characters: CharacterEnchantAudit[];
+  points: number;
+  max: number;
+  percent: number;
+  enchanted: number;
+  counted: number;
+  unknown: number;
+}
+
+export const fetchEnchantAudit = (guildId: string): Promise<GuildEnchantAudit> =>
+  request('GET', `/api/guilds/${guildId}/audit/enchants`);

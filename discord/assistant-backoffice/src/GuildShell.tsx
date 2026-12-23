@@ -81,6 +81,9 @@ const RosterPage = lazy(() => import('./RosterPage').then((m) => ({ default: m.R
 const ProfessionsPage = lazy(() =>
   import('./professions/ProfessionsPage').then((m) => ({ default: m.ProfessionsPage })),
 );
+const EnchantAuditPage = lazy(() =>
+  import('./audit/EnchantAuditPage').then((m) => ({ default: m.EnchantAuditPage })),
+);
 const SettingsPage = lazy(() =>
   import('./SettingsPage').then((m) => ({ default: m.SettingsPage })),
 );
@@ -284,6 +287,7 @@ function GuildRoutes({ guilds, setup, currentUser, onGuildsChanged }: Props) {
           <Route path="professions/import" element={<ProfessionsPage guild={guild} />} />
           <Route path="professions/:craftId" element={<ProfessionsPage guild={guild} />} />
           <Route path="professions/:craftId/crafters" element={<ProfessionsPage guild={guild} />} />
+          <Route path="audit" element={officersOnly(<EnchantAuditPage guild={guild} />)} />
           <Route
             path="roster/create"
             element={<CharacterEditorPage guild={guild} currentUser={currentUser} />}
@@ -391,6 +395,7 @@ function GuildFrame({
     { label: 'Events', to: guildPath(guild, 'signup') },
     ...(guild.isOfficer
       ? [
+          { label: 'Audit', to: guildPath(guild, 'audit') },
           { label: 'Posts', to: guildPath(guild, 'posts') },
           { label: 'Plugins', to: guildPath(guild, 'plugins') },
           {
