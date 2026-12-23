@@ -83,7 +83,8 @@ export function DiscordPreviewDrawer({
     <Drawer title="Preview for Discord" onClose={onClose}>
       <p className="audit-preview-intro">
         How the report would read in a channel. Post it straight to a channel, or copy it and paste
-        it yourself.
+        it yourself. It covers the whole roster bar the characters a hidden attribute keeps out
+        (&ldquo;PuG&rdquo;, &ldquo;Alt&rdquo;), whatever the page is filtered to.
       </p>
 
       {message.length > 0 ? (

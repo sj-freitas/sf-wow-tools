@@ -34,6 +34,10 @@ export interface CharacterEnchantAudit {
   level: number;
   mainSpec: Role | null;
   player: { discordUserId: string; username: string | null; displayName: string | null } | null;
+  /** The guild's attributes on it, by name ("Main", "PuG"). */
+  attributes: string[];
+  /** It carries an attribute the guild marked hidden: left out until that attribute is picked. */
+  hidden: boolean;
   /** Null when the armory doesn't know the character (new, renamed, not played since). */
   score: EnchantScore | null;
 }
@@ -49,6 +53,8 @@ export interface GuildEnchantAudit {
   enchanted: number;
   counted: number;
   unknown: number;
+  /** Characters a hidden attribute keeps out of the figures and the report. */
+  hiddenCount: number;
   /** The report as Discord messages, each within Discord's 2000-character limit. */
   message: string[];
 }

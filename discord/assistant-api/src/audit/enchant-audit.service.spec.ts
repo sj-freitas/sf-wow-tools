@@ -37,7 +37,13 @@ const item = (
 const membership = (
   id: string,
   firstName: string,
-  options: { mainSpec?: 'TANK' | 'HEALER'; roles?: string[]; claimed?: boolean } = {},
+  options: {
+    mainSpec?: 'TANK' | 'HEALER';
+    roles?: string[];
+    claimed?: boolean;
+    /** The guild's attributes on it, as `[name, hidden]`. */
+    attributes?: [string, boolean][];
+  } = {},
 ) => ({
   roles: [],
   mainSpec: options.mainSpec ?? null,
@@ -52,6 +58,9 @@ const membership = (
       options.claimed === false
         ? null
         : { discordUserId: '1', discordUsername: 'u', discordDisplayName: null },
+    attributes: (options.attributes ?? []).map(([name, hidden]) => ({
+      attribute: { name, hidden },
+    })),
   },
 });
 
@@ -372,6 +381,61 @@ describe('EnchantAuditService', () => {
         },
       );
       assert.equal(posted.length, 1);
+    });
+  });
+
+  describe('hidden attributes', () => {
+    it('keeps a character with a hidden attribute out of the figures and the report', async () => {
+      memberships = [
+        membership('c-main', 'Main', { attributes: [['Main', false]] }),
+        membership('c-pug', 'Pug', { attributes: [['PuG', true]] }),
+      ];
+      gear.Main = [item('HEAD', 'Something +5')];
+      gear.Pug = [item('HEAD', null)];
+
+      const audit = await service.forGuild('u1', 'g');
+      // Both are listed, so picking the attribute on the page can bring the PuG back. (The order
+      // is the report's, worst score first, so the bare PuG comes before the enchanted Main.)
+      assert.deepEqual(
+        [...audit.characters]
+          .map((entry) => [entry.firstName, entry.hidden, entry.attributes])
+          .sort(),
+        [
+          ['Main', false, ['Main']],
+          ['Pug', true, ['PuG']],
+        ],
+      );
+      assert.equal(audit.hiddenCount, 1);
+      // Only the Main counted: one slot, one point, nothing dragged down by the PuG's bare head.
+      assert.equal(audit.points, 1);
+      assert.equal(audit.max, 1);
+      assert.equal(audit.percent, 100);
+      assert.equal(audit.counted, 1);
+      // And the PuG is nowhere in what would be posted.
+      const report = audit.message.join('\n');
+      assert.ok(report.includes('Main Test'));
+      assert.equal(report.includes('Pug Test'), false);
+    });
+
+    it('counts a character whose attributes are all visible', async () => {
+      memberships = [membership('c-alt', 'Alt', { attributes: [['Switcher', false]] })];
+      gear.Alt = [item('HEAD', null)];
+      const audit = await service.forGuild('u1', 'g');
+      assert.equal(audit.characters[0].hidden, false);
+      assert.equal(audit.hiddenCount, 0);
+      assert.equal(audit.counted, 1);
+    });
+
+    it('does not count a hidden character towards the armory’s unknowns either', async () => {
+      memberships = [
+        membership('c-known', 'Known'),
+        membership('c-ghost', 'Ghost', { attributes: [['Alt', true]] }),
+      ];
+      gear.Known = [item('HEAD', null)];
+      gear.Ghost = 'missing';
+      const audit = await service.forGuild('u1', 'g');
+      assert.equal(audit.unknown, 0);
+      assert.equal(audit.hiddenCount, 1);
     });
   });
 });

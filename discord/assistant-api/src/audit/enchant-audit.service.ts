@@ -34,6 +34,16 @@ export interface CharacterEnchantAuditDto {
   mainSpec: Role | null;
   /** Who plays it, as the roster shows them; null for an unclaimed character. */
   player: { discordUserId: string; username: string | null; displayName: string | null } | null;
+  /**
+   * The guild's attributes on it, by name ("Main", "PuG"), so the page can filter by them the way
+   * the roster does.
+   */
+  attributes: string[];
+  /**
+   * It carries an attribute the guild marked hidden ("PuG", "Alt", "Social"). The page leaves it
+   * out until that attribute is picked, as the roster does, and the Discord report never counts it.
+   */
+  hidden: boolean;
   /** The score, or null when the armory doesn't know this character (new, renamed, not played). */
   score: EnchantScore | null;
 }
@@ -53,6 +63,11 @@ export interface GuildEnchantAuditDto {
   counted: number;
   /** Characters the armory had nothing for, so they are in `characters` without a score. */
   unknown: number;
+  /**
+   * Characters left out of the figures and the report because a hidden attribute is on them. They
+   * are still in `characters`, so picking that attribute on the page brings them back.
+   */
+  hiddenCount: number;
   /**
    * The report as Discord messages, ready to put in a channel for the officers: grouped by band,
    * worst first, split at line ends so nobody's line is cut in half (`enchant-message.ts`). The
@@ -224,6 +239,10 @@ export class EnchantAuditService {
             player: {
               select: { discordUserId: true, discordUsername: true, discordDisplayName: true },
             },
+            attributes: {
+              where: { attribute: { guildId } },
+              select: { attribute: { select: { name: true, hidden: true } } },
+            },
           },
         },
       },
@@ -248,12 +267,15 @@ export class EnchantAuditService {
           // still listed, without a score, so nobody quietly disappears from the report.
           if (!(error instanceof ArmoryError)) throw error;
         }
+        const attributes = character.attributes.map((link) => link.attribute);
         return {
           characterId: character.id,
           firstName: character.firstName,
           lastName: character.lastName,
           class: character.class,
           level: character.level,
+          attributes: attributes.map((attribute) => attribute.name),
+          hidden: attributes.some((attribute) => attribute.hidden),
           mainSpec: playableMainSpec(roles, membership.mainSpec),
           player: character.player && {
             discordUserId: character.player.discordUserId,
@@ -273,7 +295,11 @@ export class EnchantAuditService {
         a.firstName.localeCompare(b.firstName),
     );
 
-    const scored = characters.flatMap((entry) => (entry.score ? [entry.score] : []));
+    // The figures and the report are about the guild proper: a character carrying a hidden
+    // attribute ("PuG", "Alt", "Social") is left out of both, the way the roster leaves it off.
+    // It stays in `characters`, so picking that attribute on the page brings it back.
+    const counted = characters.filter((entry) => !entry.hidden);
+    const scored = counted.flatMap((entry) => (entry.score ? [entry.score] : []));
     const sum = (pick: (score: EnchantScore) => number) =>
       scored.reduce((total, score) => total + pick(score), 0);
     const points = sum((score) => score.points);
@@ -287,9 +313,13 @@ export class EnchantAuditService {
       percent: max === 0 ? 0 : Math.round((100 * points) / max),
       enchanted: sum((score) => score.enchanted),
       counted: sum((score) => score.counted),
-      unknown: characters.length - scored.length,
+      unknown: counted.length - scored.length,
+      hiddenCount: characters.length - counted.length,
     };
     const auditUrl = `${siteOrigin(this.config)}/${guildPath(guild)}/audit`;
-    return { ...summary, message: enchantAuditMessages(summary, auditUrl) };
+    return {
+      ...summary,
+      message: enchantAuditMessages({ ...summary, characters: counted }, auditUrl),
+    };
   }
 }

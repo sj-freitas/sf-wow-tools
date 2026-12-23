@@ -187,6 +187,18 @@
 .audit-dim {
   color: var(--muted);
 }
+.audit-empty {
+  padding: 1.25rem 0;
+  color: var(--muted);
+  text-align: center;
+}
+/* The icon and its count stay on one line together. */
+.audit-hidden-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  white-space: nowrap;
+}
 
 @media (max-width: 720px) {
   /* As a card, the score line is a flex row like every other cell. */

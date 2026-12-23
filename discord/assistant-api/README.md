@@ -1746,6 +1746,15 @@ its game version expects enchanted, worst first, for the backoffice's **Audit** 
   really does answer `Spellstone 3` for a warlock's weapon.
 - **The gear is the armory's latest**, which is where a character last logged out, not the raid.
   Judging the gear as it was on a given night needs dated gear snapshots, which are not here yet.
+- **A hidden attribute keeps a character out**, as it does on the roster: "PuG", "Alt", "Social"
+  and the like are left out of the figures and out of the Discord report, so people the guild does
+  not kit do not drag the numbers down. They stay in `characters` with their `attributes` and a
+  `hidden` flag, so picking that attribute in the page's filter brings them back, and `hiddenCount`
+  says how many are out.
+- **The page filters like the roster**: a search box, the four main specs and the guild's
+  attributes as pills, all kept in the address (`?q=&role=&attr=`) so a filtered audit can be
+  linked to. The filter is the page's own — the Discord report always covers the whole roster bar
+  the hidden ones, whatever is on screen, and the drawer says so.
 - A character the armory does not know (new, renamed, not played since) is still listed, without a
   score, so nobody quietly disappears from the report. The report is cached ten minutes per guild
   and asks the armory for at most six characters at once.

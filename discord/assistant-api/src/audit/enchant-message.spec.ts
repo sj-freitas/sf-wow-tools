@@ -41,6 +41,8 @@ const character = (
     level: 60,
     mainSpec: null,
     player: null,
+    attributes: [],
+    hidden: false,
     score,
   };
 };

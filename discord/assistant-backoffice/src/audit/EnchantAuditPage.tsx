@@ -1,12 +1,21 @@
-import { useCallback, useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { fetchAttributes } from '../api';
+import { AttributeChip } from '../AttributeChip';
 import { ClassMark } from '../ClassMark';
 import { DiscordName } from '../DiscordName';
 import { characterPath } from '../format';
 import { characterPagePath } from '../guildPath';
-import { AlertTriangleIcon, CheckCircleIcon, HelpCircleIcon, XCircleIcon } from '../Icons';
+import {
+  AlertTriangleIcon,
+  CheckCircleIcon,
+  EyeOffIcon,
+  HelpCircleIcon,
+  XCircleIcon,
+} from '../Icons';
 import { SkeletonRows } from '../Loading';
-import { ROLE_LABELS, type Guild } from '../types';
+import { RoleMark } from '../RoleMark';
+import { ROLE_LABELS, type Guild, type GuildAttribute, type Role } from '../types';
 import { DiscordPreviewDrawer } from './DiscordPreviewDrawer';
 import { fetchEnchantAudit, type CharacterEnchantAudit, type GuildEnchantAudit } from './auditApi';
 import './audit.css';
@@ -43,9 +52,14 @@ function BandIcon({ band }: { band: Band }) {
  */
 export function EnchantAuditPage({ guild }: { guild: Guild }) {
   const [data, setData] = useState<GuildEnchantAudit | null>(null);
+  const [attributes, setAttributes] = useState<GuildAttribute[]>([]);
   const [error, setError] = useState<string | null>(null);
   // The Discord preview is a drawer, so opening it moves nothing on the page behind it.
   const [previewing, setPreviewing] = useState(false);
+  // The filters live in the address (`?q=warr&attr=Main&role=TANK`), as the roster's do, so a
+  // filtered audit can be linked to and is still filtered when you come back to it.
+  const [params, setParams] = useSearchParams();
+  const query = params.get('q') ?? '';
 
   const load = useCallback(() => {
     setError(null);
@@ -54,6 +68,89 @@ export function EnchantAuditPage({ guild }: { guild: Guild }) {
       .catch((err: unknown) => setError(err instanceof Error ? err.message : String(err)));
   }, [guild.id]);
   useEffect(load, [load]);
+  // The guild's attributes, for the filter pills; without them the page still works unfiltered.
+  useEffect(() => {
+    let live = true;
+    fetchAttributes(guild.id)
+      .then((found) => live && setAttributes(found))
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [guild.id]);
+
+  const setQuery = (value: string) => {
+    const next = new URLSearchParams(params);
+    if (value) next.set('q', value);
+    else next.delete('q');
+    setParams(next, { replace: true });
+  };
+  const toggle = (key: 'attr' | 'role', value: string) => {
+    const current = params.getAll(key);
+    const next = new URLSearchParams(params);
+    next.delete(key);
+    for (const kept of current.includes(value)
+      ? current.filter((one) => one !== value)
+      : [...current, value]) {
+      next.append(key, kept);
+    }
+    setParams(next, { replace: true });
+  };
+
+  const attributeKey = params.getAll('attr').join('\u0000');
+  const roleKey = params.getAll('role').join('\u0000');
+  // Rebuilt from the address, so the memo below can depend on the two keys above rather than on
+  // arrays that are new objects on every render.
+  const pickedAttributes = useMemo(
+    () =>
+      (attributeKey ? attributeKey.split('\u0000') : []).filter((name) =>
+        attributes.some((attribute) => attribute.name === name),
+      ),
+    [attributeKey, attributes],
+  );
+  const pickedRoles = useMemo(
+    () =>
+      (roleKey ? roleKey.split('\u0000') : []).filter((role): role is Role =>
+        Object.hasOwn(ROLE_LABELS, role),
+      ),
+    [roleKey],
+  );
+
+  const shown = useMemo(() => {
+    if (!data) return [];
+    const hiddenNames = new Set(
+      attributes.filter((attribute) => attribute.hidden).map((attribute) => attribute.name),
+    );
+    const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    return data.characters.filter((entry) => {
+      // A character with a hidden attribute ("PuG") is out until that attribute is picked.
+      if (entry.hidden && !entry.attributes.some((name) => pickedAttributes.includes(name))) {
+        return false;
+      }
+      // Every picked attribute must be on it, as the roster's filter does it.
+      const visiblePicked = pickedAttributes.filter((name) => !hiddenNames.has(name));
+      if (!visiblePicked.every((name) => entry.attributes.includes(name))) return false;
+      if (pickedRoles.length > 0 && (!entry.mainSpec || !pickedRoles.includes(entry.mainSpec))) {
+        return false;
+      }
+      if (words.length === 0) return true;
+      const haystack = [
+        entry.firstName,
+        entry.lastName,
+        entry.class,
+        entry.mainSpec ? ROLE_LABELS[entry.mainSpec] : '',
+        entry.player?.displayName ?? '',
+        entry.player?.username ?? '',
+        ...entry.attributes,
+      ]
+        .join(' ')
+        .toLowerCase();
+      return words.every((word) => haystack.includes(word));
+    });
+  }, [data, attributes, query, pickedAttributes, pickedRoles]);
+
+  const filtering =
+    query.trim().length > 0 || pickedAttributes.length > 0 || pickedRoles.length > 0;
 
   return (
     <div className="audit-page">
@@ -77,6 +174,66 @@ export function EnchantAuditPage({ guild }: { guild: Guild }) {
         </p>
       ) : null}
 
+      {/* The roster's own filter row, so the two pages read the same: search, the roles, then the
+          guild's attributes. A hidden one ("PuG") is off until it is picked, as on the roster. */}
+      <div className="roster-filters">
+        <div className="search-field">
+          <input
+            className="post-search"
+            type="search"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="Search name, class, main spec, attribute or Discord name…"
+            aria-label="Search the audit"
+          />
+        </div>
+        <div className="roster-attribute-filter">
+          <span className="roster-pill-group" role="group" aria-label="Filter by main spec">
+            {(Object.keys(ROLE_LABELS) as Role[]).map((role) => (
+              <button
+                key={role}
+                type="button"
+                aria-pressed={pickedRoles.includes(role)}
+                className={
+                  pickedRoles.includes(role)
+                    ? 'attribute-toggle attribute-toggle-on'
+                    : 'attribute-toggle'
+                }
+                onClick={() => toggle('role', role)}
+              >
+                <span className="role-chip">
+                  <RoleMark gameVersion={guild.gameVersion} role={role} label="" />
+                  {ROLE_LABELS[role]}
+                </span>
+              </button>
+            ))}
+          </span>
+          {attributes.length > 0 && (
+            <span className="roster-pill-group" role="group" aria-label="Filter by attribute">
+              {attributes.map((attribute) => (
+                <button
+                  key={attribute.id}
+                  type="button"
+                  aria-pressed={pickedAttributes.includes(attribute.name)}
+                  className={
+                    pickedAttributes.includes(attribute.name)
+                      ? 'attribute-toggle attribute-toggle-on'
+                      : 'attribute-toggle'
+                  }
+                  onClick={() => toggle('attr', attribute.name)}
+                >
+                  <AttributeChip
+                    name={attribute.name}
+                    color={attribute.color}
+                    hidden={attribute.hidden}
+                  />
+                </button>
+              ))}
+            </span>
+          )}
+        </div>
+      </div>
+
       {/* Always rendered, so the figures arriving don't push the table down. The button keeps its
           place whether or not there is anything to preview yet. */}
       <div className="audit-summary">
@@ -87,8 +244,18 @@ export function EnchantAuditPage({ guild }: { guild: Guild }) {
                 {data.points} of {data.max} points
               </strong>{' '}
               &middot; {data.percent}% &middot; {data.enchanted} of {data.counted} slots enchanted
-              across {data.characters.length - data.unknown} characters
-              {data.unknown > 0 ? ` (${data.unknown} not in the armory)` : ''}
+              {filtering ? (
+                <span className="audit-dim"> &middot; showing {shown.length}</span>
+              ) : null}
+              {data.unknown > 0 ? (
+                <span className="audit-dim"> &middot; {data.unknown} not in the armory</span>
+              ) : null}
+              {data.hiddenCount > 0 ? (
+                <span className="audit-dim audit-hidden-note">
+                  {' '}
+                  &middot; <EyeOffIcon /> {data.hiddenCount} hidden
+                </span>
+              ) : null}
             </>
           ) : (
             <span className="audit-dim">Reading the armory&hellip;</span>
@@ -133,8 +300,16 @@ export function EnchantAuditPage({ guild }: { guild: Guild }) {
           <tbody>
             {!data ? (
               <SkeletonRows columns={5} rows={6} />
+            ) : shown.length === 0 ? (
+              <tr>
+                <td colSpan={5} className="audit-empty">
+                  {data.characters.length === 0
+                    ? 'Nobody is on the roster yet.'
+                    : 'No character matches these filters.'}
+                </td>
+              </tr>
             ) : (
-              data.characters.map((character) => {
+              shown.map((character) => {
                 const band = bandOf(character);
                 const bare = (character.score?.slots ?? []).filter(
                   (slot) => slot.verdict === 'bare',
