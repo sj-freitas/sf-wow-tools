@@ -40,18 +40,19 @@ authorization), the character and guild rules, token encryption and name parsing
 
 ## Endpoints
 
-| Method | Path                                | Purpose                                                                                                       |
-| ------ | ----------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| GET    | `/api/guilds/:id/players`           | The guild's roster: its players only, any member of the guild                                                 |
-| GET    | `/api/auth/login`                   | Starts "Login with Discord" (OAuth2, scopes `identify guilds`)                                                |
-| GET    | `/api/auth/callback`                | OAuth2 redirect target; creates the session cookie                                                            |
-| GET    | `/api/auth/me`                      | Current user, or 401                                                                                          |
-| POST   | `/api/auth/logout`                  | Destroys the session                                                                                          |
-| POST   | `/api/discord/interactions`         | Discord's HTTP Interactions Endpoint — see below                                                              |
-| GET    | `/api/recipe-sources`               | How recipes are obtained, as players' addons found it (no login) — see Professions                            |
-| GET    | `/api/guilds/:id/live-tags`         | What a post's tags can use: the roster's labels, roles and shape, and the sample reactions (Officers)         |
-| POST   | `/api/guilds/:id/live-tags/preview` | `{ content }` with its tags filled in, for the post form's "Try the tags" (Officers; saves and posts nothing) |
-| GET    | `/api/guilds/:id/audit/enchants`    | Every character on the roster scored on the enchants its version expects (Officers) — see Raid kit audit      |
+| Method | Path                                  | Purpose                                                                                                       |
+| ------ | ------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| GET    | `/api/guilds/:id/players`             | The guild's roster: its players only, any member of the guild                                                 |
+| GET    | `/api/auth/login`                     | Starts "Login with Discord" (OAuth2, scopes `identify guilds`)                                                |
+| GET    | `/api/auth/callback`                  | OAuth2 redirect target; creates the session cookie                                                            |
+| GET    | `/api/auth/me`                        | Current user, or 401                                                                                          |
+| POST   | `/api/auth/logout`                    | Destroys the session                                                                                          |
+| POST   | `/api/discord/interactions`           | Discord's HTTP Interactions Endpoint — see below                                                              |
+| GET    | `/api/recipe-sources`                 | How recipes are obtained, as players' addons found it (no login) — see Professions                            |
+| GET    | `/api/guilds/:id/live-tags`           | What a post's tags can use: the roster's labels, roles and shape, and the sample reactions (Officers)         |
+| POST   | `/api/guilds/:id/live-tags/preview`   | `{ content }` with its tags filled in, for the post form's "Try the tags" (Officers; saves and posts nothing) |
+| GET    | `/api/guilds/:id/audit/enchants`      | Every character on the roster scored on the enchants its version expects (Officers) — see Raid kit audit      |
+| POST   | `/api/guilds/:id/audit/enchants/post` | `{ serverId, channelId }`: puts that report in the channel (Officers) — see Raid kit audit                    |
 
 Backoffice auth: Discord OAuth2 login using the **same Discord application** as the bot (add the
 redirect URI under OAuth2 → Redirects; set `DISCORD_CLIENT_SECRET` and
@@ -1757,8 +1758,14 @@ its game version expects enchanted, worst first, for the backoffice's **Audit** 
   writes the date out instead. `DiscordMarkdown` knows neither, so they would show as a literal
   `-#` and `<t:…:R>` in the very preview that is meant to be what Discord will show. Teaching the
   preview those two would let the report use them.
-- **Nothing is posted to Discord.** Asking for the report never sends a message; posting it from
-  Guild Assistant is a separate step that does not exist yet.
+- **Posting is a deliberate act, never automatic.** `POST /api/guilds/:id/audit/enchants/post`
+  (Officers, `{ serverId, channelId }`) puts the report in a channel of one of the guild's servers
+  and answers with a link per message. It is only ever called by someone pressing **Post to
+  Discord** in the drawer and confirming a dialog that names the channel and how many messages it
+  will send; reading the report sends nothing, and nothing posts it on a schedule. The channel is
+  checked the way a plugin's is (a text channel of a server of this guild), link previews are
+  suppressed so the report's own link to the Audit tab is not buried, and a refusal part way says
+  how many messages already landed, since Discord cannot be made to take them back.
 
 ## MCP server for AI agents (`src/mcp/`)
 

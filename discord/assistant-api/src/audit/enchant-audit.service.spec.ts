@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict';
 import { beforeEach, describe, it } from 'node:test';
-import { ForbiddenException, ServiceUnavailableException } from '@nestjs/common';
+import {
+  BadGatewayException,
+  BadRequestException,
+  ForbiddenException,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
 import type { EquippedItemDto } from '../armory/armory-equipment';
 import { ArmoryError, ArmoryService } from '../armory/armory.service';
@@ -8,6 +13,7 @@ import type { GuildAccessService } from '../auth/guild-access.service';
 import { CacheService } from '../cache/cache.service';
 import { MemoryCacheStore } from '../cache/cache-store';
 import type { PrismaService } from '../database/prisma.service';
+import type { DiscordBotService } from '../discord/discord-bot.service';
 import { EnchantAuditService } from './enchant-audit.service';
 
 /** An equipped item as the armory parses one; only what the audit reads is set. */
@@ -55,6 +61,10 @@ describe('EnchantAuditService', () => {
   let memberships: ReturnType<typeof membership>[];
   let gear: Record<string, EquippedItemDto[] | 'missing'>;
   let asked: string[];
+  let servers: { discordId: string }[];
+  let channels: { id: string; name: string }[] | Error;
+  let posted: { channelId: string; content: string; suppressEmbeds?: boolean }[];
+  let postFails: number;
   let service: EnchantAuditService;
 
   beforeEach(() => {
@@ -63,6 +73,10 @@ describe('EnchantAuditService', () => {
     memberships = [];
     gear = {};
     asked = [];
+    servers = [{ discordId: '1170959696174272663' }];
+    channels = [{ id: '1549356928386211901', name: 'officers' }];
+    posted = [];
+    postFails = -1;
     service = new EnchantAuditService(
       {
         configured: true,
@@ -79,9 +93,25 @@ describe('EnchantAuditService', () => {
       {
         guild: { findUnique: async () => guild },
         characterGuildMembership: { findMany: async () => memberships },
+        discordServer: { findMany: async () => servers },
       } as unknown as PrismaService,
       new CacheService(new MemoryCacheStore()),
       { get: () => 'https://guildassistant.app' } as unknown as ConfigService,
+      {
+        listTextChannels: async () => {
+          if (channels instanceof Error) throw channels;
+          return channels;
+        },
+        postMessage: async (
+          channelId: string,
+          content: string,
+          options: { suppressEmbeds?: boolean } = {},
+        ) => {
+          if (posted.length === postFails) throw new Error('Missing Permissions');
+          posted.push({ channelId, content, suppressEmbeds: options.suppressEmbeds });
+          return `msg${posted.length}`;
+        },
+      } as unknown as DiscordBotService,
     );
   });
 
@@ -230,5 +260,118 @@ describe('EnchantAuditService', () => {
     );
     assert.equal(bySpec.Tank, 'TANK');
     assert.equal(bySpec.Stale, null);
+  });
+
+  describe('postToChannel', () => {
+    beforeEach(() => {
+      memberships = [membership('c-one', 'One')];
+      gear.One = [item('HEAD', 'Something +5')];
+    });
+
+    it('refuses anyone who is not an Officer, and posts nothing', async () => {
+      access = { isAdmin: false, isOfficer: false };
+      await assert.rejects(
+        () =>
+          service.postToChannel('u1', 'g', {
+            serverId: '1170959696174272663',
+            channelId: '1549356928386211901',
+          }),
+        ForbiddenException,
+      );
+      assert.deepEqual(posted, []);
+    });
+
+    it('posts every message in order, with link previews suppressed, and gives their links', async () => {
+      const result = await service.postToChannel('u1', 'g', {
+        serverId: '1170959696174272663',
+        channelId: '1549356928386211901',
+      });
+      assert.equal(posted.length, 1);
+      assert.equal(posted[0].channelId, '1549356928386211901');
+      assert.ok(posted[0].content.startsWith('# Enchant audit'));
+      // The report links to the Audit tab; a card under every message would bury it.
+      assert.equal(posted[0].suppressEmbeds, true);
+      assert.deepEqual(result.urls, [
+        'https://discord.com/channels/1170959696174272663/1549356928386211901/msg1',
+      ]);
+    });
+
+    it('refuses a server that is not the guild’s, or a channel that is not the server’s', async () => {
+      await assert.rejects(
+        () =>
+          service.postToChannel('u1', 'g', {
+            serverId: '1170959696174272664',
+            channelId: '1549356928386211901',
+          }),
+        BadRequestException,
+      );
+      await assert.rejects(
+        () =>
+          service.postToChannel('u1', 'g', {
+            serverId: '1170959696174272663',
+            channelId: '1549356928386211902',
+          }),
+        BadRequestException,
+      );
+      assert.deepEqual(posted, []);
+    });
+
+    it('refuses something that is not an id at all', async () => {
+      await assert.rejects(
+        () =>
+          service.postToChannel('u1', 'g', {
+            serverId: 'not-an-id',
+            channelId: '1549356928386211901',
+          }),
+        BadRequestException,
+      );
+      await assert.rejects(
+        () =>
+          service.postToChannel('u1', 'g', {
+            serverId: '1170959696174272663',
+            channelId: undefined,
+          }),
+        BadRequestException,
+      );
+      assert.deepEqual(posted, []);
+    });
+
+    it('says so when the server’s channels cannot be read', async () => {
+      channels = new Error('Missing Access');
+      await assert.rejects(
+        () =>
+          service.postToChannel('u1', 'g', {
+            serverId: '1170959696174272663',
+            channelId: '1549356928386211901',
+          }),
+        BadGatewayException,
+      );
+      assert.deepEqual(posted, []);
+    });
+
+    it('says how far it got when Discord refuses a message part way', async () => {
+      // A roster long enough to need two messages, so the first lands and the second does not.
+      memberships = Array.from({ length: 300 }, (_, i) =>
+        membership(`c${i}`, `Averylongcharactername${i}`),
+      );
+      for (const entry of memberships) {
+        gear[entry.character.firstName] = [item('HEAD', 'Something +5')];
+      }
+      postFails = 1;
+      await assert.rejects(
+        () =>
+          service.postToChannel('u1', 'g', {
+            serverId: '1170959696174272663',
+            channelId: '1549356928386211901',
+          }),
+        (error: Error) => {
+          assert.ok(error instanceof BadGatewayException);
+          // The one already in the channel is not taken back, so the message says it is there.
+          assert.match(error.message, /1 of \d+ were posted/);
+          return true;
+        },
+      );
+      assert.equal(posted.length, 1);
+    });
   });
 });

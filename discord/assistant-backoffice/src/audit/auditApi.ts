@@ -55,3 +55,18 @@ export interface GuildEnchantAudit {
 
 export const fetchEnchantAudit = (guildId: string): Promise<GuildEnchantAudit> =>
   request('GET', `/api/guilds/${guildId}/audit/enchants`);
+
+/** Where the report was put, one link per message. */
+export interface PostedEnchantAudit {
+  urls: string[];
+}
+
+/**
+ * Puts the report in a channel (Officers). Only called when someone presses "Post to Discord":
+ * reading the report never posts anything.
+ */
+export const postEnchantAudit = (
+  guildId: string,
+  where: { serverId: string; channelId: string },
+): Promise<PostedEnchantAudit> =>
+  request('POST', `/api/guilds/${guildId}/audit/enchants/post`, where);

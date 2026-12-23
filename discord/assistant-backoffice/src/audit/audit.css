@@ -65,6 +65,36 @@
   width: 100%;
 }
 
+/* Posting the report to a channel. It sits above the previews on purpose: the drawer's body is
+   what scrolls, and `ChannelSelect`'s menu is a plain `.dropdown-menu`, so at the bottom of the
+   drawer it would be clipped by that scroller. */
+.audit-post {
+  margin-bottom: 1.5rem;
+  padding-bottom: 1.25rem;
+  border-bottom: 1px solid var(--border);
+}
+.audit-post-title {
+  margin: 0 0 0.6rem;
+  font-size: 1rem;
+}
+.audit-post-button {
+  width: 100%;
+  margin-top: 0.6rem;
+}
+/* The links to what was posted: one per line, each keeping the row's height. */
+.audit-posted {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  margin: 0.75rem 0 0;
+}
+.audit-posted a {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: var(--success);
+}
+
 /* Fixed widths, as the roster's table has: what is in a row never resizes a column, and the card
    list takes over under 720px rather than the table scrolling sideways. */
 .audit-table table {

@@ -105,7 +105,11 @@ export function EnchantAuditPage({ guild }: { guild: Guild }) {
       </div>
 
       {previewing && data ? (
-        <DiscordPreviewDrawer message={data.message} onClose={() => setPreviewing(false)} />
+        <DiscordPreviewDrawer
+          guildId={guild.id}
+          message={data.message}
+          onClose={() => setPreviewing(false)}
+        />
       ) : null}
 
       <div className="table-wrap audit-table">

@@ -1,4 +1,6 @@
 import {
+  BadGatewayException,
+  BadRequestException,
   ForbiddenException,
   Injectable,
   NotFoundException,
@@ -9,7 +11,10 @@ import type { Role } from '@prisma/client';
 import { ArmoryError, ArmoryService } from '../armory/armory.service';
 import { CacheService } from '../cache/cache.service';
 import { siteOrigin } from '../config/site-origin';
+import { DiscordBotService } from '../discord/discord-bot.service';
+import { describeDiscordError } from '../discord/discord-errors';
 import { guildPath } from '../guilds/guild-path';
+import { messageUrl, parseSnowflake } from '../tasks/post-task';
 import { canManageAllCharacters } from '../auth/access-rules';
 import { GuildAccessService } from '../auth/guild-access.service';
 import { playableMainSpec, rolesInGuild } from '../characters/role-labels';
@@ -54,6 +59,12 @@ export interface GuildEnchantAuditDto {
    * Audit tab shows these as a preview; nothing is posted anywhere by asking for the report.
    */
   message: string[];
+}
+
+/** Where the report was put, so the page can link to it. */
+export interface PostedEnchantAuditDto {
+  /** One per message, in order, as `https://discord.com/channels/…`. */
+  urls: string[];
 }
 
 /**
@@ -105,6 +116,7 @@ export class EnchantAuditService {
     private readonly prisma: PrismaService,
     private readonly cache: CacheService,
     private readonly config: ConfigService,
+    private readonly bot: DiscordBotService,
   ) {}
 
   async forGuild(userId: string, guildId: string): Promise<GuildEnchantAuditDto> {
@@ -115,6 +127,66 @@ export class EnchantAuditService {
     return this.cache.getOrLoad(`audit:enchants:${guildId}`, AUDIT_TTL_MS, () =>
       this.build(guildId),
     );
+  }
+
+  /**
+   * Puts the report in a channel of one of the guild's servers (Officers). Each message is sent in
+   * order, so a long report reads top to bottom. Link previews are suppressed: the report links to
+   * the Audit tab and a card under every message would bury it.
+   *
+   * Posting is always someone pressing the button in the backoffice — nothing posts the report on a
+   * schedule, and asking for the report never sends anything.
+   */
+  async postToChannel(
+    userId: string,
+    guildId: string,
+    where: { serverId: unknown; channelId: unknown },
+  ): Promise<PostedEnchantAuditDto> {
+    const access = await this.guildAccess.find(userId, guildId);
+    if (!access || !canManageAllCharacters(access)) {
+      throw new ForbiddenException('Only Officers can post the enchant audit');
+    }
+    const serverId = parseSnowflake(where.serverId, 'The server');
+    const channelId = parseSnowflake(where.channelId, 'The channel');
+    const servers = await this.prisma.discordServer.findMany({
+      where: { guildId },
+      select: { discordId: true },
+    });
+    if (!servers.some((server) => server.discordId === serverId)) {
+      throw new BadRequestException('That server is not part of this guild.');
+    }
+    let channels;
+    try {
+      channels = await this.bot.listTextChannels(serverId);
+    } catch (error) {
+      throw new BadGatewayException(
+        `Could not read the server's channels: ${describeDiscordError(error)}`,
+      );
+    }
+    if (!channels.some((channel) => channel.id === channelId)) {
+      throw new BadRequestException('That channel is not a text channel of the chosen server.');
+    }
+
+    // The report as it stands, cache and all: what was previewed is what gets posted.
+    const audit = await this.forGuild(userId, guildId);
+    if (audit.message.length === 0) {
+      throw new BadRequestException('There is nothing to report yet.');
+    }
+    const urls: string[] = [];
+    for (const part of audit.message) {
+      try {
+        const messageId = await this.bot.postMessage(channelId, part, { suppressEmbeds: true });
+        urls.push(messageUrl(serverId, channelId, messageId));
+      } catch (error) {
+        // Say how far it got: the messages already in the channel are not taken back.
+        const posted =
+          urls.length > 0 ? ` ${urls.length} of ${audit.message.length} were posted.` : '';
+        throw new BadGatewayException(
+          `Could not post the report: ${describeDiscordError(error)}.${posted}`,
+        );
+      }
+    }
+    return { urls };
   }
 
   private async build(guildId: string): Promise<GuildEnchantAuditDto> {
