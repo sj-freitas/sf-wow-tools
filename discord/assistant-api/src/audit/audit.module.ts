@@ -5,14 +5,17 @@ import { CacheModule } from '../cache/cache.module';
 import { DiscordBotModule } from '../discord/discord-bot.module';
 import { AuditController } from './audit.controller';
 import { EnchantAuditService } from './enchant-audit.service';
+import { RaidAuditService } from './raid-audit.service';
 
 /**
- * The raid kit audit: who turned up properly kitted. Enchants so far, from the armory; the
- * consumables half will read a raid's combat log and join it here.
+ * The raid kit audit: who turned up properly kitted. Two halves, and they answer different
+ * questions. `EnchantAuditService` scores the whole roster's enchants from the armory, which is
+ * whatever people last logged out in. `RaidAuditService` reads one night's combat log, which says
+ * what everybody actually wore and drank at each pull.
  */
 @Module({
   imports: [AuthModule, ArmoryCoreModule, CacheModule, DiscordBotModule],
   controllers: [AuditController],
-  providers: [EnchantAuditService],
+  providers: [EnchantAuditService, RaidAuditService],
 })
 export class AuditModule {}

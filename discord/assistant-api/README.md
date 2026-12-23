@@ -40,19 +40,23 @@ authorization), the character and guild rules, token encryption and name parsing
 
 ## Endpoints
 
-| Method | Path                                  | Purpose                                                                                                       |
-| ------ | ------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| GET    | `/api/guilds/:id/players`             | The guild's roster: its players only, any member of the guild                                                 |
-| GET    | `/api/auth/login`                     | Starts "Login with Discord" (OAuth2, scopes `identify guilds`)                                                |
-| GET    | `/api/auth/callback`                  | OAuth2 redirect target; creates the session cookie                                                            |
-| GET    | `/api/auth/me`                        | Current user, or 401                                                                                          |
-| POST   | `/api/auth/logout`                    | Destroys the session                                                                                          |
-| POST   | `/api/discord/interactions`           | Discord's HTTP Interactions Endpoint — see below                                                              |
-| GET    | `/api/recipe-sources`                 | How recipes are obtained, as players' addons found it (no login) — see Professions                            |
-| GET    | `/api/guilds/:id/live-tags`           | What a post's tags can use: the roster's labels, roles and shape, and the sample reactions (Officers)         |
-| POST   | `/api/guilds/:id/live-tags/preview`   | `{ content }` with its tags filled in, for the post form's "Try the tags" (Officers; saves and posts nothing) |
-| GET    | `/api/guilds/:id/audit/enchants`      | Every character on the roster scored on the enchants its version expects (Officers) — see Raid kit audit      |
-| POST   | `/api/guilds/:id/audit/enchants/post` | `{ serverId, channelId }`: puts that report in the channel (Officers) — see Raid kit audit                    |
+| Method | Path                                   | Purpose                                                                                                       |
+| ------ | -------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| GET    | `/api/guilds/:id/players`              | The guild's roster: its players only, any member of the guild                                                 |
+| GET    | `/api/auth/login`                      | Starts "Login with Discord" (OAuth2, scopes `identify guilds`)                                                |
+| GET    | `/api/auth/callback`                   | OAuth2 redirect target; creates the session cookie                                                            |
+| GET    | `/api/auth/me`                         | Current user, or 401                                                                                          |
+| POST   | `/api/auth/logout`                     | Destroys the session                                                                                          |
+| POST   | `/api/discord/interactions`            | Discord's HTTP Interactions Endpoint — see below                                                              |
+| GET    | `/api/recipe-sources`                  | How recipes are obtained, as players' addons found it (no login) — see Professions                            |
+| GET    | `/api/guilds/:id/live-tags`            | What a post's tags can use: the roster's labels, roles and shape, and the sample reactions (Officers)         |
+| POST   | `/api/guilds/:id/live-tags/preview`    | `{ content }` with its tags filled in, for the post form's "Try the tags" (Officers; saves and posts nothing) |
+| GET    | `/api/guilds/:id/audit/enchants`       | Every character on the roster scored on the enchants its version expects (Officers) — see Raid kit audit      |
+| POST   | `/api/guilds/:id/audit/enchants/post`  | `{ serverId, channelId }`: puts that report in the channel (Officers) — see Raid kit audit                    |
+| GET    | `/api/guilds/:id/audit/raids`          | The raid nights whose combat log has been read, most recent first (Officers) — see Raid kit audit             |
+| POST   | `/api/guilds/:id/audit/raids`          | `{ fileName, gzip }`: reads a night's combat log and keeps the audit (Officers) — see Raid kit audit          |
+| GET    | `/api/guilds/:id/audit/raids/:auditId` | One night in full: every raider, every pull (Officers) — see Raid kit audit                                   |
+| DELETE | `/api/guilds/:id/audit/raids/:auditId` | Forgets one night's audit (Officers) — see Raid kit audit                                                     |
 
 Backoffice auth: Discord OAuth2 login using the **same Discord application** as the bot (add the
 redirect URI under OAuth2 → Redirects; set `DISCORD_CLIENT_SECRET` and
@@ -210,7 +214,8 @@ case and punctuation, and renaming a guild moves its address (the settings page 
 | `<guild>/roster/create`, `/edit/:id`                 | Add / edit a character                                   | members: their own; Officers: any |
 | `<guild>/posts?q=&page=`                             | Posts (search and page in the address)                   | Officers                          |
 | `<guild>/posts/create`, `/edit/:id`                  | New / edit post                                          | Officers                          |
-| `<guild>/audit`                                      | Enchant audit: the roster scored on its enchants         | Officers                          |
+| `<guild>/audit`                                      | Raid audit: a night's combat log, read                   | Officers                          |
+| `<guild>/audit/enchants`                             | Enchant audit: the roster scored on its enchants         | Officers                          |
 | `<guild>/plugins`, `/create/:kind`, `/edit/:id`      | Plugins: add one, the guild's plugins and honeypots      | Officers                          |
 | `<guild>/officer-requests`, `/:id`                   | Members' messages to officers; officers reply            | Officers                          |
 | `<guild>/settings`                                   | Guild settings, incl. the welcome post                   | Guild-Assistants and Officers     |
@@ -1707,11 +1712,76 @@ crafter`, `DEFAULT_PHRASES` in `crafter-question.ts`), **Send a DM** (on by defa
 
 ## Raid kit audit (`src/audit/`)
 
-Who turned up to a raid properly kitted. The enchants half is here; the consumables half will read
-a raid's combat log and join it.
+Who turned up to a raid properly kitted. Two halves, and they answer different questions:
+
+- **The raid audit** (`src/audit/combat-log/`) reads one night's **combat log**: what everybody
+  actually wore and drank when each boss was pulled. This is the backoffice's **Audit** tab.
+- **The enchant audit** scores the whole roster from the **armory**, which is wherever someone last
+  logged out. It needs no log, so it answers "who is unenchanted right now" at any time. It is the
+  **Enchants (armory)** tab beside it.
+
+### Reading a raid's combat log
+
+An officer types `/combatlog` in game before the first pull and again at the end, then uploads
+`World of Warcraft/<version>/Logs/WoWCombatLog-*.txt` on the Audit tab.
+
+- **The file never leaves their computer whole.** A night of Hyjal is **160 MB** and half a million
+  lines, nearly all of it damage. The backoffice reads it in slices and keeps only the lines the
+  audit needs (`filterCombatLog.ts`, and `LOG_EVENTS` in `parse-combat-log.ts` — the two lists must
+  match): the header, the pulls, the `COMBATANT_INFO` that carries everyone's gear and buffs, and
+  the spells a raider cast on themselves, which is what drinking a potion looks like. That is about
+  17,000 lines: 4 MB, **300 KB gzipped**, which is what `POST /audit/raids` receives as
+  `{ fileName, gzip }`. The request body is capped at 4 MB, so the gzip is not optional.
+- **`parse-combat-log.ts` reads it.** Verified against the real thing — Relic Hunters' Hyjal clear
+  of 2026-12-23, `COMBAT_LOG_VERSION,22,ADVANCED_LOG_ENABLED,1,BUILD_VERSION,1.60.1,PROJECT_ID,18`,
+  492,309 lines, nothing unparsed. Three things in the format bite, and each has a test:
+  **a boss's name can hold a comma** (`"Bandalar, Summit Guardian"`), so everything splits with a
+  quote-aware splitter or reads the kill flag off the wrong field; the game writes **CRLF**, and
+  JavaScript's `.` never matches a `\r`, so splitting on `"\n"` alone reads nothing at all; and a
+  `COMBATANT_INFO` carries **no name**, only a GUID, so names come off the events around it.
+- **Advanced combat logging is what carries the gear.** Forever has it on (the log's own first line
+  says so). Without it the consumables still read, and the report says the gear is missing.
+- **`score-raid.ts` scores it**, and takes no database: a parsed log, the version's game data and a
+  list of roster characters in, the report out. What a pull is worth is `CONSUMABLE_POINTS`, and
+  that constant is the only place to change it: a flask earns both elixir points on its own (so
+  bringing one never scores worse than two elixirs), food is one, a weapon oil or stone is one.
+  **A potion drunk during a fight is counted and listed, never scored** — a potion is situational,
+  and scoring it would mark down whoever did not need one. Enchants are scored on the gear of the
+  **first pull a raider was logged at**: what they turned up with.
+- **Names tie back to the roster** on first and last name. A log writes
+  `Shivan-Darkwhisp-Roleplay-EU`, and the first two parts are the roster's own key. All 20 raiders
+  of the verified night matched. Anyone the roster does not know is still in the report, marked and
+  sorted last, because the guild cannot ask a PuG for anything; a hidden attribute ("PuG", "Alt")
+  keeps a row out of the raid's totals but not out of the report, exactly as on the roster.
+- **The log is not stored.** `raid_audits` keeps the report (`RaidAuditReport`) and the handful of
+  columns the list needs. `(guild_id, raided_at)` is unique on the first pull's time, so uploading
+  the same night again replaces its report rather than adding a second one.
+
+### The game's own data, generated (`scripts/forever-game-data.mjs`)
+
+A log names nothing: it gives item ids, enchantment ids and spell ids. Three generated files turn
+them back into things people recognise, all from the tables `addons/scripts/database` already
+downloads from wago.tools for product `wowf`:
+
+- `enchant-names.ts` — every enchantment id and the text the armory shows for it, so `enchants.ts`
+  can stay written in names. 2,197 of them.
+- `consumables.ts` — the spell each consumable item puts on you, and what kind it is, so a buff at
+  the pull can be told from a class buff. A class buff resolves to no item and falls out by itself;
+  a class ability that _shares_ an id with an item's effect (Forever's "Magic Candle" carries the
+  mage's Fireball) is dropped by checking `SkillLineAbility`. Food is the exception — eating applies
+  a **"Well Fed"** aura that nothing joins back to the dish, so the audit asks whether a raider was
+  fed, not what on.
+- `held-in-off-hand.ts` — the items that take no off-hand enchant, so a caster's held book or orb is
+  not counted as a bare slot. Named or not: plenty of real items are in `Item` without being in
+  `ItemSparse`, and requiring a name here marked their owners down.
+
+Run `node scripts/forever-game-data.mjs` after a patch; a build's tables never change, so a second
+run downloads nothing.
+
+### The enchant audit, from the armory
 
 `GET /api/guilds/:id/audit/enchants` (Officers) scores every character on the roster on the slots
-its game version expects enchanted, worst first, for the backoffice's **Audit** tab.
+its game version expects enchanted, worst first, for the backoffice's **Enchants (armory)** tab.
 
 - **What is expected is one file per version**, `src/game/<version>/enchants.ts`
   (`defineEnchants`), listed as the version's `enchants`. Forever's is the guild's own policy and

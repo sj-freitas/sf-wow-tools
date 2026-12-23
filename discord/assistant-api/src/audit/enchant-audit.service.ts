@@ -316,7 +316,8 @@ export class EnchantAuditService {
       unknown: counted.length - scored.length,
       hiddenCount: characters.length - counted.length,
     };
-    const auditUrl = `${siteOrigin(this.config)}/${guildPath(guild)}/audit`;
+    // The Audit tab itself opens the raid audit now, so the link goes straight to this one.
+    const auditUrl = `${siteOrigin(this.config)}/${guildPath(guild)}/audit/enchants`;
     return {
       ...summary,
       message: enchantAuditMessages({ ...summary, characters: counted }, auditUrl),

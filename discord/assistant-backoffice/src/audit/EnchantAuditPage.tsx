@@ -16,6 +16,7 @@ import {
 import { SkeletonRows } from '../Loading';
 import { RoleMark } from '../RoleMark';
 import { ROLE_LABELS, type Guild, type GuildAttribute, type Role } from '../types';
+import { AuditTabs } from './AuditTabs';
 import { DiscordPreviewDrawer } from './DiscordPreviewDrawer';
 import { fetchEnchantAudit, type CharacterEnchantAudit, type GuildEnchantAudit } from './auditApi';
 import './audit.css';
@@ -163,6 +164,8 @@ export function EnchantAuditPage({ guild }: { guild: Guild }) {
           the raid itself.
         </p>
       </div>
+
+      <AuditTabs guild={guild} current="enchants" />
 
       {/* At the top, where it pushes nothing below a row. */}
       {error ? (

@@ -238,7 +238,7 @@ describe('EnchantAuditService', () => {
     assert.deepEqual(asked, ['One']);
   });
 
-  it('writes the report as a Discord message, linking to the Audit tab', async () => {
+  it('writes the report as a Discord message, linking to the enchant audit itself', async () => {
     memberships = [membership('c-one', 'One')];
     gear.One = [item('HEAD', 'Something +5')];
 
@@ -248,7 +248,7 @@ describe('EnchantAuditService', () => {
     assert.ok(audit.message[0].includes('- One Test — 100%'));
     assert.ok(
       audit.message[0].includes(
-        '(<https://guildassistant.app/forever/eu/rp/guilds/relic-hunters/audit>)',
+        '(<https://guildassistant.app/forever/eu/rp/guilds/relic-hunters/audit/enchants>)',
       ),
     );
   });

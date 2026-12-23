@@ -132,6 +132,38 @@ export interface EnchantSlotConfig {
 export const defineEnchants = (slots: readonly EnchantSlotConfig[]): readonly EnchantSlotConfig[] =>
   slots;
 
+/** What kind of consumable an item is, as the game's own subclasses group them. */
+export type ConsumableKind = 'potion' | 'elixir' | 'flask' | 'food' | 'weapon' | 'other';
+
+/** One consumable: what it is, and the item a raider brought. */
+export interface ConsumableConfig {
+  kind: ConsumableKind;
+  item: string;
+}
+
+/** For a version's consumables file: checks its type, nothing else. */
+export const defineConsumables = (
+  spells: Readonly<Record<number, ConsumableConfig>>,
+): Readonly<Record<number, ConsumableConfig>> => spells;
+
+/**
+ * What the version's own game data says, for reading a combat log. Every field here is
+ * **generated** from the game's data tables (`scripts/forever-game-data.mjs`), not written by
+ * hand: a log names nothing, it gives ids, and these turn the ids back into enchants and
+ * consumables. A version without this can still be audited from the armory; it just cannot have a
+ * raid log read for it.
+ */
+export interface GameDataConfig {
+  /** Enchantment id to the text the armory shows, so `enchants.ts` can stay written in names. */
+  enchantNames: Readonly<Record<number, string>>;
+  /** The spell a consumable item puts on you, to what it is. A class buff is simply not in here. */
+  consumables: Readonly<Record<number, ConsumableConfig>>;
+  /** Every "Well Fed" aura: eating applies one of these, never the food's own spell. */
+  wellFed: ReadonlySet<number>;
+  /** Off-hand items that take no enchant, so a caster's held item is not counted as bare. */
+  heldInOffHand: ReadonlySet<number>;
+}
+
 /** How a raid's name or alias is compared: "Onyxia's Lair" and "onyxias-lair" are the same. */
 export const raidKey = (text: string): string =>
   text
@@ -247,6 +279,11 @@ export interface GameConfig<C extends string = string> {
    * the version has no enchant audit.
    */
   enchants?: readonly EnchantSlotConfig[];
+  /**
+   * The version's own game data, generated from its data tables, for reading a raid's combat log.
+   * Left out: the version's logs cannot be audited, only its armory.
+   */
+  gameData?: GameDataConfig;
   /**
    * Who removes each kind of debuff (curse, poison, disease, magic), best first, for the raids'
    * `cures` scripts: classes, or a class as a role ("Druid" as RANGED_DPS for a Boomkin). Left

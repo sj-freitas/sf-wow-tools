@@ -1,4 +1,14 @@
-import { Body, Controller, Get, Param, Post, Req, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Param,
+  Post,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
 import { AuthGuard } from '../auth/auth.guard';
 import type { AuthenticatedRequest } from '../auth/auth.types';
 import {
@@ -6,6 +16,19 @@ import {
   type GuildEnchantAuditDto,
   type PostedEnchantAuditDto,
 } from './enchant-audit.service';
+import {
+  type RaidAuditDto,
+  RaidAuditService,
+  type RaidAuditSummaryDto,
+} from './raid-audit.service';
+
+export type { RaidAuditDto, RaidAuditSummaryDto } from './raid-audit.service';
+export type {
+  PullSummary,
+  RaidAuditReport,
+  RaiderAudit,
+  RaiderPullAudit,
+} from './combat-log/score-raid';
 
 export type {
   CharacterEnchantAuditDto,
@@ -17,7 +40,10 @@ export type {
 @Controller('guilds/:guildId/audit')
 @UseGuards(AuthGuard)
 export class AuditController {
-  constructor(private readonly enchants: EnchantAuditService) {}
+  constructor(
+    private readonly enchants: EnchantAuditService,
+    private readonly raids: RaidAuditService,
+  ) {}
 
   /** Every character on the roster scored on the enchants its version expects (Officers). */
   @Get('enchants')
@@ -42,5 +68,52 @@ export class AuditController {
       serverId: body?.serverId,
       channelId: body?.channelId,
     });
+  }
+
+  /** The raid nights this guild has had audited, most recent first (Officers). */
+  @Get('raids')
+  raidAudits(
+    @Req() req: AuthenticatedRequest,
+    @Param('guildId') guildId: string,
+  ): Promise<RaidAuditSummaryDto[]> {
+    return this.raids.list(req.user.id, guildId);
+  }
+
+  /** One night in full, with every raider and every pull (Officers). */
+  @Get('raids/:auditId')
+  raidAudit(
+    @Req() req: AuthenticatedRequest,
+    @Param('guildId') guildId: string,
+    @Param('auditId') auditId: string,
+  ): Promise<RaidAuditDto> {
+    return this.raids.get(req.user.id, guildId, auditId);
+  }
+
+  /**
+   * Reads a raid's combat log and keeps the audit (Officers). The backoffice sends `gzip`: the
+   * lines the audit needs, gzipped and base64'd, because the file itself is around 160 MB.
+   */
+  @Post('raids')
+  uploadRaidLog(
+    @Req() req: AuthenticatedRequest,
+    @Param('guildId') guildId: string,
+    @Body() body: { fileName?: unknown; log?: unknown; gzip?: unknown },
+  ): Promise<RaidAuditDto> {
+    return this.raids.upload(req.user.id, guildId, {
+      fileName: body?.fileName,
+      log: body?.log,
+      gzip: body?.gzip,
+    });
+  }
+
+  /** Forgets one night (Officers). */
+  @Delete('raids/:auditId')
+  @HttpCode(204)
+  async removeRaidAudit(
+    @Req() req: AuthenticatedRequest,
+    @Param('guildId') guildId: string,
+    @Param('auditId') auditId: string,
+  ): Promise<void> {
+    await this.raids.remove(req.user.id, guildId, auditId);
   }
 }

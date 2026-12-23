@@ -76,3 +76,125 @@ export const postEnchantAudit = (
   where: { serverId: string; channelId: string },
 ): Promise<PostedEnchantAudit> =>
   request('POST', `/api/guilds/${guildId}/audit/enchants/post`, where);
+
+/* ---- The raid audit: one night's combat log, read (API: src/audit/combat-log) ---------------- */
+
+/** What kind of consumable an item is, as the game groups them. */
+export type ConsumableKind = 'potion' | 'elixir' | 'flask' | 'food' | 'weapon' | 'other';
+
+/** What a raider had up when a boss was pulled. */
+export interface PullConsumables {
+  flask: string | null;
+  elixirs: string[];
+  fed: boolean;
+  /** The oil, stone or poison on the main hand. */
+  weapon: string | null;
+  /** Consumables that count for nothing but are worth seeing (a Juju, a potion already up). */
+  others: string[];
+}
+
+/** Something a raider drank during the pull. */
+export interface PullUse {
+  item: string;
+  kind: ConsumableKind;
+  times: number;
+}
+
+export interface RaiderPullAudit {
+  /** Which pull, by its place in `RaidAuditReport.pulls`. */
+  pull: number;
+  consumables: PullConsumables;
+  used: PullUse[];
+  points: number;
+  max: number;
+}
+
+export interface RaiderAudit {
+  guid: string;
+  /** The name as the log writes it, `First-Last-Realm-Region`. */
+  logName: string | null;
+  firstName: string | null;
+  lastName: string | null;
+  characterId: string | null;
+  playerName: string | null;
+  className: string | null;
+  mainSpec: Role | null;
+  roles: Role[];
+  attributes: string[];
+  /** The roster knows nobody by that name: a PuG, or a character not added yet. */
+  unknown: boolean;
+  hidden: boolean;
+  pulls: number;
+  perPull: RaiderPullAudit[];
+  consumables: { points: number; max: number; percent: number };
+  /** Null when the log carried no gear (advanced combat logging was off). */
+  enchants: EnchantScore | null;
+  /** The two scores together. */
+  percent: number;
+  grade: 'A' | 'B' | 'C' | 'D' | 'F';
+}
+
+export interface PullSummary {
+  encounterId: number;
+  name: string;
+  /** Which try at that boss, from 1. */
+  attempt: number;
+  kill: boolean | null;
+  startedAt: string;
+  durationMs: number | null;
+  raiders: number;
+}
+
+export interface RaidAuditReport {
+  raid: string | null;
+  startedAt: string | null;
+  endedAt: string | null;
+  size: number;
+  bosses: number;
+  kills: number;
+  wipes: number;
+  pulls: PullSummary[];
+  /** Worst first; anyone the roster does not know is last. */
+  raiders: RaiderAudit[];
+  totals: { points: number; max: number; percent: number; counted: number; hiddenCount: number };
+  /** Anything about the log itself worth saying out loud. */
+  notes: string[];
+}
+
+/** One night in the list. */
+export interface RaidAuditSummary {
+  id: string;
+  raidName: string | null;
+  /** When the first boss was pulled, by the clock of whoever was logging (no timezone). */
+  raidedAt: string;
+  raidSize: number;
+  bosses: number;
+  kills: number;
+  wipes: number;
+  raiderCount: number;
+  percent: number;
+  fileName: string | null;
+  uploadedAt: string;
+}
+
+export interface RaidAudit extends RaidAuditSummary {
+  report: RaidAuditReport;
+}
+
+export const fetchRaidAudits = (guildId: string): Promise<RaidAuditSummary[]> =>
+  request('GET', `/api/guilds/${guildId}/audit/raids`);
+
+export const fetchRaidAudit = (guildId: string, auditId: string): Promise<RaidAudit> =>
+  request('GET', `/api/guilds/${guildId}/audit/raids/${auditId}`);
+
+/**
+ * Sends a night's log (Officers). `gzip` is the filtered slice gzipped and base64'd — see
+ * `filterCombatLog.ts` for why the file itself cannot be sent.
+ */
+export const uploadRaidLog = (
+  guildId: string,
+  body: { fileName: string; gzip?: string; log?: string },
+): Promise<RaidAudit> => request('POST', `/api/guilds/${guildId}/audit/raids`, body);
+
+export const deleteRaidAudit = (guildId: string, auditId: string): Promise<void> =>
+  request('DELETE', `/api/guilds/${guildId}/audit/raids/${auditId}`);

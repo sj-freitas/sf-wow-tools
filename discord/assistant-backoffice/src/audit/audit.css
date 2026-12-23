@@ -206,3 +206,223 @@
     display: flex;
   }
 }
+
+/* ---- The raid audit -------------------------------------------------------------------------
+   Column widths are percentages everywhere, so no table can be wider than what holds it however
+   long a boss or an enchant name is (rule 2: no sideways scroll, ever). */
+
+/* Which audit: two plain links, the one you are on marked. */
+.audit-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+}
+.audit-tab {
+  padding: 0.35rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 0.9rem;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.audit-tab:hover {
+  border-color: var(--accent);
+  color: var(--text);
+}
+.audit-tab-on {
+  border-color: var(--text);
+  color: var(--text);
+  font-weight: 600;
+}
+
+/* Uploading a log. The status line is always there and always one line, so reading a 160 MB file
+   never moves the tables below it (rule 3). */
+.audit-upload {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+  min-height: var(--control-height);
+}
+.audit-upload-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+/* A label standing in for the file input's own button, so it looks like every other button. */
+.audit-upload-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.audit-upload-input:focus-visible + .audit-upload-button {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.audit-upload-input:disabled + .audit-upload-button {
+  opacity: 0.6;
+  cursor: progress;
+}
+.audit-upload-status {
+  flex: 1 1 16rem;
+  min-width: 0;
+  margin: 0;
+  font-size: 0.9rem;
+}
+.audit-note {
+  margin: 0 0 1rem;
+  padding: 0.5rem 0.75rem;
+  border-left: 3px solid var(--gold);
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+/* The nights. */
+.audit-nights-table {
+  margin-bottom: 1.5rem;
+}
+.audit-nights-table .col-night {
+  width: 26%;
+}
+.audit-nights-table .col-night-when {
+  width: 24%;
+}
+.audit-nights-table .col-night-fight {
+  width: 22%;
+}
+.audit-nights-table .col-night-score {
+  width: 22%;
+}
+.audit-nights-table .col-night-act {
+  width: 6%;
+}
+/* A name that opens its report: a button, so it is reachable by keyboard and by touch. */
+.audit-night-name,
+.audit-raider-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.audit-night-name:hover,
+.audit-raider-name:hover {
+  color: var(--accent);
+  text-decoration: underline;
+}
+.audit-night-open .audit-night-name {
+  font-weight: 600;
+  color: var(--accent);
+}
+.audit-unknown {
+  white-space: nowrap;
+}
+
+/* The raiders of the night that is open. */
+.audit-raiders-table .col-raider {
+  width: 34%;
+}
+.audit-raiders-table .col-raider-spec {
+  width: 16%;
+}
+.audit-raiders-table .col-raider-cons {
+  width: 20%;
+}
+.audit-raiders-table .col-raider-ench {
+  width: 18%;
+}
+.audit-raiders-table .col-raider-grade {
+  width: 12%;
+}
+
+/* One raider's night, in the drawer. */
+.audit-drawer-head,
+.audit-drawer-score {
+  margin: 0 0 0.5rem;
+}
+.audit-drawer-title {
+  margin: 1.25rem 0 0.5rem;
+  font-size: 0.95rem;
+}
+.audit-drawer-foot {
+  margin: 0.75rem 0 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+.audit-drill-table .col-drill-boss,
+.audit-drill-table .col-ench-slot {
+  width: 34%;
+}
+.audit-drill-table .col-drill-marks,
+.audit-drill-table .col-ench-what {
+  width: 26%;
+}
+.audit-drill-table .col-drill-what,
+.audit-drill-table .col-ench-points {
+  width: 40%;
+}
+.audit-drill-table .col-ench-what {
+  width: 48%;
+}
+.audit-drill-table .col-ench-points {
+  width: 18%;
+}
+/* Long names wrap rather than scroll the table sideways. */
+.audit-drill-what,
+.audit-drill-boss {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.audit-drill-used {
+  display: block;
+  margin-top: 0.15rem;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+.audit-marks {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  white-space: nowrap;
+}
+.audit-drill-points {
+  margin-left: 0.15rem;
+}
+.audit-mark {
+  display: inline-flex;
+  width: 1em;
+  height: 1em;
+  vertical-align: -0.125em;
+}
+.audit-mark-on {
+  color: var(--success);
+}
+.audit-mark-off {
+  color: var(--danger);
+}
+.audit-slot-bare td {
+  color: var(--text);
+}
+
+@media (max-width: 720px) {
+  /* As cards, these cells are flex rows like every other one. */
+  .audit-nights-table .cell-actions,
+  .audit-drill-table .cell-compact {
+    display: flex;
+  }
+}
