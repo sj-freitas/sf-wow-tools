@@ -4,14 +4,18 @@ import {
   NotFoundException,
   ServiceUnavailableException,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import type { Role } from '@prisma/client';
 import { ArmoryError, ArmoryService } from '../armory/armory.service';
 import { CacheService } from '../cache/cache.service';
+import { siteOrigin } from '../config/site-origin';
+import { guildPath } from '../guilds/guild-path';
 import { canManageAllCharacters } from '../auth/access-rules';
 import { GuildAccessService } from '../auth/guild-access.service';
 import { playableMainSpec, rolesInGuild } from '../characters/role-labels';
 import { PrismaService } from '../database/prisma.service';
 import { armoryNamespaceFor, getGame } from '../game/games';
+import { enchantAuditMessages } from './enchant-message';
 import { scoreEnchants, type EnchantScore } from './enchant-score';
 
 /** One character on the roster, with what the audit made of its gear. */
@@ -44,6 +48,12 @@ export interface GuildEnchantAuditDto {
   counted: number;
   /** Characters the armory had nothing for, so they are in `characters` without a score. */
   unknown: number;
+  /**
+   * The report as Discord messages, ready to put in a channel for the officers: grouped by band,
+   * worst first, split at line ends so nobody's line is cut in half (`enchant-message.ts`). The
+   * Audit tab shows these as a preview; nothing is posted anywhere by asking for the report.
+   */
+  message: string[];
 }
 
 /**
@@ -94,6 +104,7 @@ export class EnchantAuditService {
     private readonly guildAccess: GuildAccessService,
     private readonly prisma: PrismaService,
     private readonly cache: CacheService,
+    private readonly config: ConfigService,
   ) {}
 
   async forGuild(userId: string, guildId: string): Promise<GuildEnchantAuditDto> {
@@ -109,7 +120,7 @@ export class EnchantAuditService {
   private async build(guildId: string): Promise<GuildEnchantAuditDto> {
     const guild = await this.prisma.guild.findUnique({
       where: { id: guildId },
-      select: { gameVersion: true, region: true },
+      select: { gameVersion: true, region: true, realm: true, name: true },
     });
     if (!guild) throw new NotFoundException('Guild not found');
 
@@ -195,7 +206,7 @@ export class EnchantAuditService {
       scored.reduce((total, score) => total + pick(score), 0);
     const points = sum((score) => score.points);
     const max = sum((score) => score.max);
-    return {
+    const summary = {
       takenAt: new Date().toISOString(),
       slots: expected.map((slot) => ({ slot: slot.slot, slotName: slotLabel(slot.slot) })),
       characters,
@@ -206,5 +217,7 @@ export class EnchantAuditService {
       counted: sum((score) => score.counted),
       unknown: characters.length - scored.length,
     };
+    const auditUrl = `${siteOrigin(this.config)}/${guildPath(guild)}/audit`;
+    return { ...summary, message: enchantAuditMessages(summary, auditUrl) };
   }
 }

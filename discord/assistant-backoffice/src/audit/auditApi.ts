@@ -49,6 +49,8 @@ export interface GuildEnchantAudit {
   enchanted: number;
   counted: number;
   unknown: number;
+  /** The report as Discord messages, each within Discord's 2000-character limit. */
+  message: string[];
 }
 
 export const fetchEnchantAudit = (guildId: string): Promise<GuildEnchantAudit> =>

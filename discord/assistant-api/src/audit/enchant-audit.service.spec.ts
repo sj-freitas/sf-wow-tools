@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { beforeEach, describe, it } from 'node:test';
 import { ForbiddenException, ServiceUnavailableException } from '@nestjs/common';
+import type { ConfigService } from '@nestjs/config';
 import type { EquippedItemDto } from '../armory/armory-equipment';
 import { ArmoryError, ArmoryService } from '../armory/armory.service';
 import type { GuildAccessService } from '../auth/guild-access.service';
@@ -50,7 +51,7 @@ const membership = (
 
 describe('EnchantAuditService', () => {
   let access: { isAdmin: boolean; isOfficer: boolean } | null;
-  let guild: { gameVersion: string; region: string } | null;
+  let guild: { gameVersion: string; region: string; realm: string; name: string } | null;
   let memberships: ReturnType<typeof membership>[];
   let gear: Record<string, EquippedItemDto[] | 'missing'>;
   let asked: string[];
@@ -58,7 +59,7 @@ describe('EnchantAuditService', () => {
 
   beforeEach(() => {
     access = { isAdmin: false, isOfficer: true };
-    guild = { gameVersion: 'Forever', region: 'EU' };
+    guild = { gameVersion: 'Forever', region: 'EU', realm: 'RP', name: 'Relic Hunters' };
     memberships = [];
     gear = {};
     asked = [];
@@ -80,6 +81,7 @@ describe('EnchantAuditService', () => {
         characterGuildMembership: { findMany: async () => memberships },
       } as unknown as PrismaService,
       new CacheService(new MemoryCacheStore()),
+      { get: () => 'https://guildassistant.app' } as unknown as ConfigService,
     );
   });
 
@@ -91,7 +93,7 @@ describe('EnchantAuditService', () => {
   });
 
   it('says so for a version with no list of expected enchants', async () => {
-    guild = { gameVersion: 'Classic Era', region: 'EU' };
+    guild = { gameVersion: 'Classic Era', region: 'EU', realm: 'RP', name: 'Relic Hunters' };
     await assert.rejects(() => service.forGuild('u1', 'g'), ServiceUnavailableException);
   });
 
@@ -195,6 +197,21 @@ describe('EnchantAuditService', () => {
     await service.forGuild('u1', 'g');
     await service.forGuild('u1', 'g');
     assert.deepEqual(asked, ['One']);
+  });
+
+  it('writes the report as a Discord message, linking to the Audit tab', async () => {
+    memberships = [membership('c-one', 'One')];
+    gear.One = [item('HEAD', 'Something +5')];
+
+    const audit = await service.forGuild('u1', 'g');
+    assert.equal(audit.message.length, 1);
+    assert.ok(audit.message[0].startsWith('# Enchant audit'));
+    assert.ok(audit.message[0].includes('- One Test — 100%'));
+    assert.ok(
+      audit.message[0].includes(
+        '(<https://guildassistant.app/forever/eu/rp/guilds/relic-hunters/audit>)',
+      ),
+    );
   });
 
   it('reads the main spec the guild gave the character', async () => {

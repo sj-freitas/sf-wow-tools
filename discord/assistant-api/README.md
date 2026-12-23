@@ -1748,6 +1748,17 @@ its game version expects enchanted, worst first, for the backoffice's **Audit** 
 - A character the armory does not know (new, renamed, not played since) is still listed, without a
   score, so nobody quietly disappears from the report. The report is cached ten minutes per guild
   and asks the armory for at most six characters at once.
+- **The report also comes back as Discord messages** (`message`, `audit/enchant-message.ts`):
+  grouped into bands worst first (nothing enchanted, under half, over half, well kitted), each
+  message within Discord's 2000 characters and split at line ends so nobody's line is cut in half,
+  the way the professions post splits its list, ending with a link to the Audit tab. The Audit tab
+  shows them under **Preview for Discord**, drawn with `DiscordMarkdown` and with a Copy button.
+- Unlike the professions post, the report uses **no `-#` small text and no `<t:…>` timestamp**, and
+  writes the date out instead. `DiscordMarkdown` knows neither, so they would show as a literal
+  `-#` and `<t:…:R>` in the very preview that is meant to be what Discord will show. Teaching the
+  preview those two would let the report use them.
+- **Nothing is posted to Discord.** Asking for the report never sends a message; posting it from
+  Guild Assistant is a separate step that does not exist yet.
 
 ## MCP server for AI agents (`src/mcp/`)
 

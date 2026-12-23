@@ -18,10 +18,51 @@
   background: color-mix(in srgb, var(--danger) 12%, transparent);
   color: var(--danger);
 }
-/* Always there, with a placeholder while the report loads, so its arrival never pushes the table. */
+/* Always there, with a placeholder while the report loads, so its arrival never pushes the table.
+   The figures and the Preview button sit on one row, and wrap onto two on a phone rather than
+   making the page scroll sideways. */
 .audit-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
   margin: 0 0 1rem;
-  min-height: 1.5em;
+  min-height: var(--control-height, 2.25rem);
+}
+.audit-summary-text {
+  margin: 0;
+  min-width: 0;
+}
+
+/* The Discord preview drawer. */
+.audit-preview-intro {
+  margin: 0 0 1rem;
+  color: var(--muted);
+}
+.audit-preview-part {
+  margin-bottom: 1rem;
+}
+/* The label and the Copy button keep their row's height whether the label wraps or not. */
+.audit-preview-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.35rem 0.75rem;
+  margin-bottom: 0.4rem;
+  font-size: 0.85rem;
+}
+.audit-preview-body {
+  padding: 0.75rem 0.9rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-2);
+  /* A long character name wraps; the block never scrolls sideways. */
+  overflow-wrap: anywhere;
+}
+.audit-preview-all {
+  width: 100%;
 }
 
 /* Fixed widths, as the roster's table has: what is in a row never resizes a column, and the card

@@ -7,6 +7,7 @@ import { characterPagePath } from '../guildPath';
 import { AlertTriangleIcon, CheckCircleIcon, HelpCircleIcon, XCircleIcon } from '../Icons';
 import { SkeletonRows } from '../Loading';
 import { ROLE_LABELS, type Guild } from '../types';
+import { DiscordPreviewDrawer } from './DiscordPreviewDrawer';
 import { fetchEnchantAudit, type CharacterEnchantAudit, type GuildEnchantAudit } from './auditApi';
 import './audit.css';
 
@@ -43,6 +44,8 @@ function BandIcon({ band }: { band: Band }) {
 export function EnchantAuditPage({ guild }: { guild: Guild }) {
   const [data, setData] = useState<GuildEnchantAudit | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // The Discord preview is a drawer, so opening it moves nothing on the page behind it.
+  const [previewing, setPreviewing] = useState(false);
 
   const load = useCallback(() => {
     setError(null);
@@ -74,21 +77,36 @@ export function EnchantAuditPage({ guild }: { guild: Guild }) {
         </p>
       ) : null}
 
-      {/* Always rendered, so the figures arriving don't push the table down. */}
-      <p className="audit-summary">
-        {data ? (
-          <>
-            <strong>
-              {data.points} of {data.max} points
-            </strong>{' '}
-            &middot; {data.percent}% &middot; {data.enchanted} of {data.counted} slots enchanted
-            across {data.characters.length - data.unknown} characters
-            {data.unknown > 0 ? ` (${data.unknown} not in the armory)` : ''}
-          </>
-        ) : (
-          <span className="audit-dim">Reading the armory&hellip;</span>
-        )}
-      </p>
+      {/* Always rendered, so the figures arriving don't push the table down. The button keeps its
+          place whether or not there is anything to preview yet. */}
+      <div className="audit-summary">
+        <p className="audit-summary-text">
+          {data ? (
+            <>
+              <strong>
+                {data.points} of {data.max} points
+              </strong>{' '}
+              &middot; {data.percent}% &middot; {data.enchanted} of {data.counted} slots enchanted
+              across {data.characters.length - data.unknown} characters
+              {data.unknown > 0 ? ` (${data.unknown} not in the armory)` : ''}
+            </>
+          ) : (
+            <span className="audit-dim">Reading the armory&hellip;</span>
+          )}
+        </p>
+        <button
+          type="button"
+          className="btn btn-small"
+          disabled={!data}
+          onClick={() => setPreviewing(true)}
+        >
+          Preview for Discord
+        </button>
+      </div>
+
+      {previewing && data ? (
+        <DiscordPreviewDrawer message={data.message} onClose={() => setPreviewing(false)} />
+      ) : null}
 
       <div className="table-wrap audit-table">
         <table>
