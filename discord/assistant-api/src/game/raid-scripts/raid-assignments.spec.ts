@@ -11,7 +11,7 @@ import {
   raidOf,
   strategiesOf,
 } from './raid-assignments';
-import type { RaidPlayer } from './scripts';
+import { pickCurers, type RaidPlayer } from './scripts';
 
 const RAIDS: RaidConfig[] = [
   { name: 'Barrow Deeps', aliases: ['Barrow'] },
@@ -199,6 +199,30 @@ describe("Forever's raids", () => {
   };
   const tasks = (assignment: { lines: { entryIds: string[]; task: string }[] }) =>
     assignment.lines.map((line) => `${line.entryIds.join(', ')} ${line.task}`);
+
+  // Sérgio, 2026-12-24: "give melee DPS and Tank Druids the least amount of priority" for the
+  // debuffs druids remove. A Resto druid and a Boomkin keep theirs, so within melee a paladin and
+  // a shaman come first, and within the tanks a paladin does.
+  it('leaves melee and tank druids last for what druids remove', () => {
+    const who = [
+      member('Feral', 'Druid', 'MELEE_DPS', 1),
+      member('Bear', 'Druid', 'TANK', 1),
+      member('Pally', 'Paladin', 'MELEE_DPS', 1),
+      member('Shammy', 'Shaman', 'MELEE_DPS', 1),
+      member('ProtPally', 'Paladin', 'TANK', 1),
+      member('Resto', 'Druid', 'HEALER', 1),
+      member('Boomkin', 'Druid', 'RANGED_DPS', 1),
+    ];
+    assert.deepEqual(
+      pickCurers(who, forever.cures?.poison ?? []).map((player) => player.name),
+      ['Resto', 'Boomkin', 'Pally', 'Shammy', 'Feral', 'ProtPally', 'Bear'],
+    );
+    // Only druids remove a curse here, so the role order alone keeps the feral and the bear last.
+    assert.deepEqual(
+      pickCurers(who, forever.cures?.curse ?? []).map((player) => player.name),
+      ['Resto', 'Boomkin', 'Feral', 'Bear'],
+    );
+  });
 
   it("plan every Hyjal boss with assignments, in Sérgio's order: two per dispel, healers first", () => {
     const plan = planRaidAssignments(raidOf(forever.raids, 'Hyjal')!, twenty(), rules);

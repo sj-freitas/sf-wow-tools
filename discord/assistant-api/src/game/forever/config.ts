@@ -55,14 +55,26 @@ export default defineGame({
   // not checked in Forever.
   cures: {
     // Boomkins and Resto druids first (Sérgio, 2026-12-14), then mages and other druids. With
-    // healers first, a Resto druid comes before a Boomkin.
+    // healers first, a Resto druid comes before a Boomkin. The bare 'Druid' last is what keeps a
+    // feral or bear druid behind everyone else who can decurse (2026-12-24, below): the role order
+    // already puts them behind the healers and the ranged, and nothing else here reaches melee.
     curse: [
       { class: 'Druid', role: 'RANGED_DPS' },
       { class: 'Druid', role: 'HEALER' },
       'Mage',
       'Druid',
     ],
-    poison: ['Druid', 'Paladin', 'Shaman'],
+    // Sérgio, 2026-12-24: "give melee DPS and Tank Druids the least amount of priority" for what
+    // druids can remove. A Resto druid and a Boomkin keep their place, so the druid entries are
+    // written out by role; the bare 'Druid' at the end is where a feral or bear one lands, behind
+    // the paladins and shamans of their own role.
+    poison: [
+      { class: 'Druid', role: 'HEALER' },
+      { class: 'Druid', role: 'RANGED_DPS' },
+      'Paladin',
+      'Shaman',
+      'Druid',
+    ],
     disease: ['Priest', 'Paladin', 'Shaman'],
     magic: ['Priest', 'Paladin'],
   },
