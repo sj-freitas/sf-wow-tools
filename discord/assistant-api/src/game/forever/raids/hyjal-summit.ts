@@ -319,7 +319,9 @@ export default defineRaid({
               // The spots are the picture's own pixels, measured off the example slide he drew
               // by hand: each name sits beside its own icon, growing away from it. They are
               // written a council member at a time, which is both how Discord reads them (one
-              // sentence a member) and the order the tanks are taken in.
+              // sentence a member) and the order the tanks are taken in — which is why Starsong
+              // comes second since 2026-12-24: she takes the beefiest tank after Baelin's, so
+              // Sendariel's druid and Mave's warrior are picked from the two left.
               spots: [
                 {
                   target: 'Baelin Ashleaf',
@@ -352,6 +354,33 @@ export default defineRaid({
                   want: TRANQ_SHOT,
                   x: 768,
                   y: 376,
+                  align: 'left',
+                },
+                {
+                  target: 'Lady Starsong',
+                  category: COUNCIL,
+                  subject: 'Starsong',
+                  verb: 'tanked by',
+                  marker: 'STAR',
+                  marks: [{ name: 'Lady Starsong', marker: 'STAR' }],
+                  // The beefiest tank left once Baelin has the first one (Sérgio, 2026-12-24:
+                  // "the tank with the most HP that isn't the tankiest"), which is why she is
+                  // written here rather than last: the tanks are taken in the order of the spots.
+                  mostHealth: true,
+                  x: 352,
+                  y: 175,
+                  align: 'right',
+                },
+                {
+                  // Her healer takes Moonfire off the tank too, so the line says so.
+                  target: 'Lady Starsong',
+                  task: 'Heal Lady Starsong',
+                  category: COUNCIL,
+                  subject: 'Starsong',
+                  verb: 'healed and dispelled by',
+                  want: HEALED_BY_PRIEST,
+                  x: 591,
+                  y: 122,
                   align: 'left',
                 },
                 {
@@ -411,29 +440,6 @@ export default defineRaid({
                   y: 383,
                   align: 'left',
                 },
-                {
-                  target: 'Lady Starsong',
-                  category: COUNCIL,
-                  subject: 'Starsong',
-                  verb: 'tanked by',
-                  marker: 'STAR',
-                  marks: [{ name: 'Lady Starsong', marker: 'STAR' }],
-                  x: 352,
-                  y: 175,
-                  align: 'right',
-                },
-                {
-                  // Her healer takes Moonfire off the tank too, so the line says so.
-                  target: 'Lady Starsong',
-                  task: 'Heal Lady Starsong',
-                  category: COUNCIL,
-                  subject: 'Starsong',
-                  verb: 'healed and dispelled by',
-                  want: HEALED_BY_PRIEST,
-                  x: 591,
-                  y: 122,
-                  align: 'left',
-                },
               ],
             },
           ],
@@ -486,6 +492,31 @@ export default defineRaid({
                   align: 'right',
                 },
                 {
+                  target: 'Lady Starsong',
+                  category: COUNCIL,
+                  subject: 'Starsong',
+                  verb: 'tanked by',
+                  marker: 'STAR',
+                  marks: [{ name: 'Lady Starsong', marker: 'STAR' }],
+                  // The beefiest tank left once Baelin has the first, as in the four-tank way of
+                  // fighting it (Sérgio, 2026-12-24): the same boss wants the same body.
+                  mostHealth: true,
+                  x: 352,
+                  y: 174,
+                  align: 'right',
+                },
+                {
+                  target: 'Lady Starsong',
+                  task: 'Heal Lady Starsong',
+                  category: COUNCIL,
+                  subject: 'Starsong',
+                  verb: 'healed by',
+                  want: HEALED_BY_SHAMAN_OR_DRUID,
+                  x: 355,
+                  y: 302,
+                  align: 'right',
+                },
+                {
                   target: 'Elder Sendariel and Mave Whisperwind',
                   task: 'Tank Sendariel and Mave',
                   category: COUNCIL,
@@ -524,28 +555,6 @@ export default defineRaid({
                   x: 930,
                   y: 98,
                   align: 'left',
-                },
-                {
-                  target: 'Lady Starsong',
-                  category: COUNCIL,
-                  subject: 'Starsong',
-                  verb: 'tanked by',
-                  marker: 'STAR',
-                  marks: [{ name: 'Lady Starsong', marker: 'STAR' }],
-                  x: 352,
-                  y: 174,
-                  align: 'right',
-                },
-                {
-                  target: 'Lady Starsong',
-                  task: 'Heal Lady Starsong',
-                  category: COUNCIL,
-                  subject: 'Starsong',
-                  verb: 'healed by',
-                  want: HEALED_BY_SHAMAN_OR_DRUID,
-                  x: 355,
-                  y: 302,
-                  align: 'right',
                 },
                 {
                   // A fourth healer, if the raid has one: the middle, healing everyone.

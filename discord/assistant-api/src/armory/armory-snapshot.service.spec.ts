@@ -7,6 +7,7 @@ import {
   ArmorySnapshotService,
   gearHash,
   KEEP_PER_CHARACTER,
+  tankHealthOf,
   type ArmoryGearAnswer,
 } from './armory-snapshot.service';
 import STATISTICS from './armory-statistics.fixture.json';
@@ -260,3 +261,44 @@ const QUERY = {
   name: 'Shivan',
   lastName: 'Darkwhisp',
 };
+
+describe('tankHealthOf', () => {
+  // What the table holds; the fake reads the query rather than taking it on trust, since the
+  // whole point is which rows are asked for.
+  const rows: { characterId: string; specRole: string; health: number | null }[] = [
+    { characterId: 'a', specRole: 'TANK', health: 6100 },
+    { characterId: 'a', specRole: 'TANK', health: 7400 },
+    // A DPS set, and the beefiest they own: not what they tank in.
+    { characterId: 'a', specRole: 'MELEE_DPS', health: 9900 },
+    // Seen tanking, but the armory gave no stats that pass.
+    { characterId: 'b', specRole: 'TANK', health: null },
+    { characterId: 'c', specRole: 'HEALER', health: 5000 },
+  ];
+  const prisma = {
+    characterGearSnapshot: {
+      groupBy: async ({ by, where, _max }: any) => {
+        assert.deepEqual(by, ['characterId']);
+        assert.equal(where.specRole, 'TANK');
+        assert.deepEqual(where.health, { not: null });
+        assert.deepEqual(_max, { health: true });
+        const best = new Map<string, number>();
+        for (const row of rows) {
+          if (!(where.characterId.in as string[]).includes(row.characterId)) continue;
+          if (row.specRole !== where.specRole || row.health === null) continue;
+          best.set(row.characterId, Math.max(best.get(row.characterId) ?? 0, row.health));
+        }
+        return [...best].map(([characterId, health]) => ({ characterId, _max: { health } }));
+      },
+    },
+  } as unknown as PrismaService;
+
+  it('is the most health a character has been seen with in a tank spec', async () => {
+    // b was seen tanking but has no figure, c has never tanked, d has no snapshot at all: all
+    // three are left out, which the raid setup reads as "nothing known".
+    assert.deepEqual([...(await tankHealthOf(prisma, ['a', 'b', 'c', 'd']))], [['a', 7400]]);
+  });
+
+  it('asks nothing when there is nobody to ask about', async () => {
+    assert.equal((await tankHealthOf({} as PrismaService, [])).size, 0);
+  });
+});

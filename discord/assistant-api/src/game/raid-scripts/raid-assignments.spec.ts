@@ -230,7 +230,7 @@ describe("Forever's raids", () => {
     // which is the only one Anara's dedicated dispeller may be (Sérgio, 2026-12-21).
     assert.deepEqual(plan.notes, [
       'Anara Chillwind: Nobody in the groups removes Lunar and Umbral Fire (magic).',
-      'Council of Thorns: Nobody to tank Mave Whisperwind and Lady Starsong.',
+      'Council of Thorns: Nobody to tank Elder Sendariel and Mave Whisperwind.',
     ]);
     assert.deepEqual(
       plan.assignments.map((a) => [a.scopeLabel, a.marker, ...tasks(a)]),
@@ -280,11 +280,13 @@ describe("Forever's raids", () => {
           'id-Warrior1 Tank Baelin Ashleaf',
           'id-Paladin2 Heal Baelin Ashleaf',
           'id-Hunter10 Tranquilizing Shot Baelin Ashleaf',
-          'id-Druid6 Tank Elder Sendariel',
+          // Two tanks in this twenty: the first holds Baelin, the second Starsong, and the note
+          // above says Sendariel and Mave have nobody.
+          'id-Druid6 Tank Lady Starsong',
+          'id-Priest7 Heal Lady Starsong',
           'id-Shaman3 Heal Elder Sendariel',
           'id-Shaman17 Heal Mave Whisperwind',
           'id-Rogue4 Interrupt (Tranquility) Mave Whisperwind',
-          'id-Priest7 Heal Lady Starsong',
           'id-Priest18 Dispel Magic',
           'id-Shaman3, id-Shaman8, id-Shaman12, id-Shaman17 Poison Cleansing Totem',
         ],
@@ -325,8 +327,10 @@ describe("Forever's raids", () => {
       member(name, 'Warrior', 'TANK', i + 1),
     );
     const thorns = council(tanks);
-    // The tank spots in the raid's order, which is his order of tankiest first (2026-12-21):
-    // Baelin, Sendariel, Mave, Starsong. So the raid's first tank holds the buster.
+    // The tank spots in the raid's order, which is his order of tankiest first: Baelin, then
+    // Starsong since 2026-12-24, then Sendariel and Mave. The raid's first tank holds the buster,
+    // and Starsong takes the beefiest of the rest — nobody's health is known here, so that is
+    // simply the next in order.
     const tanked = thorns.lines.filter((line) => line.task.startsWith('Tank '));
     assert.deepEqual(
       tanked.map((line) => [line.task, line.target, line.entryIds[0], line.subject, line.verb]),
@@ -339,24 +343,24 @@ describe("Forever's raids", () => {
           'tanked by',
         ],
         [
+          'Tank Lady Starsong',
+          { kind: 'marker', marker: 'STAR' },
+          'id-Second',
+          'Starsong',
+          'tanked by',
+        ],
+        [
           'Tank Elder Sendariel',
           { kind: 'marker', marker: 'TRIANGLE' },
-          'id-Second',
+          'id-Third',
           'Sendariel',
           'tanked by',
         ],
         [
           'Tank Mave Whisperwind',
           { kind: 'marker', marker: 'CIRCLE' },
-          'id-Third',
-          'Mave',
-          'tanked by',
-        ],
-        [
-          'Tank Lady Starsong',
-          { kind: 'marker', marker: 'STAR' },
           'id-Fourth',
-          'Starsong',
+          'Mave',
           'tanked by',
         ],
       ],
@@ -376,10 +380,33 @@ describe("Forever's raids", () => {
     );
     assert.deepEqual(tankSpots, [
       { x: 985, y: 555, names: ['Beef'], align: 'right' },
-      { x: 945, y: 233, names: ['Second'], align: 'right' },
-      { x: 252, y: 330, names: ['Third'], align: 'left' },
-      { x: 352, y: 175, names: ['Fourth'], align: 'right' },
+      { x: 352, y: 175, names: ['Second'], align: 'right' },
+      { x: 945, y: 233, names: ['Third'], align: 'right' },
+      { x: 252, y: 330, names: ['Fourth'], align: 'left' },
     ]);
+  });
+
+  // Sérgio, 2026-12-24: "make the tank with the most HP that isn't the tankiest handle
+  // Starsong". The health is the best each has been seen with in a tank spec, from the armory
+  // snapshots; Baelin still takes the raid's first tank whoever that is.
+  it('give Lady Starsong the beefiest tank after the first', () => {
+    const health: Record<string, number> = { Beef: 7000, Second: 8200, Third: 9400, Fourth: 8800 };
+    const tanks = ['Beef', 'Second', 'Third', 'Fourth'].map((name, i) => ({
+      ...member(name, 'Warrior', 'TANK', i + 1),
+      health: health[name],
+    }));
+    assert.deepEqual(
+      council(tanks)
+        .lines.filter((line) => line.task.startsWith('Tank '))
+        .map((line) => [line.task, line.entryIds[0]]),
+      [
+        ['Tank Baelin Ashleaf', 'id-Beef'],
+        // The most health of the three left, not the next in order.
+        ['Tank Lady Starsong', 'id-Third'],
+        ['Tank Elder Sendariel', 'id-Second'],
+        ['Tank Mave Whisperwind', 'id-Fourth'],
+      ],
+    );
   });
 
   it('give the Council’s fourth spot to a DPS whose character tanks, and say so', () => {
@@ -397,9 +424,9 @@ describe("Forever's raids", () => {
         .map((line) => [line.task, line.entryIds[0]]),
       [
         ['Tank Baelin Ashleaf', 'id-Beef'],
-        ['Tank Elder Sendariel', 'id-Second'],
-        ['Tank Mave Whisperwind', 'id-Third'],
-        ['Tank Lady Starsong', 'id-Offspec'],
+        ['Tank Lady Starsong', 'id-Second'],
+        ['Tank Elder Sendariel', 'id-Third'],
+        ['Tank Mave Whisperwind', 'id-Offspec'],
       ],
     );
     const plan = planRaidAssignments(
@@ -409,7 +436,7 @@ describe("Forever's raids", () => {
     );
     assert.deepEqual(plan.notes, [
       'Anara Chillwind: Nobody in the groups removes Lunar and Umbral Fire (magic).',
-      'Council of Thorns: Offspec tanks Lady Starsong as a flex (signed up as DPS).',
+      'Council of Thorns: Offspec tanks Mave Whisperwind as a flex (signed up as DPS).',
     ]);
   });
 
@@ -481,9 +508,9 @@ describe("Forever's raids", () => {
     const tanked = three.lines.filter((line) => line.task.startsWith('Tank '));
     assert.deepEqual(
       tanked.map((line) => line.subject),
-      ['Baelin', 'Sendariel + Mave', 'Starsong'],
+      ['Baelin', 'Starsong', 'Sendariel + Mave'],
     );
-    assert.deepEqual(tanked[1].markers, ['TRIANGLE', 'CIRCLE']);
+    assert.deepEqual(tanked[2].markers, ['TRIANGLE', 'CIRCLE']);
     // Both ways end with what they have in common.
     for (const way of [four, three]) {
       assert.ok(way.lines.some((line) => line.task === 'Dispel Magic'));

@@ -104,6 +104,9 @@ describe('assignments the backoffice owns (Autosort’s buff plan)', () => {
       signupImage: { updateMany: () => Promise.resolve({ count: 0 }) },
       // The guild's attributes, so a script can ask for one by name ("Tranq Shot").
       guildAttribute: { findMany: () => Promise.resolve([]) },
+      // Nobody has an armory snapshot here, so no tank has a health and the tank spots
+      // fall back to the raid's own order.
+      characterGearSnapshot: { groupBy: () => Promise.resolve([]) },
     };
     const events = {
       deleteQuietly: (_channel: string, messageId: string) => {
@@ -289,6 +292,9 @@ describe('a raid’s assignments (Autosort runs the raid’s scripts)', () => {
         },
         // The guild's attributes, which a script can ask for by name ("Tranq Shot").
         guildAttribute: { findMany: () => Promise.resolve([]) },
+        // Nobody has an armory snapshot here, so no tank has a health and the tank spots
+        // fall back to the raid's own order.
+        characterGearSnapshot: { groupBy: () => Promise.resolve([]) },
       } as unknown as PrismaService,
       {} as DiscordBotService,
       {

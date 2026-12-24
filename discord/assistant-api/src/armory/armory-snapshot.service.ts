@@ -224,6 +224,13 @@ export class ArmorySnapshotService {
   }
 
   /**
+   * The most health each of these characters has been seen with **in a tank spec** (`tankHealthOf`).
+   */
+  tankHealth(characterIds: readonly string[]): Promise<Map<string, number>> {
+    return tankHealthOf(this.prisma, characterIds);
+  }
+
+  /**
    * Drop a character's oldest snapshots beyond `KEEP_PER_CHARACTER`, except the newest of each
    * spec: those are its tabs, and a spec played rarely would otherwise lose its only snapshot and
    * disappear from the page.
@@ -279,4 +286,32 @@ function toSnapshot(row: {
     takenAt: row.takenAt,
     lastSeenAt: row.lastSeenAt,
   };
+}
+
+/**
+ * The most health each of these characters has been seen with **in a tank spec**: their best
+ * tanking set rather than whatever they last logged out in, which may well be a DPS one. Keyed by
+ * character id; a character with no tank snapshot, or none whose stats the armory gave, is left
+ * out, and the caller treats that as "no health known" rather than as nothing.
+ *
+ * This is what the raid setup ranks tanks by: the Council of Thorns gives Lady Starsong the
+ * beefiest tank after the first (Sérgio, 2026-12-24). The figure is the character sheet's, so it
+ * carries no raid buffs. A plain function rather than only a method, so the raid setup can ask
+ * without taking the armory's module on.
+ */
+export async function tankHealthOf(
+  prisma: PrismaService,
+  characterIds: readonly string[],
+): Promise<Map<string, number>> {
+  if (characterIds.length === 0) return new Map();
+  const rows = await prisma.characterGearSnapshot.groupBy({
+    by: ['characterId'],
+    where: { characterId: { in: [...characterIds] }, specRole: 'TANK', health: { not: null } },
+    _max: { health: true },
+  });
+  const health = new Map<string, number>();
+  for (const row of rows) {
+    if (row._max.health !== null) health.set(row.characterId, row._max.health);
+  }
+  return health;
 }

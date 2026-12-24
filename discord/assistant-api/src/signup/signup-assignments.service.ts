@@ -38,6 +38,7 @@ import {
   type TotemPlan,
 } from '../game/raid-scripts/totems';
 import type { Placement } from './signup-rules';
+import { tankHealthOf } from '../armory/armory-snapshot.service';
 import { layoutOf } from './event-kinds';
 import {
   characterRolesInGuild,
@@ -547,7 +548,8 @@ export class SignupAssignmentsService {
 
   /**
    * Who is in a team's groups, as a script sees them: in group and slot order, with their
-   * character's guild attributes so a script can ask for one by name ("Tranq Shot").
+   * character's guild attributes so a script can ask for one by name ("Tranq Shot"), and the
+   * health of its best tanking set so a tank spot can ask for the beefiest (`tankHealthOf`).
    * `placements` may be what Autosort just arranged and hasn't saved yet.
    */
   private async raidPlayers(
@@ -564,6 +566,12 @@ export class SignupAssignmentsService {
           select: { id: true, name: true },
         })
       ).map((attribute) => [attribute.id, attribute.name]),
+    );
+    // Unbuffed, from the armory snapshots: null for anyone never seen in a tank spec, which the
+    // scripts read as "nothing known" rather than as nobody.
+    const health = await tankHealthOf(
+      this.prisma,
+      event.entries.flatMap((entry) => (entry.character ? [entry.character.id] : [])),
     );
     return placements
       .filter(
@@ -584,6 +592,7 @@ export class SignupAssignmentsService {
           characterRoles: characterRolesInGuild(entry.character, event.guildId),
           group: place.group!,
           slot: place.slot ?? 0,
+          health: entry.character ? (health.get(entry.character.id) ?? null) : null,
           attributes: (entry.character?.attributes ?? []).flatMap((given) => {
             const name = attributeNames.get(given.attributeId);
             return name ? [name] : [];

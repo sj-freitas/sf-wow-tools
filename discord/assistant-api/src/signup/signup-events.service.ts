@@ -70,6 +70,8 @@ export type SignupGuild = Prisma.GuildGetPayload<{ select: typeof GUILD_SELECT }
 export const ENTRY_INCLUDE = {
   character: {
     select: {
+      // For the armory snapshots the raid setup reads (`tankHealthOf`): how beefy a tank is.
+      id: true,
       firstName: true,
       lastName: true,
       // Its server, for its armory page (`characterArmoryLink`).

@@ -70,6 +70,13 @@ export interface RaidPlayer {
   slot: number;
   /** The guild's attributes on their character, by name ("Tranq Shot"); none without one. */
   attributes?: readonly string[];
+  /**
+   * The most health their character has been seen with in a tank spec, from the armory snapshots
+   * (`tankHealthOf`): their best tanking set, unbuffed. Undefined when nothing is known of them —
+   * no snapshot yet, or never seen tanking — and a spot that ranks by it then falls back to the
+   * tank order, so an empty table changes nothing.
+   */
+  health?: number | null;
 }
 
 export interface ScriptContext extends RaidRules {
@@ -187,6 +194,15 @@ export interface MapSpot {
    * the raid's first tank.
    */
   prefer?: readonly Who[];
+  /**
+   * On a **tank spot**, take the tank with the most health of those still free, rather than the
+   * next in order: Lady Starsong takes "the tank with the most HP that isn't the tankiest"
+   * (Sérgio, 2026-12-24), so her spot is written straight after the one that takes the raid's
+   * first tank. Health is the best a character has been seen with in a tank spec, unbuffed
+   * (`RaidPlayer.health`). With nobody's health known the spot behaves as any other, and
+   * `prefer` is what it falls back to.
+   */
+  mostHealth?: boolean;
   /**
    * A place, not a job: whoever is written here can still be given one on this boss. Where the
    * ranged stand is a place; tanking, healing and interrupting are jobs.
@@ -601,6 +617,9 @@ const spotProblems = (value: unknown, i: number): string[] => {
     (Array.isArray(spot.prefer) && spot.prefer.length > 0 && spot.prefer.every(isWho))
       ? []
       : [`${where}.prefer must be a list of the tanks it would rather have`]),
+    ...(spot.mostHealth === undefined || typeof spot.mostHealth === 'boolean'
+      ? []
+      : [`${where}.mostHealth must be true or false`]),
   ];
 };
 
@@ -683,7 +702,7 @@ const map: BaseScript<Extract<ScriptUse, { script: 'map' }>> = {
         // which says what it would rather have takes the first free tank that matches.
         for (let n = 0; n < count; n++) {
           const free = availableTanks.filter((tank) => !tanksTaken.has(tank.player.entryId));
-          const tank = preferred(free, spot.prefer);
+          const tank = preferred(free, spot.prefer, spot.mostHealth);
           if (!tank) {
             untanked.push(spot.target);
             break;
@@ -732,11 +751,24 @@ const map: BaseScript<Extract<ScriptUse, { script: 'map' }>> = {
   },
 };
 
-/** The first of these tanks that the spot would rather have, else simply the first of them. */
+/**
+ * The tank a spot takes of those still free: the beefiest where it asks for that and any of them
+ * has a health, else the first it would rather have, else simply the first of them. Ties go to
+ * whoever comes first in the tank order, which is how the spots that say nothing are filled.
+ */
 const preferred = <T extends { player: RaidPlayer }>(
   tanks: readonly T[],
   prefer: readonly Who[] | undefined,
+  mostHealth = false,
 ): T | undefined => {
+  if (mostHealth) {
+    const known = tanks.filter((tank) => typeof tank.player.health === 'number');
+    if (known.length > 0) {
+      return known.reduce((best, tank) =>
+        tank.player.health! > best.player.health! ? tank : best,
+      );
+    }
+  }
   for (const who of prefer ?? []) {
     const found = tanks.find((tank) => whoMatches(who, tank.player));
     if (found) return found;
