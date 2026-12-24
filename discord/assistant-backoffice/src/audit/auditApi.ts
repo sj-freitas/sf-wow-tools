@@ -1,7 +1,14 @@
 import { request } from '../api';
 import type { Role } from '../types';
 
-/** The raid kit audit (API: src/audit). Enchants so far; consumables from a raid log will join it. */
+/**
+ * The raid kit audit (API: src/audit).
+ *
+ * An Officer is sent the whole of it. Anyone else in the guild is sent their own characters' rows
+ * and nothing else: the figures that belong to the raid or the roster come back null, and the other
+ * raiders are not in the reply at all, so a page never has them to show. Which is which is
+ * `guild.isOfficer` on the page, and the API's own guard either way (`src/audit/audit-viewer.ts`).
+ */
 
 /** What the audit made of one slot. `none`: nothing there to enchant, so it is not counted. */
 export type EnchantVerdict = 'good' | 'enchanted' | 'bare' | 'none';
@@ -43,11 +50,8 @@ export interface CharacterEnchantAudit {
   score: EnchantScore | null;
 }
 
-export interface GuildEnchantAudit {
-  takenAt: string;
-  slots: { slot: string; slotName: string }[];
-  /** Worst first. */
-  characters: CharacterEnchantAudit[];
+/** The roster's own figures: an Officer's to see. */
+export interface EnchantAuditTotals {
   points: number;
   max: number;
   percent: number;
@@ -56,7 +60,19 @@ export interface GuildEnchantAudit {
   unknown: number;
   /** Characters a hidden attribute keeps out of the figures and the report. */
   hiddenCount: number;
-  /** The report as Discord messages, each within Discord's 2000-character limit. */
+}
+
+export interface GuildEnchantAudit {
+  takenAt: string;
+  slots: { slot: string; slotName: string }[];
+  /** Worst first. Your own characters when you are not an Officer. */
+  characters: CharacterEnchantAudit[];
+  /** The whole roster's figures (Officers), or null in your own view. */
+  totals: EnchantAuditTotals | null;
+  /**
+   * The report as Discord messages, each within Discord's 2000-character limit. Empty in your own
+   * view: posting the roster's report is an Officer's to do.
+   */
   message: string[];
 }
 
@@ -155,10 +171,17 @@ export interface RaidAuditReport {
   kills: number;
   wipes: number;
   pulls: PullSummary[];
-  /** Worst first; anyone the roster does not know is last. */
+  /** Worst first; anyone the roster does not know is last. Your own characters when not an Officer. */
   raiders: RaiderAudit[];
-  totals: { points: number; max: number; percent: number; counted: number; hiddenCount: number };
-  /** Anything about the log itself worth saying out loud. */
+  /** The raid's own figures (Officers), or null in your own view of the night. */
+  totals: {
+    points: number;
+    max: number;
+    percent: number;
+    counted: number;
+    hiddenCount: number;
+  } | null;
+  /** Anything about the log itself worth saying out loud; empty in your own view. */
   notes: string[];
 }
 
@@ -172,8 +195,9 @@ export interface RaidAuditSummary {
   bosses: number;
   kills: number;
   wipes: number;
-  raiderCount: number;
-  percent: number;
+  /** The raid's own figures, and the uploader's file: null in your own view of the night. */
+  raiderCount: number | null;
+  percent: number | null;
   fileName: string | null;
   uploadedAt: string;
 }
@@ -182,6 +206,7 @@ export interface RaidAudit extends RaidAuditSummary {
   report: RaidAuditReport;
 }
 
+/** The nights that were audited: the guild's (Officers), or the ones you were at. */
 export const fetchRaidAudits = (guildId: string): Promise<RaidAuditSummary[]> =>
   request('GET', `/api/guilds/${guildId}/audit/raids`);
 
@@ -207,8 +232,9 @@ export interface RaidTrendNight {
   raidedAt: string;
   bosses: number;
   kills: number;
-  percent: number;
-  raiderCount: number;
+  /** The raid's own figures, so null in your own view, as on a night in the list. */
+  percent: number | null;
+  raiderCount: number | null;
 }
 
 /** How one raider did on one of those nights. */

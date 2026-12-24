@@ -40,24 +40,24 @@ authorization), the character and guild rules, token encryption and name parsing
 
 ## Endpoints
 
-| Method | Path                                   | Purpose                                                                                                       |
-| ------ | -------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| GET    | `/api/guilds/:id/players`              | The guild's roster: its players only, any member of the guild                                                 |
-| GET    | `/api/auth/login`                      | Starts "Login with Discord" (OAuth2, scopes `identify guilds`)                                                |
-| GET    | `/api/auth/callback`                   | OAuth2 redirect target; creates the session cookie                                                            |
-| GET    | `/api/auth/me`                         | Current user, or 401                                                                                          |
-| POST   | `/api/auth/logout`                     | Destroys the session                                                                                          |
-| POST   | `/api/discord/interactions`            | Discord's HTTP Interactions Endpoint — see below                                                              |
-| GET    | `/api/recipe-sources`                  | How recipes are obtained, as players' addons found it (no login) — see Professions                            |
-| GET    | `/api/guilds/:id/live-tags`            | What a post's tags can use: the roster's labels, roles and shape, and the sample reactions (Officers)         |
-| POST   | `/api/guilds/:id/live-tags/preview`    | `{ content }` with its tags filled in, for the post form's "Try the tags" (Officers; saves and posts nothing) |
-| GET    | `/api/guilds/:id/audit/enchants`       | Every character on the roster scored on the enchants its version expects (Officers) — see Raid kit audit      |
-| POST   | `/api/guilds/:id/audit/enchants/post`  | `{ serverId, channelId }`: puts that report in the channel (Officers) — see Raid kit audit                    |
-| GET    | `/api/guilds/:id/audit/raids`          | The raid nights whose combat log has been read, most recent first (Officers) — see Raid kit audit             |
-| POST   | `/api/guilds/:id/audit/raids`          | `{ fileName, gzip }`: reads a night's combat log and keeps the audit (Officers) — see Raid kit audit          |
-| GET    | `/api/guilds/:id/audit/raids/trends`   | The last 20 nights per raider, worst average first (Officers) — see Raid kit audit                            |
-| GET    | `/api/guilds/:id/audit/raids/:auditId` | One night in full: every raider, every pull (Officers) — see Raid kit audit                                   |
-| DELETE | `/api/guilds/:id/audit/raids/:auditId` | Forgets one night's audit (Officers) — see Raid kit audit                                                     |
+| Method | Path                                   | Purpose                                                                                                                                                     |
+| ------ | -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| GET    | `/api/guilds/:id/players`              | The guild's roster: its players only, any member of the guild                                                                                               |
+| GET    | `/api/auth/login`                      | Starts "Login with Discord" (OAuth2, scopes `identify guilds`)                                                                                              |
+| GET    | `/api/auth/callback`                   | OAuth2 redirect target; creates the session cookie                                                                                                          |
+| GET    | `/api/auth/me`                         | Current user, or 401                                                                                                                                        |
+| POST   | `/api/auth/logout`                     | Destroys the session                                                                                                                                        |
+| POST   | `/api/discord/interactions`            | Discord's HTTP Interactions Endpoint — see below                                                                                                            |
+| GET    | `/api/recipe-sources`                  | How recipes are obtained, as players' addons found it (no login) — see Professions                                                                          |
+| GET    | `/api/guilds/:id/live-tags`            | What a post's tags can use: the roster's labels, roles and shape, and the sample reactions (Officers)                                                       |
+| POST   | `/api/guilds/:id/live-tags/preview`    | `{ content }` with its tags filled in, for the post form's "Try the tags" (Officers; saves and posts nothing)                                               |
+| GET    | `/api/guilds/:id/audit/enchants`       | Characters scored on the enchants their version expects: the roster (Officers), else your own — see Raid kit audit                                          |
+| POST   | `/api/guilds/:id/audit/enchants/post`  | `{ serverId, channelId }`: puts that report in the channel (Officers) — see Raid kit audit                                                                  |
+| GET    | `/api/guilds/:id/audit/raids`          | The raid nights whose combat log has been read, most recent first: the guild's (Officers), else the ones one of your characters was at — see Raid kit audit |
+| POST   | `/api/guilds/:id/audit/raids`          | `{ fileName, gzip }`: reads a night's combat log and keeps the audit (Officers) — see Raid kit audit                                                        |
+| GET    | `/api/guilds/:id/audit/raids/trends`   | The last 20 nights per raider, worst average first: every raider (Officers), else your own characters — see Raid kit audit                                  |
+| GET    | `/api/guilds/:id/audit/raids/:auditId` | One night: every raider and every pull (Officers), else your own characters' rows of it; a night none of them was at is a 404 — see Raid kit audit          |
+| DELETE | `/api/guilds/:id/audit/raids/:auditId` | Forgets one night's audit (Officers) — see Raid kit audit                                                                                                   |
 
 Backoffice auth: Discord OAuth2 login using the **same Discord application** as the bot (add the
 redirect URI under OAuth2 → Redirects; set `DISCORD_CLIENT_SECRET` and
@@ -122,7 +122,7 @@ The admin role name is a single setting, `adminRoleName` in `src/config/app.conf
 | --------------------------------------------- | ----------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Guild-Assistant** (`guild_access.is_admin`) | Hold the role in **every** Discord server of the guild                                    | Create guilds; configure them: details, delete, add/remove servers, main server, Officer role. **Not** other people's characters                                                                      |
 | **Officer** (`guild_access.is_officer`)       | Hold the guild's Officer role in its **main** server (the Guild-Assistant picks the role) | Add, edit and remove **every** player's characters, **and** configure the guild like a Guild-Assistant (except that adding a server still requires holding the Guild-Assistant role in _that_ server) |
-| **Member** (any `guild_access` row)           | Be in any Discord server attached to the guild; no role needed                            | Add, edit and remove **your own** characters                                                                                                                                                          |
+| **Member** (any `guild_access` row)           | Be in any Discord server attached to the guild; no role needed                            | Add, edit and remove **your own** characters, and read **your own** characters' audit results                                                                                                         |
 
 Officers being able to configure the guild is also the recovery path: because a Guild-Assistant needs
 the role in _every_ server, a guild whose servers lose their role holders would otherwise be stuck.
@@ -215,14 +215,15 @@ case and punctuation, and renaming a guild moves its address (the settings page 
 | `<guild>/roster/create`, `/edit/:id`                 | Add / edit a character                                   | members: their own; Officers: any |
 | `<guild>/posts?q=&page=`                             | Posts (search and page in the address)                   | Officers                          |
 | `<guild>/posts/create`, `/edit/:id`                  | New / edit post                                          | Officers                          |
-| `<guild>/audit`                                      | Raid audit: a night's combat log, read                   | Officers                          |
-| `<guild>/audit/enchants`                             | Enchant audit: the roster scored on its enchants         | Officers                          |
+| `<guild>/audit`, `/audit/raids/:id`, `/audit/trends` | Raid audit: a night's combat log, read                   | everyone in the guild             |
+| `<guild>/audit/enchants`                             | Enchant audit: the roster scored on its enchants         | everyone in the guild             |
 | `<guild>/plugins`, `/create/:kind`, `/edit/:id`      | Plugins: add one, the guild's plugins and honeypots      | Officers                          |
 | `<guild>/officer-requests`, `/:id`                   | Members' messages to officers; officers reply            | Officers                          |
 | `<guild>/settings`                                   | Guild settings, incl. the welcome post                   | Guild-Assistants and Officers     |
 
-Members only see Welcome and Roster in the navigation; opening any other page sends them to the guild's
-welcome page. An address that isn't one of your guilds says so and links back to the Overview. Save and
+Members see Welcome, Roster, Professions, Events and **My audit** in the navigation; opening any other
+page sends them to the guild's welcome page. The audit pages are the same pages an Officer opens, with
+only what is theirs on them ("Who sees what", below). An address that isn't one of your guilds says so and links back to the Overview. Save and
 Cancel on a create/edit page return to the list you came from, search included. After logging in
 you land back on the page you were on. A character's own page is the exception: it isn't under any
 guild's address (see "Characters, players and guilds" below), so there is no "list you came from" to
@@ -1749,10 +1750,36 @@ Who turned up to a raid properly kitted. Two halves, and they answer different q
   logged out. It needs no log, so it answers "who is unenchanted right now" at any time. It is the
   **Enchants (armory)** tab beside it.
 
+### Who sees what (`src/audit/audit-viewer.ts`)
+
+Both audits are reports about people, so what you are shown depends on who you are. Everyone in the
+guild may open the Audit tab (it reads **My audit** for anyone who is not an Officer); the cut is the
+API's, not the page's, so changing an id in the address finds nothing it should not.
+
+|                                                                                  | **Officer**  | **Any other member of the guild**                                                |
+| -------------------------------------------------------------------------------- | ------------ | -------------------------------------------------------------------------------- |
+| Upload a log, forget a night, post the enchant report to Discord                 | yes          | no (403)                                                                         |
+| Which raid nights are listed                                                     | all of them  | the ones a character of theirs was logged at                                     |
+| Whose rows a night's report carries                                              | every raider | their own characters'                                                            |
+| The raid's totals, the count left out, the log's notes, the uploaded file's name | yes          | no: `totals` is `null`, `notes` empty, `percent`/`raiderCount`/`fileName` `null` |
+| The roster's enchant figures and the Discord message                             | yes          | no: `totals` is `null`, `message` empty                                          |
+| A night none of their characters was at                                          | the report   | **404**, the same as a night that does not exist                                 |
+
+- **"Their own characters"** is the rule the rest of the site uses for "mine": the character is
+  claimed by their player (`Character.playerId` → `Player.discordUserId` matches their Discord
+  login) **and** is on this guild's roster. Verifying on Battle.net is not required — an Officer may
+  have claimed it for them, and they are still the player.
+- **A raider's own row is never filtered away.** The audit pages drop a row carrying a hidden
+  attribute ("PuG", "Alt") until that attribute is picked, as the roster does; your own view does no
+  filtering at all, so an alt of yours still shows you its night.
+- **A member's list and trends read the stored reports**, because which nights someone was at is only
+  in the reports. That is the same read `GET /audit/raids/trends` already does for an Officer.
+
 ### Reading a raid's combat log
 
 An officer types `/combatlog` in game before the first pull and again at the end, then uploads
-`World of Warcraft/<version>/Logs/WoWCombatLog-*.txt` on the Audit tab.
+`World of Warcraft/<version>/Logs/WoWCombatLog-*.txt` on the Audit tab. Uploading is an Officer's;
+reading a report back is everyone's, cut to their own characters ("Who sees what", above).
 
 - **The file never leaves their computer whole.** A night of Hyjal is **160 MB** and half a million
   lines, nearly all of it damage. The backoffice reads it in slices and keeps only the lines the
@@ -1790,7 +1817,8 @@ An officer types `/combatlog` in game before the first pull and again at the end
   night, worst average first, with the latest night's change against the one before it. A raider's
   nights are tied together by their **roster character** where the name matched one, so a rename
   does not split them in two, and by the log's own name where it did not. Nothing is ever deleted to
-  make room: the cap is on what one request reads.
+  make room: the cap is on what one request reads. A raider who is not an Officer gets their own
+  characters' series, over the nights they were at.
 - **A raid's report has its own address.** `RaidAuditPage` is the list of nights and the upload;
   one night's report is `RaidReportPage` at `…/audit/raids/<auditId>`, which an upload lands on and
   Trends links to, so nothing on it can read as the guild's standing state. A `?night=<id>` on the
@@ -1825,8 +1853,10 @@ run downloads nothing.
 
 ### The enchant audit, from the armory
 
-`GET /api/guilds/:id/audit/enchants` (Officers) scores every character on the roster on the slots
-its game version expects enchanted, worst first, for the backoffice's **Enchants (armory)** tab.
+`GET /api/guilds/:id/audit/enchants` scores every character on the roster on the slots its game
+version expects enchanted, worst first, for the backoffice's **Enchants (armory)** tab. An Officer
+gets the roster; anyone else in the guild gets their own characters out of the same cached report,
+and none of the roster's figures ("Who sees what", above).
 
 - **What is expected is one file per version**, `src/game/<version>/enchants.ts`
   (`defineEnchants`), listed as the version's `enchants`. Forever's is the guild's own policy and

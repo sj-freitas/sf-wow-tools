@@ -116,9 +116,11 @@ function RaiderTrend({
  * again. Each raider is a fold rather than a row in a twenty-column table, because twenty nights
  * across a phone would be a sideways scroll, and the backoffice does not have those.
  *
- * Officers only.
+ * An Officer sees every raider and how the raid did each night. Anyone else sees their own
+ * characters over the nights they were at, and none of the raid's own figures.
  */
 export function RaidTrendsPage({ guild }: { guild: Guild }) {
+  const officer = guild.isOfficer;
   const [trends, setTrends] = useState<RaidTrends | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [attributes, setAttributes] = useState<GuildAttribute[]>([]);
@@ -135,7 +137,9 @@ export function RaidTrendsPage({ guild }: { guild: Guild }) {
     };
   }, [guild.id]);
 
+  // The guild's attributes are the filter pills' names, so only the filtering view needs them.
   useEffect(() => {
+    if (!officer) return;
     let live = true;
     fetchAttributes(guild.id)
       .then((found) => live && setAttributes(found))
@@ -143,40 +147,51 @@ export function RaidTrendsPage({ guild }: { guild: Guild }) {
     return () => {
       live = false;
     };
-  }, [guild.id]);
+  }, [guild.id, officer]);
 
-  const shown = useMemo(
-    () =>
-      (trends?.raiders ?? []).filter((raider) =>
-        keepRow(filters, attributes, {
-          mainSpec: raider.mainSpec,
-          attributes: raider.attributes,
-          searchable: [
-            raider.firstName,
-            raider.lastName,
-            raider.className,
-            raider.mainSpec ? ROLE_LABELS[raider.mainSpec] : null,
-            ...raider.attributes,
-          ],
-        }),
-      ),
-    [trends, attributes, filters],
-  );
+  // Only an Officer filters: the filters drop a row carrying a hidden attribute (Alt, PuG) until
+  // it is picked, and your own character is yours to see whatever the guild marked it.
+  const shown = useMemo(() => {
+    const raiders = trends?.raiders ?? [];
+    if (!officer) return raiders;
+    return raiders.filter((raider) =>
+      keepRow(filters, attributes, {
+        mainSpec: raider.mainSpec,
+        attributes: raider.attributes,
+        searchable: [
+          raider.firstName,
+          raider.lastName,
+          raider.className,
+          raider.mainSpec ? ROLE_LABELS[raider.mainSpec] : null,
+          ...raider.attributes,
+        ],
+      }),
+    );
+  }, [officer, trends, attributes, filters]);
 
   const hiddenCount = (trends?.raiders.length ?? 0) - shown.length;
   const nights = trends?.nights ?? [];
+  // How the raid as a whole did, which only an Officer is sent: the nights carry no score without
+  // it, so there is nothing to average.
+  const scoredNights = nights.filter((night) => night.percent !== null);
   const raidAverage =
-    nights.length === 0
+    scoredNights.length === 0
       ? null
-      : Math.round(nights.reduce((sum, night) => sum + night.percent, 0) / nights.length);
+      : Math.round(
+          scoredNights.reduce((sum, night) => sum + (night.percent ?? 0), 0) / scoredNights.length,
+        );
 
   return (
     <div className="audit-page">
       <div className="audit-head">
-        <h2>Raid audit</h2>
+        <h2>{officer ? 'Raid audit' : 'My raid audit'}</h2>
         <p className="audit-intro">
-          Every night that has been uploaded is kept, so the reports can be read back side by side.
-          Worst average first. Open a raider to see each night, or a night to open its report.
+          {officer
+            ? 'Every night that has been uploaded is kept, so the reports can be read back side ' +
+              'by side. Worst average first. Open a raider to see each night, or a night to open ' +
+              'its report.'
+            : 'Your characters over the nights they were logged at, so you can see which way you ' +
+              'are going. Open one to see each night, or a night to open your report of it.'}
         </p>
       </div>
 
@@ -211,16 +226,19 @@ export function RaidTrendsPage({ guild }: { guild: Guild }) {
                 <th>Raid</th>
                 <th>Pulled</th>
                 <th>Bosses</th>
-                <th>Consumables</th>
+                {/* How the whole raid did that night: an Officer's column. */}
+                {officer ? <th>Consumables</th> : null}
               </tr>
             </thead>
             <tbody>
               {trends === null ? (
-                <SkeletonRows columns={4} rows={2} />
+                <SkeletonRows columns={officer ? 4 : 3} rows={2} />
               ) : nights.length === 0 ? (
                 <tr>
-                  <td colSpan={4} className="audit-empty">
-                    No raid log has been uploaded yet.
+                  <td colSpan={officer ? 4 : 3} className="audit-empty">
+                    {officer
+                      ? 'No raid log has been uploaded yet.'
+                      : 'None of your characters has been logged at a raid yet.'}
                   </td>
                 </tr>
               ) : (
@@ -238,10 +256,12 @@ export function RaidTrendsPage({ guild }: { guild: Guild }) {
                     <td data-label="Bosses" className="cell-compact">
                       {night.kills} of {night.bosses}
                     </td>
-                    <td data-label="Consumables" className="cell-compact">
-                      {night.percent}%
-                      <span className="audit-dim"> &middot; {night.raiderCount} raiders</span>
-                    </td>
+                    {night.percent === null ? null : (
+                      <td data-label="Consumables" className="cell-compact">
+                        {night.percent}%
+                        <span className="audit-dim"> &middot; {night.raiderCount} raiders</span>
+                      </td>
+                    )}
                   </tr>
                 ))
               )}
@@ -250,13 +270,16 @@ export function RaidTrendsPage({ guild }: { guild: Guild }) {
         </div>
       </Disclosure>
 
-      <AuditFilters
-        guild={guild}
-        attributes={attributes}
-        state={filters}
-        placeholder="Search name, class, main spec or attribute…"
-        label="Search the raiders"
-      />
+      {/* Filtering is for a list of forty raiders: your own characters are a handful. */}
+      {officer ? (
+        <AuditFilters
+          guild={guild}
+          attributes={attributes}
+          state={filters}
+          placeholder="Search name, class, main spec or attribute…"
+          label="Search the raiders"
+        />
+      ) : null}
 
       <div className="audit-summary">
         <p className="audit-summary-text">
@@ -266,8 +289,11 @@ export function RaidTrendsPage({ guild }: { guild: Guild }) {
             <span className="audit-dim">Nothing to compare yet.</span>
           ) : (
             <>
-              <strong>{shown.length}</strong> raider{shown.length === 1 ? '' : 's'} over{' '}
-              {nights.length} night{nights.length === 1 ? '' : 's'}
+              <strong>{shown.length}</strong>
+              {officer
+                ? ` raider${shown.length === 1 ? '' : 's'}`
+                : ` of your character${shown.length === 1 ? '' : 's'}`}{' '}
+              over {nights.length} night{nights.length === 1 ? '' : 's'}
               {isFiltering(filters) || hiddenCount > 0 ? (
                 <span className="audit-dim audit-hidden-note">
                   {' '}

@@ -28,9 +28,12 @@ type Upload =
  * file is 150 MB or so, so the page keeps only the lines the audit reads and gzips them before
  * sending: see `filterCombatLog.ts`.
  *
- * Officers only.
+ * Anyone else in the guild gets the nights one of their own characters was logged at, and opens
+ * their own report of each: no upload, no deleting, and none of the raid's own figures, which the
+ * API does not send them in the first place.
  */
 export function RaidAuditPage({ guild }: { guild: Guild }) {
+  const officer = guild.isOfficer;
   const [nights, setNights] = useState<RaidAuditSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [upload, setUpload] = useState<Upload>({ state: 'idle' });
@@ -113,17 +116,30 @@ export function RaidAuditPage({ guild }: { guild: Guild }) {
   };
 
   const busy = upload.state === 'reading' || upload.state === 'sending';
+  // An Officer's table has the raid's score and a way to forget a night; a raider's has neither.
+  const columns = officer ? 5 : 3;
 
   return (
     <div className="audit-page">
       <div className="audit-head">
-        <h2>Raid audit</h2>
+        <h2>{officer ? 'Raid audit' : 'My raid audit'}</h2>
         <p className="audit-intro">
-          Every raid whose log was read, newest first. Open one for that night&rsquo;s report: the
-          gear and enchants everyone was wearing when each boss was pulled, the flask, elixirs, food
-          and weapon oil they had up, and what they drank during the fight. In game, type{' '}
-          <code>/combatlog</code> before the first pull and again at the end, then upload{' '}
-          <code>World of Warcraft/_forever_/Logs/WoWCombatLog-*.txt</code>.
+          {officer ? (
+            <>
+              Every raid whose log was read, newest first. Open one for that night&rsquo;s report:
+              the gear and enchants everyone was wearing when each boss was pulled, the flask,
+              elixirs, food and weapon oil they had up, and what they drank during the fight. In
+              game, type <code>/combatlog</code> before the first pull and again at the end, then
+              upload <code>World of Warcraft/_forever_/Logs/WoWCombatLog-*.txt</code>.
+            </>
+          ) : (
+            <>
+              The raid nights one of your characters was logged at, newest first. Open one for your
+              own report of it: the gear and enchants that character was wearing when each boss was
+              pulled, the flask, elixirs, food and weapon oil it had up, and what it drank during
+              the fight. Only an Officer sees the rest of the raid.
+            </>
+          )}
         </p>
       </div>
 
@@ -139,46 +155,49 @@ export function RaidAuditPage({ guild }: { guild: Guild }) {
         </p>
       ) : null}
 
-      <div className="audit-upload">
-        <input
-          ref={file}
-          type="file"
-          accept=".txt,text/plain"
-          className="audit-upload-input"
-          id="raid-log-file"
-          disabled={busy}
-          onChange={(event) => {
-            const chosen = event.target.files?.[0];
-            if (chosen) void onFile(chosen);
-          }}
-        />
-        <label className="btn btn-small audit-upload-button" htmlFor="raid-log-file">
-          {busy ? <InlineSpinner label="" /> : null}
-          Upload a raid log
-        </label>
-        {/* Always one line, so reading a 160 MB file never moves the table below. */}
-        <p className="audit-upload-status">
-          {upload.state === 'reading' ? (
-            <>
-              Reading {upload.name}&hellip; {Math.round(upload.fraction * 100)}%
-            </>
-          ) : upload.state === 'sending' ? (
-            <>
-              Sending {upload.kept.toLocaleString('en-GB')} lines of {megabytes(upload.bytes)}
-              &hellip;
-            </>
-          ) : upload.state === 'done' ? (
-            <>
-              Read {upload.name}: {upload.kept.toLocaleString('en-GB')} lines of the{' '}
-              {megabytes(upload.bytes)} file were what the audit needed.
-            </>
-          ) : (
-            <span className="audit-dim">
-              The file stays on your computer: only the few thousand lines the audit reads are sent.
-            </span>
-          )}
-        </p>
-      </div>
+      {officer ? (
+        <div className="audit-upload">
+          <input
+            ref={file}
+            type="file"
+            accept=".txt,text/plain"
+            className="audit-upload-input"
+            id="raid-log-file"
+            disabled={busy}
+            onChange={(event) => {
+              const chosen = event.target.files?.[0];
+              if (chosen) void onFile(chosen);
+            }}
+          />
+          <label className="btn btn-small audit-upload-button" htmlFor="raid-log-file">
+            {busy ? <InlineSpinner label="" /> : null}
+            Upload a raid log
+          </label>
+          {/* Always one line, so reading a 160 MB file never moves the table below. */}
+          <p className="audit-upload-status">
+            {upload.state === 'reading' ? (
+              <>
+                Reading {upload.name}&hellip; {Math.round(upload.fraction * 100)}%
+              </>
+            ) : upload.state === 'sending' ? (
+              <>
+                Sending {upload.kept.toLocaleString('en-GB')} lines of {megabytes(upload.bytes)}
+                &hellip;
+              </>
+            ) : upload.state === 'done' ? (
+              <>
+                Read {upload.name}: {upload.kept.toLocaleString('en-GB')} lines of the{' '}
+                {megabytes(upload.bytes)} file were what the audit needed.
+              </>
+            ) : (
+              <span className="audit-dim">
+                The file stays on your computer: only the few thousand lines the audit reads are
+                sent.
+              </span>
+            )}
+          </p>
+        </div>
+      ) : null}
 
       <div className="table-wrap audit-nights-table">
         <table>
@@ -186,25 +205,29 @@ export function RaidAuditPage({ guild }: { guild: Guild }) {
             <col className="col-night" />
             <col className="col-night-when" />
             <col className="col-night-fight" />
-            <col className="col-night-score" />
-            <col className="col-night-act" />
+            {/* The raid's own score, and forgetting a night: an Officer's columns. A raider's own
+                score for the night is in their report, which the raid's name opens. */}
+            {officer ? <col className="col-night-score" /> : null}
+            {officer ? <col className="col-night-act" /> : null}
           </colgroup>
           <thead>
             <tr>
               <th>Raid</th>
               <th>Pulled</th>
               <th>Bosses</th>
-              <th>Consumables</th>
-              <th />
+              {officer ? <th>Consumables</th> : null}
+              {officer ? <th /> : null}
             </tr>
           </thead>
           <tbody>
             {!nights ? (
-              <SkeletonRows columns={5} rows={2} />
+              <SkeletonRows columns={columns} rows={2} />
             ) : nights.length === 0 ? (
               <tr>
-                <td colSpan={5} className="audit-empty">
-                  No raid log has been uploaded yet.
+                <td colSpan={columns} className="audit-empty">
+                  {officer
+                    ? 'No raid log has been uploaded yet.'
+                    : 'None of your characters has been logged at a raid yet.'}
                 </td>
               </tr>
             ) : (
@@ -227,23 +250,27 @@ export function RaidAuditPage({ guild }: { guild: Guild }) {
                       </span>
                     ) : null}
                   </td>
-                  <td data-label="Consumables" className="cell-compact">
-                    <Link className="audit-cell-link" to={reportPath(night.id)}>
-                      {night.percent}%
-                      <span className="audit-dim"> &middot; {night.raiderCount} raiders</span>
-                    </Link>
-                  </td>
-                  <td data-label="Actions" className="cell-actions">
-                    <button
-                      type="button"
-                      className="icon-button"
-                      aria-label={`Forget the audit of ${night.raidName ?? 'this raid'}`}
-                      title="Forget this audit"
-                      onClick={() => void remove(night)}
-                    >
-                      <BinIcon />
-                    </button>
-                  </td>
+                  {night.percent === null ? null : (
+                    <td data-label="Consumables" className="cell-compact">
+                      <Link className="audit-cell-link" to={reportPath(night.id)}>
+                        {night.percent}%
+                        <span className="audit-dim"> &middot; {night.raiderCount} raiders</span>
+                      </Link>
+                    </td>
+                  )}
+                  {officer ? (
+                    <td data-label="Actions" className="cell-actions">
+                      <button
+                        type="button"
+                        className="icon-button"
+                        aria-label={`Forget the audit of ${night.raidName ?? 'this raid'}`}
+                        title="Forget this audit"
+                        onClick={() => void remove(night)}
+                      >
+                        <BinIcon />
+                      </button>
+                    </td>
+                  ) : null}
                 </tr>
               ))
             )}

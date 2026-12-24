@@ -140,6 +140,12 @@ interface Props {
  *       /roster/notes/:id     Officers' private note about a character   Officers
  *       /roster/armory        import from armory: the guild's members there, added for
  *                             the Discord user picked       Officers
+ *       /audit                raid logs: the nights that were audited     everyone in the guild
+ *                             (Officers: every raider and the raid's own figures; anyone else
+ *                             their own characters' rows, and only the nights they were at)
+ *       /audit/raids/:auditId one night's report                          the same
+ *       /audit/trends         those nights side by side, per raider        the same
+ *       /audit/enchants       the roster scored from the armory            the same
  *       /professions          what the guild can craft (?q=)              everyone in the guild
  *       /professions/import   the same, its Import professions panel open
  *       /professions/:craftId[/crafters]  the same, at one recipe (its Wowhead spell id), its
@@ -297,17 +303,17 @@ function GuildRoutes({ guilds, setup, currentUser, onGuildsChanged }: Props) {
           <Route path="professions/:craftId" element={<ProfessionsPage guild={guild} />} />
           <Route path="professions/:craftId/crafters" element={<ProfessionsPage guild={guild} />} />
           {/* The raid audit is what "Audit" opens: it reads a night's log, which is the real
-              question. The enchant audit, which scores the roster from the armory, is beside it. */}
-          <Route path="audit" element={officersOnly(<RaidAuditPage guild={guild} />)} />
+              question. The enchant audit, which scores the roster from the armory, is beside it.
+              Everyone in the guild may open these: an Officer sees every raider, anyone else sees
+              their own characters' rows, which is the API's doing and not the page's
+              (assistant-api/src/audit/audit-viewer.ts). */}
+          <Route path="audit" element={<RaidAuditPage guild={guild} />} />
           {/* One raid's report, with its own address: an upload lands on it, Trends links to it,
               and anyone can keep the link. "raids" rather than "audit/:auditId", which would
               have to be matched after the tabs below. */}
-          <Route
-            path="audit/raids/:auditId"
-            element={officersOnly(<RaidReportPage guild={guild} />)}
-          />
-          <Route path="audit/trends" element={officersOnly(<RaidTrendsPage guild={guild} />)} />
-          <Route path="audit/enchants" element={officersOnly(<EnchantAuditPage guild={guild} />)} />
+          <Route path="audit/raids/:auditId" element={<RaidReportPage guild={guild} />} />
+          <Route path="audit/trends" element={<RaidTrendsPage guild={guild} />} />
+          <Route path="audit/enchants" element={<EnchantAuditPage guild={guild} />} />
           <Route
             path="roster/create"
             element={<CharacterEditorPage guild={guild} currentUser={currentUser} />}
@@ -413,9 +419,10 @@ function GuildFrame({
     { label: 'Roster', to: guildPath(guild, 'roster') },
     { label: 'Professions', to: guildPath(guild, 'professions') },
     { label: 'Events', to: guildPath(guild, 'signup') },
+    // Everyone has an audit tab: an Officer's is the guild's, anyone else's is their own characters'.
+    { label: guild.isOfficer ? 'Audit' : 'My audit', to: guildPath(guild, 'audit') },
     ...(guild.isOfficer
       ? [
-          { label: 'Audit', to: guildPath(guild, 'audit') },
           { label: 'Posts', to: guildPath(guild, 'posts') },
           { label: 'Plugins', to: guildPath(guild, 'plugins') },
           {

@@ -56,9 +56,12 @@ function BandIcon({ band }: { band: Band }) {
  * fight. Nothing on it is the guild's standing state: across the nights is the Trends tab, and
  * right now from the armory is the Enchants tab. The list of nights is a click away.
  *
- * Officers only.
+ * An Officer sees every raider, the raid's own figures and what the log itself had to say. Anyone
+ * else in the guild sees their own characters' rows and nothing more — the API sends them no other
+ * raider, so a night none of their characters was at is simply not found.
  */
 export function RaidReportPage({ guild }: { guild: Guild }) {
+  const officer = guild.isOfficer;
   const { auditId } = useParams<{ auditId: string }>();
   const [audit, setAudit] = useState<RaidAudit | null>(null);
   const [loading, setLoading] = useState(true);
@@ -93,7 +96,9 @@ export function RaidReportPage({ guild }: { guild: Guild }) {
     };
   }, [guild.id, auditId]);
 
+  // The guild's attributes are the filter pills' names, so only the filtering view needs them.
   useEffect(() => {
+    if (!officer) return;
     let live = true;
     fetchAttributes(guild.id)
       .then((found) => live && setAttributes(found))
@@ -101,29 +106,33 @@ export function RaidReportPage({ guild }: { guild: Guild }) {
     return () => {
       live = false;
     };
-  }, [guild.id]);
+  }, [guild.id, officer]);
 
   // Memoised so the empty-list fallback is not a new array on every render, which would redo the
   // filtering below each time.
   const raiders = useMemo(() => audit?.report.raiders ?? [], [audit]);
+  // Only an Officer filters: the filters drop a row carrying a hidden attribute (Alt, PuG) until
+  // it is picked, and your own character is yours to see whatever the guild marked it.
   const shown = useMemo(
     () =>
-      raiders.filter((raider) =>
-        keepRow(filters, attributes, {
-          mainSpec: raider.mainSpec,
-          attributes: raider.attributes,
-          searchable: [
-            raider.logName,
-            raider.firstName,
-            raider.lastName,
-            raider.className,
-            raider.playerName,
-            raider.mainSpec ? ROLE_LABELS[raider.mainSpec] : null,
-            ...raider.attributes,
-          ],
-        }),
-      ),
-    [raiders, attributes, filters],
+      !officer
+        ? raiders
+        : raiders.filter((raider) =>
+            keepRow(filters, attributes, {
+              mainSpec: raider.mainSpec,
+              attributes: raider.attributes,
+              searchable: [
+                raider.logName,
+                raider.firstName,
+                raider.lastName,
+                raider.className,
+                raider.playerName,
+                raider.mainSpec ? ROLE_LABELS[raider.mainSpec] : null,
+                ...raider.attributes,
+              ],
+            }),
+          ),
+    [officer, raiders, attributes, filters],
   );
 
   const filtering = isFiltering(filters);
@@ -167,18 +176,27 @@ export function RaidReportPage({ guild }: { guild: Guild }) {
         </p>
       ) : null}
 
-      <AuditFilters
-        guild={guild}
-        attributes={attributes}
-        state={filters}
-        placeholder="Search name, class, main spec, attribute or Discord name…"
-        label="Search the raiders"
-      />
+      {/* Filtering is for a table of forty raiders: your own rows are a handful. */}
+      {officer ? (
+        <AuditFilters
+          guild={guild}
+          attributes={attributes}
+          state={filters}
+          placeholder="Search name, class, main spec, attribute or Discord name…"
+          label="Search the raiders"
+        />
+      ) : null}
 
-      {/* Always rendered, so figures arriving never push the table down. */}
+      {/* Always rendered, so figures arriving never push the table down. The raid's own score is
+          an Officer's; a raider is told how much of the night is theirs, and their score is on
+          their own row below. */}
       <div className="audit-summary">
         <p className="audit-summary-text">
-          {report ? (
+          {!report ? (
+            <span className="audit-dim">
+              {loading ? 'Reading the report…' : 'No report is open.'}
+            </span>
+          ) : report.totals ? (
             <>
               <strong>{report.totals.percent}% on consumables</strong> &middot;{' '}
               {report.pulls.length} pull{report.pulls.length === 1 ? '' : 's'} &middot;{' '}
@@ -194,9 +212,13 @@ export function RaidReportPage({ guild }: { guild: Guild }) {
               ) : null}
             </>
           ) : (
-            <span className="audit-dim">
-              {loading ? 'Reading the report…' : 'No report is open.'}
-            </span>
+            <>
+              <strong>
+                {raiders.length} of your character{raiders.length === 1 ? '' : 's'}
+              </strong>{' '}
+              &middot; {report.pulls.length} pull{report.pulls.length === 1 ? '' : 's'}
+              <span className="audit-dim"> &middot; your own rows of this night</span>
+            </>
           )}
         </p>
       </div>
@@ -281,19 +303,24 @@ export function RaidReportPage({ guild }: { guild: Guild }) {
               <dd>{report.startedAt ? whenOf(report.startedAt) : 'unknown'}</dd>
               <dt>Log ends</dt>
               <dd>{report.endedAt ? whenOf(report.endedAt) : 'unknown'}</dd>
-              <dt>Consumables</dt>
-              <dd>
-                {report.totals.points}/{report.totals.max} &middot; {report.totals.percent}% over{' '}
-                {report.totals.counted} raider{report.totals.counted === 1 ? '' : 's'}
-              </dd>
-              <dt>Left out</dt>
-              <dd>
-                {report.totals.hiddenCount} with a hidden attribute (PuG, Alt, Social, Missing Info)
-              </dd>
-              <dt>File</dt>
-              <dd>{audit?.fileName ?? 'not recorded'}</dd>
-              <dt>Uploaded</dt>
-              <dd>{audit ? whenOf(audit.uploadedAt) : 'unknown'}</dd>
+              {report.totals ? (
+                <>
+                  <dt>Consumables</dt>
+                  <dd>
+                    {report.totals.points}/{report.totals.max} &middot; {report.totals.percent}%
+                    over {report.totals.counted} raider{report.totals.counted === 1 ? '' : 's'}
+                  </dd>
+                  <dt>Left out</dt>
+                  <dd>
+                    {report.totals.hiddenCount} with a hidden attribute (PuG, Alt, Social, Missing
+                    Info)
+                  </dd>
+                  <dt>File</dt>
+                  <dd>{audit?.fileName ?? 'not recorded'}</dd>
+                  <dt>Uploaded</dt>
+                  <dd>{audit ? whenOf(audit.uploadedAt) : 'unknown'}</dd>
+                </>
+              ) : null}
             </dl>
             <p className="audit-dim">
               Times are the clock of whoever was logging: a combat log carries no timezone, so they
@@ -333,9 +360,11 @@ export function RaidReportPage({ guild }: { guild: Guild }) {
             ) : shown.length === 0 ? (
               <tr>
                 <td colSpan={5} className="audit-empty">
-                  {raiders.length === 0
-                    ? 'Nobody was logged at a pull.'
-                    : 'No raider matches these filters.'}
+                  {raiders.length > 0
+                    ? 'No raider matches these filters.'
+                    : officer
+                      ? 'Nobody was logged at a pull.'
+                      : 'None of your characters was logged at this raid.'}
                 </td>
               </tr>
             ) : (

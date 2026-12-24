@@ -49,9 +49,14 @@ function BandIcon({ band }: { band: Band }) {
  * change what is expected).
  *
  * The gear is whatever the armory has, which is a character's last logout rather than the raid
- * itself. Officers only.
+ * itself.
+ *
+ * An Officer sees the whole roster, its figures, and can post the report to Discord. Anyone else in
+ * the guild sees their own characters' scores: the API sends them nobody else's, and no figure
+ * about the roster.
  */
 export function EnchantAuditPage({ guild }: { guild: Guild }) {
+  const officer = guild.isOfficer;
   const [data, setData] = useState<GuildEnchantAudit | null>(null);
   const [attributes, setAttributes] = useState<GuildAttribute[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -71,6 +76,7 @@ export function EnchantAuditPage({ guild }: { guild: Guild }) {
   useEffect(load, [load]);
   // The guild's attributes, for the filter pills; without them the page still works unfiltered.
   useEffect(() => {
+    if (!officer) return;
     let live = true;
     fetchAttributes(guild.id)
       .then((found) => live && setAttributes(found))
@@ -78,7 +84,7 @@ export function EnchantAuditPage({ guild }: { guild: Guild }) {
     return () => {
       live = false;
     };
-  }, [guild.id]);
+  }, [guild.id, officer]);
 
   const setQuery = (value: string) => {
     const next = new URLSearchParams(params);
@@ -119,6 +125,9 @@ export function EnchantAuditPage({ guild }: { guild: Guild }) {
 
   const shown = useMemo(() => {
     if (!data) return [];
+    // Only an Officer filters: a character carrying a hidden attribute (Alt, PuG) is out of the
+    // roster's report until it is picked, and your own character is yours to see regardless.
+    if (!officer) return data.characters;
     const hiddenNames = new Set(
       attributes.filter((attribute) => attribute.hidden).map((attribute) => attribute.name),
     );
@@ -148,7 +157,7 @@ export function EnchantAuditPage({ guild }: { guild: Guild }) {
         .toLowerCase();
       return words.every((word) => haystack.includes(word));
     });
-  }, [data, attributes, query, pickedAttributes, pickedRoles]);
+  }, [officer, data, attributes, query, pickedAttributes, pickedRoles]);
 
   const filtering =
     query.trim().length > 0 || pickedAttributes.length > 0 || pickedRoles.length > 0;
@@ -156,12 +165,12 @@ export function EnchantAuditPage({ guild }: { guild: Guild }) {
   return (
     <div className="audit-page">
       <div className="audit-head">
-        <h2>Enchant audit</h2>
+        <h2>{officer ? 'Enchant audit' : 'My enchants'}</h2>
         <p className="audit-intro">
-          Every character on the roster, scored on the slots this version expects enchanted: an
-          enchanted slot is a point, and two where a slot has a list of good enchants to beat. Worst
-          first. The gear is the armory&rsquo;s latest, so it is where someone last logged out, not
-          the raid itself.
+          {officer ? 'Every character on the roster' : 'Your characters'}, scored on the slots this
+          version expects enchanted: an enchanted slot is a point, and two where a slot has a list
+          of good enchants to beat. Worst first. The gear is the armory&rsquo;s latest, so it is
+          where {officer ? 'someone' : 'the character'} last logged out, not the raid itself.
         </p>
       </div>
 
@@ -178,100 +187,118 @@ export function EnchantAuditPage({ guild }: { guild: Guild }) {
       ) : null}
 
       {/* The roster's own filter row, so the two pages read the same: search, the roles, then the
-          guild's attributes. A hidden one ("PuG") is off until it is picked, as on the roster. */}
-      <div className="roster-filters">
-        <div className="search-field">
-          <input
-            className="post-search"
-            type="search"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder="Search name, class, main spec, attribute or Discord name…"
-            aria-label="Search the audit"
-          />
-        </div>
-        <div className="roster-attribute-filter">
-          <span className="roster-pill-group" role="group" aria-label="Filter by main spec">
-            {(Object.keys(ROLE_LABELS) as Role[]).map((role) => (
-              <button
-                key={role}
-                type="button"
-                aria-pressed={pickedRoles.includes(role)}
-                className={
-                  pickedRoles.includes(role)
-                    ? 'attribute-toggle attribute-toggle-on'
-                    : 'attribute-toggle'
-                }
-                onClick={() => toggle('role', role)}
-              >
-                <span className="role-chip">
-                  <RoleMark gameVersion={guild.gameVersion} role={role} label="" />
-                  {ROLE_LABELS[role]}
-                </span>
-              </button>
-            ))}
-          </span>
-          {attributes.length > 0 && (
-            <span className="roster-pill-group" role="group" aria-label="Filter by attribute">
-              {attributes.map((attribute) => (
+          guild's attributes. A hidden one ("PuG") is off until it is picked, as on the roster.
+          Filtering is for a roster of forty: your own characters are a handful. */}
+      {officer ? (
+        <div className="roster-filters">
+          <div className="search-field">
+            <input
+              className="post-search"
+              type="search"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Search name, class, main spec, attribute or Discord name…"
+              aria-label="Search the audit"
+            />
+          </div>
+          <div className="roster-attribute-filter">
+            <span className="roster-pill-group" role="group" aria-label="Filter by main spec">
+              {(Object.keys(ROLE_LABELS) as Role[]).map((role) => (
                 <button
-                  key={attribute.id}
+                  key={role}
                   type="button"
-                  aria-pressed={pickedAttributes.includes(attribute.name)}
+                  aria-pressed={pickedRoles.includes(role)}
                   className={
-                    pickedAttributes.includes(attribute.name)
+                    pickedRoles.includes(role)
                       ? 'attribute-toggle attribute-toggle-on'
                       : 'attribute-toggle'
                   }
-                  onClick={() => toggle('attr', attribute.name)}
+                  onClick={() => toggle('role', role)}
                 >
-                  <AttributeChip
-                    name={attribute.name}
-                    color={attribute.color}
-                    hidden={attribute.hidden}
-                  />
+                  <span className="role-chip">
+                    <RoleMark gameVersion={guild.gameVersion} role={role} label="" />
+                    {ROLE_LABELS[role]}
+                  </span>
                 </button>
               ))}
             </span>
-          )}
+            {attributes.length > 0 && (
+              <span className="roster-pill-group" role="group" aria-label="Filter by attribute">
+                {attributes.map((attribute) => (
+                  <button
+                    key={attribute.id}
+                    type="button"
+                    aria-pressed={pickedAttributes.includes(attribute.name)}
+                    className={
+                      pickedAttributes.includes(attribute.name)
+                        ? 'attribute-toggle attribute-toggle-on'
+                        : 'attribute-toggle'
+                    }
+                    onClick={() => toggle('attr', attribute.name)}
+                  >
+                    <AttributeChip
+                      name={attribute.name}
+                      color={attribute.color}
+                      hidden={attribute.hidden}
+                    />
+                  </button>
+                ))}
+              </span>
+            )}
+          </div>
         </div>
-      </div>
+      ) : null}
 
       {/* Always rendered, so the figures arriving don't push the table down. The button keeps its
           place whether or not there is anything to preview yet. */}
       <div className="audit-summary">
         <p className="audit-summary-text">
-          {data ? (
+          {!data ? (
+            <span className="audit-dim">Reading the armory&hellip;</span>
+          ) : data.totals ? (
             <>
               <strong>
-                {data.points} of {data.max} points
+                {data.totals.points} of {data.totals.max} points
               </strong>{' '}
-              &middot; {data.percent}% &middot; {data.enchanted} of {data.counted} slots enchanted
+              &middot; {data.totals.percent}% &middot; {data.totals.enchanted} of{' '}
+              {data.totals.counted} slots enchanted
               {filtering ? (
                 <span className="audit-dim"> &middot; showing {shown.length}</span>
               ) : null}
-              {data.unknown > 0 ? (
-                <span className="audit-dim"> &middot; {data.unknown} not in the armory</span>
+              {data.totals.unknown > 0 ? (
+                <span className="audit-dim"> &middot; {data.totals.unknown} not in the armory</span>
               ) : null}
-              {data.hiddenCount > 0 ? (
+              {data.totals.hiddenCount > 0 ? (
                 <span className="audit-dim audit-hidden-note">
                   {' '}
-                  &middot; <EyeOffIcon /> {data.hiddenCount} hidden
+                  &middot; <EyeOffIcon /> {data.totals.hiddenCount} hidden
                 </span>
               ) : null}
             </>
           ) : (
-            <span className="audit-dim">Reading the armory&hellip;</span>
+            <>
+              <strong>
+                {shown.length} of your character{shown.length === 1 ? '' : 's'}
+              </strong>
+              <span className="audit-dim">
+                {' '}
+                &middot; scored on what this version expects enchanted
+              </span>
+            </>
           )}
         </p>
-        <button
-          type="button"
-          className="btn btn-small"
-          disabled={!data}
-          onClick={() => setPreviewing(true)}
-        >
-          Preview for Discord
-        </button>
+        {/* Putting the report in a channel is an Officer's; the button keeps its place whether or
+            not there is anything to preview yet. */}
+        {officer ? (
+          <button
+            type="button"
+            className="btn btn-small"
+            disabled={!data}
+            onClick={() => setPreviewing(true)}
+          >
+            Preview for Discord
+          </button>
+        ) : null}
       </div>
 
       {previewing && data ? (
@@ -306,9 +333,11 @@ export function EnchantAuditPage({ guild }: { guild: Guild }) {
             ) : shown.length === 0 ? (
               <tr>
                 <td colSpan={5} className="audit-empty">
-                  {data.characters.length === 0
-                    ? 'Nobody is on the roster yet.'
-                    : 'No character matches these filters.'}
+                  {data.characters.length > 0
+                    ? 'No character matches these filters.'
+                    : officer
+                      ? 'Nobody is on the roster yet.'
+                      : 'You have no character on this roster yet.'}
                 </td>
               </tr>
             ) : (

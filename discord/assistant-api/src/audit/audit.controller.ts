@@ -25,6 +25,7 @@ import {
 
 export type {
   RaidAuditDto,
+  RaidAuditReportView,
   RaidAuditSummaryDto,
   RaidTrendNightDto,
   RaidTrendPointDto,
@@ -40,11 +41,19 @@ export type {
 
 export type {
   CharacterEnchantAuditDto,
+  EnchantAuditTotalsDto,
   GuildEnchantAuditDto,
   PostedEnchantAuditDto,
 } from './enchant-audit.service';
 
-/** The raid kit audit: did people turn up properly kitted. Officers only. */
+/**
+ * The raid kit audit: did people turn up properly kitted.
+ *
+ * Reading an audit is for everyone in the guild, cut to what is theirs: an Officer sees every
+ * raider and the raid's own figures, anyone else sees their own characters' rows on the nights
+ * they were at (`audit-viewer.ts`). Uploading a log, deleting a night and posting the enchant
+ * report to Discord stay Officers'.
+ */
 @Controller('guilds/:guildId/audit')
 @UseGuards(AuthGuard)
 export class AuditController {
@@ -53,13 +62,13 @@ export class AuditController {
     private readonly raids: RaidAuditService,
   ) {}
 
-  /** Every character on the roster scored on the enchants its version expects (Officers). */
+  /** Characters scored on the enchants this version expects: the roster (Officers), or your own. */
   @Get('enchants')
   enchantAudit(
     @Req() req: AuthenticatedRequest,
     @Param('guildId') guildId: string,
   ): Promise<GuildEnchantAuditDto> {
-    return this.enchants.forGuild(req.user.id, guildId);
+    return this.enchants.forGuild(req.user, guildId);
   }
 
   /**
@@ -72,23 +81,23 @@ export class AuditController {
     @Param('guildId') guildId: string,
     @Body() body: { serverId?: unknown; channelId?: unknown },
   ): Promise<PostedEnchantAuditDto> {
-    return this.enchants.postToChannel(req.user.id, guildId, {
+    return this.enchants.postToChannel(req.user, guildId, {
       serverId: body?.serverId,
       channelId: body?.channelId,
     });
   }
 
-  /** The raid nights this guild has had audited, most recent first (Officers). */
+  /** The raid nights that were audited, most recent first: the guild's (Officers), or your own. */
   @Get('raids')
   raidAudits(
     @Req() req: AuthenticatedRequest,
     @Param('guildId') guildId: string,
   ): Promise<RaidAuditSummaryDto[]> {
-    return this.raids.list(req.user.id, guildId);
+    return this.raids.list(req.user, guildId);
   }
 
   /**
-   * The last nights side by side, per raider (Officers).
+   * The last nights side by side, per raider: every raider (Officers), or your own characters.
    *
    * Declared before `raids/:auditId`, or Nest matches this path as an audit id.
    */
@@ -97,17 +106,20 @@ export class AuditController {
     @Req() req: AuthenticatedRequest,
     @Param('guildId') guildId: string,
   ): Promise<RaidTrendsDto> {
-    return this.raids.trends(req.user.id, guildId);
+    return this.raids.trends(req.user, guildId);
   }
 
-  /** One night in full, with every raider and every pull (Officers). */
+  /**
+   * One night: every raider and every pull (Officers), or your own characters' rows of it. A night
+   * none of your characters was at is not found, the same as one that was never uploaded.
+   */
   @Get('raids/:auditId')
   raidAudit(
     @Req() req: AuthenticatedRequest,
     @Param('guildId') guildId: string,
     @Param('auditId') auditId: string,
   ): Promise<RaidAuditDto> {
-    return this.raids.get(req.user.id, guildId, auditId);
+    return this.raids.get(req.user, guildId, auditId);
   }
 
   /**
@@ -120,7 +132,7 @@ export class AuditController {
     @Param('guildId') guildId: string,
     @Body() body: { fileName?: unknown; log?: unknown; gzip?: unknown },
   ): Promise<RaidAuditDto> {
-    return this.raids.upload(req.user.id, guildId, {
+    return this.raids.upload(req.user, guildId, {
       fileName: body?.fileName,
       log: body?.log,
       gzip: body?.gzip,
@@ -135,6 +147,6 @@ export class AuditController {
     @Param('guildId') guildId: string,
     @Param('auditId') auditId: string,
   ): Promise<void> {
-    await this.raids.remove(req.user.id, guildId, auditId);
+    await this.raids.remove(req.user, guildId, auditId);
   }
 }

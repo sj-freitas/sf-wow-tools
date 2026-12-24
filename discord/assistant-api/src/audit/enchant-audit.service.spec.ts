@@ -14,7 +14,17 @@ import { CacheService } from '../cache/cache.service';
 import { MemoryCacheStore } from '../cache/cache-store';
 import type { PrismaService } from '../database/prisma.service';
 import type { DiscordBotService } from '../discord/discord-bot.service';
-import { EnchantAuditService } from './enchant-audit.service';
+import { EnchantAuditService, type GuildEnchantAuditDto } from './enchant-audit.service';
+
+/** An Officer of the guild, and a raider who is in it but is not one. */
+const OFFICER = { id: 'u1', discordId: 'officer#1' };
+const MEMBER = { id: 'u2', discordId: 'raider#1' };
+
+/** The roster's own figures, which only an Officer is sent. */
+const totalsOf = (audit: GuildEnchantAuditDto) => {
+  assert.ok(audit.totals, 'the roster figures should be there');
+  return audit.totals;
+};
 
 /** An equipped item as the armory parses one; only what the audit reads is set. */
 const item = (
@@ -66,6 +76,8 @@ const membership = (
 
 describe('EnchantAuditService', () => {
   let access: { isAdmin: boolean; isOfficer: boolean } | null;
+  /** The characters the asking user owns on this roster, as `character.findMany` returns them. */
+  let own: { id: string }[];
   let guild: { gameVersion: string; region: string; realm: string; name: string } | null;
   let memberships: ReturnType<typeof membership>[];
   let gear: Record<string, EquippedItemDto[] | 'missing'>;
@@ -78,6 +90,7 @@ describe('EnchantAuditService', () => {
 
   beforeEach(() => {
     access = { isAdmin: false, isOfficer: true };
+    own = [];
     guild = { gameVersion: 'Forever', region: 'EU', realm: 'RP', name: 'Relic Hunters' };
     memberships = [];
     gear = {};
@@ -102,6 +115,7 @@ describe('EnchantAuditService', () => {
       {
         guild: { findUnique: async () => guild },
         characterGuildMembership: { findMany: async () => memberships },
+        character: { findMany: async () => own },
         discordServer: { findMany: async () => servers },
       } as unknown as PrismaService,
       new CacheService(new MemoryCacheStore()),
@@ -124,16 +138,37 @@ describe('EnchantAuditService', () => {
     );
   });
 
-  it('refuses anyone who is not an Officer', async () => {
-    access = { isAdmin: false, isOfficer: false };
-    await assert.rejects(() => service.forGuild('u1', 'g'), ForbiddenException);
+  it('refuses anyone who is not in the guild at all', async () => {
     access = null;
-    await assert.rejects(() => service.forGuild('u1', 'g'), ForbiddenException);
+    await assert.rejects(() => service.forGuild(MEMBER, 'g'), ForbiddenException);
+    await assert.rejects(
+      () =>
+        service.postToChannel(MEMBER, 'g', {
+          serverId: '1170959696174272663',
+          channelId: '1549356928386211901',
+        }),
+      ForbiddenException,
+    );
+  });
+
+  it('lets only an Officer post the report to Discord', async () => {
+    access = { isAdmin: false, isOfficer: false };
+    memberships = [membership('c-one', 'One')];
+    gear.One = [item('HEAD', 'Something +5')];
+    await assert.rejects(
+      () =>
+        service.postToChannel(MEMBER, 'g', {
+          serverId: '1170959696174272663',
+          channelId: '1549356928386211901',
+        }),
+      ForbiddenException,
+    );
+    assert.deepEqual(posted, []);
   });
 
   it('says so for a version with no list of expected enchants', async () => {
     guild = { gameVersion: 'Classic Era', region: 'EU', realm: 'RP', name: 'Relic Hunters' };
-    await assert.rejects(() => service.forGuild('u1', 'g'), ServiceUnavailableException);
+    await assert.rejects(() => service.forGuild(OFFICER, 'g'), ServiceUnavailableException);
   });
 
   it('scores every character on the roster, worst first', async () => {
@@ -155,7 +190,7 @@ describe('EnchantAuditService', () => {
       item('WRIST', null),
     ];
 
-    const audit = await service.forGuild('u1', 'g');
+    const audit = await service.forGuild(OFFICER, 'g');
     assert.deepEqual(
       audit.characters.map((entry) => [entry.firstName, entry.score?.percent]),
       [
@@ -166,12 +201,12 @@ describe('EnchantAuditService', () => {
         ['Good', 67],
       ],
     );
-    assert.equal(audit.points, 6);
-    assert.equal(audit.max, 18);
-    assert.equal(audit.percent, 33);
-    assert.equal(audit.enchanted, 6);
-    assert.equal(audit.counted, 12);
-    assert.equal(audit.unknown, 0);
+    assert.equal(totalsOf(audit).points, 6);
+    assert.equal(totalsOf(audit).max, 18);
+    assert.equal(totalsOf(audit).percent, 33);
+    assert.equal(totalsOf(audit).enchanted, 6);
+    assert.equal(totalsOf(audit).counted, 12);
+    assert.equal(totalsOf(audit).unknown, 0);
   });
 
   it('gives both points for an enchant Forever’s own list calls good', async () => {
@@ -184,7 +219,7 @@ describe('EnchantAuditService', () => {
       item('CHEST', 'Spell Power +5 and Armor +32'),
       item('BACK', 'Revelation'),
     ];
-    const audit = await service.forGuild('u1', 'g');
+    const audit = await service.forGuild(OFFICER, 'g');
     const slots = Object.fromEntries(
       audit.characters[0].score!.slots.map((slot) => [slot.slot, slot]),
     );
@@ -193,8 +228,8 @@ describe('EnchantAuditService', () => {
     assert.equal(slots.CHEST.verdict, 'good');
     // A weapon enchant on a cloak is no cloak enchant: enchanted, but not good.
     assert.equal(slots.BACK.verdict, 'enchanted');
-    assert.equal(audit.points, 7);
-    assert.equal(audit.max, 8);
+    assert.equal(totalsOf(audit).points, 7);
+    assert.equal(totalsOf(audit).max, 8);
   });
 
   it('lists a character the armory does not know, without a score and last', async () => {
@@ -202,7 +237,7 @@ describe('EnchantAuditService', () => {
     gear.Known = [item('HEAD', null)];
     gear.Ghost = 'missing';
 
-    const audit = await service.forGuild('u1', 'g');
+    const audit = await service.forGuild(OFFICER, 'g');
     assert.deepEqual(
       audit.characters.map((entry) => [entry.firstName, entry.score === null]),
       [
@@ -210,13 +245,13 @@ describe('EnchantAuditService', () => {
         ['Ghost', true],
       ],
     );
-    assert.equal(audit.unknown, 1);
+    assert.equal(totalsOf(audit).unknown, 1);
     // The one without a score counts towards nothing.
-    assert.equal(audit.counted, 1);
+    assert.equal(totalsOf(audit).counted, 1);
   });
 
   it('heads the report with the slots the version expects, in order', async () => {
-    const audit = await service.forGuild('u1', 'g');
+    const audit = await service.forGuild(OFFICER, 'g');
     assert.deepEqual(
       audit.slots.map((slot) => slot.slot),
       ['HEAD', 'NECK', 'BACK', 'CHEST', 'WRIST', 'HANDS', 'LEGS', 'FEET', 'MAIN_HAND', 'OFF_HAND'],
@@ -233,8 +268,8 @@ describe('EnchantAuditService', () => {
     memberships = [membership('c-one', 'One')];
     gear.One = [item('HEAD', 'Something +5')];
 
-    await service.forGuild('u1', 'g');
-    await service.forGuild('u1', 'g');
+    await service.forGuild(OFFICER, 'g');
+    await service.forGuild(OFFICER, 'g');
     assert.deepEqual(asked, ['One']);
   });
 
@@ -242,7 +277,7 @@ describe('EnchantAuditService', () => {
     memberships = [membership('c-one', 'One')];
     gear.One = [item('HEAD', 'Something +5')];
 
-    const audit = await service.forGuild('u1', 'g');
+    const audit = await service.forGuild(OFFICER, 'g');
     assert.equal(audit.message.length, 1);
     assert.ok(audit.message[0].startsWith('# Enchant audit'));
     assert.ok(audit.message[0].includes('- One Test — 100%'));
@@ -263,7 +298,7 @@ describe('EnchantAuditService', () => {
     gear.Tank = [item('HEAD', null)];
     gear.Stale = [item('HEAD', null)];
 
-    const audit = await service.forGuild('u1', 'g');
+    const audit = await service.forGuild(OFFICER, 'g');
     const bySpec = Object.fromEntries(
       audit.characters.map((entry) => [entry.firstName, entry.mainSpec]),
     );
@@ -281,7 +316,7 @@ describe('EnchantAuditService', () => {
       access = { isAdmin: false, isOfficer: false };
       await assert.rejects(
         () =>
-          service.postToChannel('u1', 'g', {
+          service.postToChannel(OFFICER, 'g', {
             serverId: '1170959696174272663',
             channelId: '1549356928386211901',
           }),
@@ -291,7 +326,7 @@ describe('EnchantAuditService', () => {
     });
 
     it('posts every message in order, with link previews suppressed, and gives their links', async () => {
-      const result = await service.postToChannel('u1', 'g', {
+      const result = await service.postToChannel(OFFICER, 'g', {
         serverId: '1170959696174272663',
         channelId: '1549356928386211901',
       });
@@ -308,7 +343,7 @@ describe('EnchantAuditService', () => {
     it('refuses a server that is not the guild’s, or a channel that is not the server’s', async () => {
       await assert.rejects(
         () =>
-          service.postToChannel('u1', 'g', {
+          service.postToChannel(OFFICER, 'g', {
             serverId: '1170959696174272664',
             channelId: '1549356928386211901',
           }),
@@ -316,7 +351,7 @@ describe('EnchantAuditService', () => {
       );
       await assert.rejects(
         () =>
-          service.postToChannel('u1', 'g', {
+          service.postToChannel(OFFICER, 'g', {
             serverId: '1170959696174272663',
             channelId: '1549356928386211902',
           }),
@@ -328,7 +363,7 @@ describe('EnchantAuditService', () => {
     it('refuses something that is not an id at all', async () => {
       await assert.rejects(
         () =>
-          service.postToChannel('u1', 'g', {
+          service.postToChannel(OFFICER, 'g', {
             serverId: 'not-an-id',
             channelId: '1549356928386211901',
           }),
@@ -336,7 +371,7 @@ describe('EnchantAuditService', () => {
       );
       await assert.rejects(
         () =>
-          service.postToChannel('u1', 'g', {
+          service.postToChannel(OFFICER, 'g', {
             serverId: '1170959696174272663',
             channelId: undefined,
           }),
@@ -349,7 +384,7 @@ describe('EnchantAuditService', () => {
       channels = new Error('Missing Access');
       await assert.rejects(
         () =>
-          service.postToChannel('u1', 'g', {
+          service.postToChannel(OFFICER, 'g', {
             serverId: '1170959696174272663',
             channelId: '1549356928386211901',
           }),
@@ -369,7 +404,7 @@ describe('EnchantAuditService', () => {
       postFails = 1;
       await assert.rejects(
         () =>
-          service.postToChannel('u1', 'g', {
+          service.postToChannel(OFFICER, 'g', {
             serverId: '1170959696174272663',
             channelId: '1549356928386211901',
           }),
@@ -393,7 +428,7 @@ describe('EnchantAuditService', () => {
       gear.Main = [item('HEAD', 'Something +5')];
       gear.Pug = [item('HEAD', null)];
 
-      const audit = await service.forGuild('u1', 'g');
+      const audit = await service.forGuild(OFFICER, 'g');
       // Both are listed, so picking the attribute on the page can bring the PuG back. (The order
       // is the report's, worst score first, so the bare PuG comes before the enchanted Main.)
       assert.deepEqual(
@@ -405,12 +440,12 @@ describe('EnchantAuditService', () => {
           ['Pug', true, ['PuG']],
         ],
       );
-      assert.equal(audit.hiddenCount, 1);
+      assert.equal(totalsOf(audit).hiddenCount, 1);
       // Only the Main counted: one slot, one point, nothing dragged down by the PuG's bare head.
-      assert.equal(audit.points, 1);
-      assert.equal(audit.max, 1);
-      assert.equal(audit.percent, 100);
-      assert.equal(audit.counted, 1);
+      assert.equal(totalsOf(audit).points, 1);
+      assert.equal(totalsOf(audit).max, 1);
+      assert.equal(totalsOf(audit).percent, 100);
+      assert.equal(totalsOf(audit).counted, 1);
       // And the PuG is nowhere in what would be posted.
       const report = audit.message.join('\n');
       assert.ok(report.includes('Main Test'));
@@ -420,10 +455,10 @@ describe('EnchantAuditService', () => {
     it('counts a character whose attributes are all visible', async () => {
       memberships = [membership('c-alt', 'Alt', { attributes: [['Switcher', false]] })];
       gear.Alt = [item('HEAD', null)];
-      const audit = await service.forGuild('u1', 'g');
+      const audit = await service.forGuild(OFFICER, 'g');
       assert.equal(audit.characters[0].hidden, false);
-      assert.equal(audit.hiddenCount, 0);
-      assert.equal(audit.counted, 1);
+      assert.equal(totalsOf(audit).hiddenCount, 0);
+      assert.equal(totalsOf(audit).counted, 1);
     });
 
     it('does not count a hidden character towards the armory’s unknowns either', async () => {
@@ -433,9 +468,53 @@ describe('EnchantAuditService', () => {
       ];
       gear.Known = [item('HEAD', null)];
       gear.Ghost = 'missing';
-      const audit = await service.forGuild('u1', 'g');
-      assert.equal(audit.unknown, 0);
-      assert.equal(audit.hiddenCount, 1);
+      const audit = await service.forGuild(OFFICER, 'g');
+      assert.equal(totalsOf(audit).unknown, 0);
+      assert.equal(totalsOf(audit).hiddenCount, 1);
+    });
+  });
+
+  /** What a raider who is not an Officer is shown: their own characters' scores, and no more. */
+  describe('a raider of the guild who is not an Officer', () => {
+    beforeEach(() => {
+      access = { isAdmin: false, isOfficer: false };
+      own = [{ id: 'c-mine' }];
+      memberships = [membership('c-mine', 'Mine'), membership('c-theirs', 'Theirs')];
+      gear.Mine = [item('HEAD', 'Something +5')];
+      gear.Theirs = [item('HEAD', null)];
+    });
+
+    it('scores their own characters and nobody else’s', async () => {
+      const audit = await service.forGuild(MEMBER, 'g');
+      assert.deepEqual(
+        audit.characters.map((entry) => entry.firstName),
+        ['Mine'],
+      );
+      assert.equal(audit.characters[0].score?.percent, 100);
+      // The slots are what the version expects, so their own score reads the same way.
+      assert.ok(audit.slots.length > 0);
+    });
+
+    it('is sent none of the roster’s figures, and nothing to post', async () => {
+      const audit = await service.forGuild(MEMBER, 'g');
+      assert.equal(audit.totals, null);
+      assert.deepEqual(audit.message, []);
+    });
+
+    it('shows nothing to someone with no character on the roster', async () => {
+      own = [];
+      const audit = await service.forGuild(MEMBER, 'g');
+      assert.deepEqual(audit.characters, []);
+      assert.equal(audit.totals, null);
+    });
+
+    it('reads the roster once: the Officer’s report is what theirs is cut from', async () => {
+      await service.forGuild(MEMBER, 'g');
+      access = { isAdmin: false, isOfficer: true };
+      const asOfficer = await service.forGuild(OFFICER, 'g');
+      assert.deepEqual(asked, ['Mine', 'Theirs']);
+      assert.equal(asOfficer.characters.length, 2);
+      assert.equal(totalsOf(asOfficer).counted, 2);
     });
   });
 });

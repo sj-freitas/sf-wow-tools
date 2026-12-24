@@ -1,18 +1,23 @@
 import { gunzipSync } from 'node:zlib';
 import {
   BadRequestException,
-  ForbiddenException,
   Injectable,
   Logger,
   NotFoundException,
   ServiceUnavailableException,
 } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
-import { canManageAllCharacters } from '../auth/access-rules';
 import { GuildAccessService } from '../auth/guild-access.service';
 import { playableMainSpec, rolesInGuild } from '../characters/role-labels';
 import { PrismaService } from '../database/prisma.service';
 import { getGame } from '../game/games';
+import {
+  type AuditUser,
+  type AuditViewer,
+  auditViewerOf,
+  mustBeOfficer,
+  viewerOwns,
+} from './audit-viewer';
 import { parseCombatLog } from './combat-log/parse-combat-log';
 import { type RaidAuditReport, type RaidRosterCharacter, scoreRaid } from './combat-log/score-raid';
 
@@ -26,15 +31,29 @@ export interface RaidAuditSummaryDto {
   bosses: number;
   kills: number;
   wipes: number;
-  raiderCount: number;
-  percent: number;
+  /**
+   * How many raiders were logged, and the raid's own consumable score. The raid's figures, so an
+   * Officer's view has them and a raider's own view of their nights does not (`ownSummary`).
+   */
+  raiderCount: number | null;
+  percent: number | null;
+  /** What the file was called. The uploader's own detail: null in a raider's own view. */
   fileName: string | null;
   uploadedAt: string;
 }
 
+/**
+ * The report as it is sent out. An Officer's carries the whole night; a raider's own view carries
+ * their rows and nothing about the rest of the raid, so the raid's figures and the notes about the
+ * log are gone rather than cut down (`ownReport`).
+ */
+export type RaidAuditReportView = Omit<RaidAuditReport, 'totals'> & {
+  totals: RaidAuditReport['totals'] | null;
+};
+
 /** One raid night in full. */
 export interface RaidAuditDto extends RaidAuditSummaryDto {
-  report: RaidAuditReport;
+  report: RaidAuditReportView;
 }
 
 /** One night, as a trend lists it. */
@@ -44,8 +63,9 @@ export interface RaidTrendNightDto {
   raidedAt: string;
   bosses: number;
   kills: number;
-  percent: number;
-  raiderCount: number;
+  /** The raid's own figures, so null in a raider's own view, as on a night in the list. */
+  percent: number | null;
+  raiderCount: number | null;
 }
 
 /** How one raider did on one of those nights. */
@@ -104,6 +124,27 @@ const MAX_LOG_BYTES = 64 * 1024 * 1024;
  */
 const MAX_TREND_NIGHTS = 20;
 
+/** The rows of a report that are this viewer's own to see, in the order the report had them. */
+const ownRaiders = (viewer: AuditViewer, report: RaidAuditReport | null) =>
+  (report?.raiders ?? []).filter((raider) => viewerOwns(viewer, raider.characterId));
+
+/**
+ * One night as its own raider may read it: their characters' rows, the bosses that were pulled, and
+ * nothing that belongs to the rest of the raid — no other raider, no totals, and none of the notes
+ * about the log, which are for whoever uploaded it.
+ */
+export function ownReport(viewer: AuditViewer, report: RaidAuditReport): RaidAuditReportView {
+  return { ...report, raiders: ownRaiders(viewer, report), totals: null, notes: [] };
+}
+
+/** One night in the list as its own raider may read it: the raid's figures are not theirs. */
+export const ownSummary = (summary: RaidAuditSummaryDto): RaidAuditSummaryDto => ({
+  ...summary,
+  raiderCount: null,
+  percent: null,
+  fileName: null,
+});
+
 /**
  * The raid kit audit: what a night's combat log says about who turned up properly kitted.
  *
@@ -112,7 +153,8 @@ const MAX_TREND_NIGHTS = 20;
  * expectations, and keeps the report. The log itself is never stored: everything a page needs to
  * drill into a boss or a raider is in the report.
  *
- * Officers only, like the enchant audit beside it: it is a report about people.
+ * Uploading a log, deleting a night and the raid's own figures are Officers'. A raider sees their
+ * own characters' rows on the nights they were at, and nothing else (`audit-viewer.ts`).
  */
 @Injectable()
 export class RaidAuditService {
@@ -123,35 +165,55 @@ export class RaidAuditService {
     private readonly prisma: PrismaService,
   ) {}
 
-  /** The nights a guild has had audited, most recent first. */
-  async list(userId: string, guildId: string): Promise<RaidAuditSummaryDto[]> {
-    await this.mustBeOfficer(userId, guildId, 'see');
+  /**
+   * The nights a guild has had audited, most recent first. A raider who is not an Officer gets the
+   * nights one of their own characters was logged at, and the raid's figures are left off.
+   */
+  async list(user: AuditUser, guildId: string): Promise<RaidAuditSummaryDto[]> {
+    const viewer = await this.viewerOf(user, guildId);
+    if (viewer.officer) {
+      const rows = await this.prisma.raidAudit.findMany({
+        where: { guildId },
+        orderBy: { raidedAt: 'desc' },
+        select: {
+          id: true,
+          raidName: true,
+          raidedAt: true,
+          raidSize: true,
+          bosses: true,
+          kills: true,
+          wipes: true,
+          raiderCount: true,
+          percent: true,
+          fileName: true,
+          createdAt: true,
+        },
+      });
+      return rows.map((row) => this.summaryOf(row));
+    }
+    // Which nights a raider was at is only in the reports, so a member's list reads them and drops
+    // the nights none of their characters turns up in. That is the same read `trends` does.
     const rows = await this.prisma.raidAudit.findMany({
       where: { guildId },
       orderBy: { raidedAt: 'desc' },
-      select: {
-        id: true,
-        raidName: true,
-        raidedAt: true,
-        raidSize: true,
-        bosses: true,
-        kills: true,
-        wipes: true,
-        raiderCount: true,
-        percent: true,
-        fileName: true,
-        createdAt: true,
-      },
     });
-    return rows.map((row) => this.summaryOf(row));
+    return rows
+      .filter((row) => ownRaiders(viewer, row.report as unknown as RaidAuditReport).length > 0)
+      .map((row) => ownSummary(this.summaryOf(row)));
   }
 
-  /** One night in full. */
-  async get(userId: string, guildId: string, id: string): Promise<RaidAuditDto> {
-    await this.mustBeOfficer(userId, guildId, 'see');
+  /** One night in full, or a raider's own rows of it. */
+  async get(user: AuditUser, guildId: string, id: string): Promise<RaidAuditDto> {
+    const viewer = await this.viewerOf(user, guildId);
     const row = await this.prisma.raidAudit.findFirst({ where: { id, guildId } });
     if (!row) throw new NotFoundException('That raid audit does not exist.');
-    return { ...this.summaryOf(row), report: row.report as unknown as RaidAuditReport };
+    const report = row.report as unknown as RaidAuditReport;
+    if (viewer.officer) return { ...this.summaryOf(row), report };
+    const mine = ownReport(viewer, report);
+    // A night none of their characters was at is not theirs to read, and says what a night that
+    // was never uploaded says: changing the id in the address finds nothing either way.
+    if (mine.raiders.length === 0) throw new NotFoundException('That raid audit does not exist.');
+    return { ...ownSummary(this.summaryOf(row)), report: mine };
   }
 
   /**
@@ -160,8 +222,8 @@ export class RaidAuditService {
    * This is what keeping every audit buys: it reads the stored reports, so a night that has been
    * uploaded once never needs its file again. Capped at `MAX_TREND_NIGHTS`.
    */
-  async trends(userId: string, guildId: string): Promise<RaidTrendsDto> {
-    await this.mustBeOfficer(userId, guildId, 'see');
+  async trends(user: AuditUser, guildId: string): Promise<RaidTrendsDto> {
+    const viewer = await this.viewerOf(user, guildId);
     const rows = await this.prisma.raidAudit.findMany({
       where: { guildId },
       orderBy: { raidedAt: 'desc' },
@@ -173,7 +235,7 @@ export class RaidAuditService {
     const raiders = new Map<string, RaidTrendRaiderDto>();
     for (const night of nights) {
       const report = night.report as unknown as RaidAuditReport;
-      for (const raider of report?.raiders ?? []) {
+      for (const raider of ownRaiders(viewer, report)) {
         const key = raider.characterId ?? raider.logName ?? raider.guid;
         const entry = raiders.get(key) ?? {
           key,
@@ -226,23 +288,28 @@ export class RaidAuditService {
       return (a.firstName ?? a.key).localeCompare(b.firstName ?? b.key);
     });
 
+    // A raider's own trend covers the nights they were at: a night they missed heads a column
+    // they have no point in, and its score is the raid's, not theirs.
+    const theirs = new Set(ordered.flatMap((entry) => entry.points.map((point) => point.night)));
+    const shown = viewer.officer ? nights : nights.filter((night) => theirs.has(night.id));
+
     return {
-      nights: nights.map((night) => ({
+      nights: shown.map((night) => ({
         id: night.id,
         raidName: night.raidName,
         raidedAt: night.raidedAt.toISOString(),
         bosses: night.bosses,
         kills: night.kills,
-        percent: night.percent,
-        raiderCount: night.raiderCount,
+        percent: viewer.officer ? night.percent : null,
+        raiderCount: viewer.officer ? night.raiderCount : null,
       })),
       raiders: ordered,
     };
   }
 
-  /** Forgets one night. */
-  async remove(userId: string, guildId: string, id: string): Promise<void> {
-    await this.mustBeOfficer(userId, guildId, 'delete');
+  /** Forgets one night (Officers). */
+  async remove(user: AuditUser, guildId: string, id: string): Promise<void> {
+    await mustBeOfficer(this.deps(), user.id, guildId, 'delete raid audits');
     const { count } = await this.prisma.raidAudit.deleteMany({ where: { id, guildId } });
     if (count === 0) throw new NotFoundException('That raid audit does not exist.');
   }
@@ -255,11 +322,11 @@ export class RaidAuditService {
    * sends it: a night's filtered slice is about 4 MB of text and 300 KB gzipped.
    */
   async upload(
-    userId: string,
+    user: AuditUser,
     guildId: string,
     body: { fileName?: unknown; log?: unknown; gzip?: unknown },
   ): Promise<RaidAuditDto> {
-    await this.mustBeOfficer(userId, guildId, 'upload a log for');
+    await mustBeOfficer(this.deps(), user.id, guildId, 'upload a log for raid audits');
 
     const guild = await this.prisma.guild.findUnique({
       where: { id: guildId },
@@ -310,7 +377,7 @@ export class RaidAuditService {
       percent: report.totals.percent,
       report: report as unknown as Prisma.InputJsonValue,
       fileName,
-      uploadedById: userId,
+      uploadedById: user.id,
     };
     const row = await this.prisma.raidAudit.upsert({
       where: { guildId_raidedAt: { guildId, raidedAt } },
@@ -394,11 +461,14 @@ export class RaidAuditService {
     );
   }
 
-  private async mustBeOfficer(userId: string, guildId: string, what: string): Promise<void> {
-    const access = await this.guildAccess.find(userId, guildId);
-    if (!access || !canManageAllCharacters(access)) {
-      throw new ForbiddenException(`Only Officers can ${what} raid audits`);
-    }
+  /** What the services' two helpers need; `private` fields cannot be handed over as `this`. */
+  private deps() {
+    return { guildAccess: this.guildAccess, prisma: this.prisma };
+  }
+
+  /** How much of this guild's audits the user may see: everything, or their own characters' rows. */
+  private viewerOf(user: AuditUser, guildId: string): Promise<AuditViewer> {
+    return auditViewerOf(this.deps(), user, guildId, 'see raid audits');
   }
 
   private summaryOf(row: {

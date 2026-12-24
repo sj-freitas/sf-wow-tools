@@ -1,7 +1,6 @@
 import {
   BadGatewayException,
   BadRequestException,
-  ForbiddenException,
   Injectable,
   NotFoundException,
   ServiceUnavailableException,
@@ -15,11 +14,11 @@ import { DiscordBotService } from '../discord/discord-bot.service';
 import { describeDiscordError } from '../discord/discord-errors';
 import { guildPath } from '../guilds/guild-path';
 import { messageUrl, parseSnowflake } from '../tasks/post-task';
-import { canManageAllCharacters } from '../auth/access-rules';
 import { GuildAccessService } from '../auth/guild-access.service';
 import { playableMainSpec, rolesInGuild } from '../characters/role-labels';
 import { PrismaService } from '../database/prisma.service';
 import { armoryNamespaceFor, getGame } from '../game/games';
+import { type AuditUser, auditViewerOf, mustBeOfficer, viewerOwns } from './audit-viewer';
 import { enchantAuditMessages } from './enchant-message';
 import { scoreEnchants, type EnchantScore } from './enchant-score';
 
@@ -48,17 +47,13 @@ export interface CharacterEnchantAuditDto {
   score: EnchantScore | null;
 }
 
-export interface GuildEnchantAuditDto {
-  /** When this was put together; each character's gear is the armory's latest. */
-  takenAt: string;
-  /** The slots the version expects enchanted, in order, so the page can head its columns. */
-  slots: { slot: string; slotName: string }[];
-  /** Worst score first: the report is for finding who to talk to. */
-  characters: CharacterEnchantAuditDto[];
-  /** The roster's own figures: points earned over the most they could be, and slots enchanted. */
+/** The roster's own figures. Officers': a raider's own view of their characters carries none. */
+export interface EnchantAuditTotalsDto {
+  /** Points earned over the most they could be, and how that reads as a percentage. */
   points: number;
   max: number;
   percent: number;
+  /** Slots enchanted, over the slots that were counted. */
   enchanted: number;
   counted: number;
   /** Characters the armory had nothing for, so they are in `characters` without a score. */
@@ -68,10 +63,25 @@ export interface GuildEnchantAuditDto {
    * are still in `characters`, so picking that attribute on the page brings them back.
    */
   hiddenCount: number;
+}
+
+export interface GuildEnchantAuditDto {
+  /** When this was put together; each character's gear is the armory's latest. */
+  takenAt: string;
+  /** The slots the version expects enchanted, in order, so the page can head its columns. */
+  slots: { slot: string; slotName: string }[];
+  /**
+   * Worst score first: the report is for finding who to talk to. A raider who is not an Officer
+   * gets their own characters here and nobody else's.
+   */
+  characters: CharacterEnchantAuditDto[];
+  /** The whole roster's figures (Officers), or null in a raider's own view. */
+  totals: EnchantAuditTotalsDto | null;
   /**
    * The report as Discord messages, ready to put in a channel for the officers: grouped by band,
    * worst first, split at line ends so nobody's line is cut in half (`enchant-message.ts`). The
    * Audit tab shows these as a preview; nothing is posted anywhere by asking for the report.
+   * Empty in a raider's own view: posting the roster's report is an Officer's to do.
    */
   message: string[];
 }
@@ -118,7 +128,8 @@ const slotLabel = (slot: string): string =>
 /**
  * "Who turned up properly enchanted": every character on a guild's roster scored against the slots
  * its version expects enchanted (`GameConfig.enchants`, one file per version in
- * `src/game/<version>/enchants.ts`). Officers only — it is a report about people.
+ * `src/game/<version>/enchants.ts`). An Officer sees the whole roster and can post the report; any
+ * other member of the guild sees their own characters' scores, and no figure about the rest.
  *
  * The gear is whatever the armory has now, which is a character's last logout, not the raid. Judging
  * the gear as it was on a given night needs the dated gear snapshots, which are not on `main` yet.
@@ -134,14 +145,29 @@ export class EnchantAuditService {
     private readonly bot: DiscordBotService,
   ) {}
 
-  async forGuild(userId: string, guildId: string): Promise<GuildEnchantAuditDto> {
-    const access = await this.guildAccess.find(userId, guildId);
-    if (!access || !canManageAllCharacters(access)) {
-      throw new ForbiddenException('Only Officers can see the enchant audit');
-    }
-    return this.cache.getOrLoad(`audit:enchants:${guildId}`, AUDIT_TTL_MS, () =>
+  /**
+   * The audit, as much of it as the user may see. The roster is read and scored once either way:
+   * the armory is Blizzard's and a cold report is a request per character, so the whole guild's
+   * report is what is cached and a raider's own view is cut out of it.
+   */
+  async forGuild(user: AuditUser, guildId: string): Promise<GuildEnchantAuditDto> {
+    const viewer = await auditViewerOf(
+      { guildAccess: this.guildAccess, prisma: this.prisma },
+      user,
+      guildId,
+      'see the enchant audit',
+    );
+    const audit = await this.cache.getOrLoad(`audit:enchants:${guildId}`, AUDIT_TTL_MS, () =>
       this.build(guildId),
     );
+    if (viewer.officer) return audit;
+    return {
+      takenAt: audit.takenAt,
+      slots: audit.slots,
+      characters: audit.characters.filter((entry) => viewerOwns(viewer, entry.characterId)),
+      totals: null,
+      message: [],
+    };
   }
 
   /**
@@ -153,14 +179,16 @@ export class EnchantAuditService {
    * schedule, and asking for the report never sends anything.
    */
   async postToChannel(
-    userId: string,
+    user: AuditUser,
     guildId: string,
     where: { serverId: unknown; channelId: unknown },
   ): Promise<PostedEnchantAuditDto> {
-    const access = await this.guildAccess.find(userId, guildId);
-    if (!access || !canManageAllCharacters(access)) {
-      throw new ForbiddenException('Only Officers can post the enchant audit');
-    }
+    await mustBeOfficer(
+      { guildAccess: this.guildAccess },
+      user.id,
+      guildId,
+      'post the enchant audit',
+    );
     const serverId = parseSnowflake(where.serverId, 'The server');
     const channelId = parseSnowflake(where.channelId, 'The channel');
     const servers = await this.prisma.discordServer.findMany({
@@ -183,7 +211,7 @@ export class EnchantAuditService {
     }
 
     // The report as it stands, cache and all: what was previewed is what gets posted.
-    const audit = await this.forGuild(userId, guildId);
+    const audit = await this.forGuild(user, guildId);
     if (audit.message.length === 0) {
       throw new BadRequestException('There is nothing to report yet.');
     }
@@ -318,8 +346,12 @@ export class EnchantAuditService {
     };
     // The Audit tab itself opens the raid audit now, so the link goes straight to this one.
     const auditUrl = `${siteOrigin(this.config)}/${guildPath(guild)}/audit/enchants`;
+    const { takenAt, slots, characters: all, ...totals } = summary;
     return {
-      ...summary,
+      takenAt,
+      slots,
+      characters: all,
+      totals,
       message: enchantAuditMessages({ ...summary, characters: counted }, auditUrl),
     };
   }
