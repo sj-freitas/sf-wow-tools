@@ -412,13 +412,79 @@ describe('the task script', () => {
   });
 });
 
+describe('a boss that names its own curers', () => {
+  const sylvestris = {
+    script: 'cures',
+    type: 'curse',
+    debuff: 'Ruination',
+    who: ['Mage', { class: 'Druid', role: 'RANGED_DPS' }, { class: 'Druid', role: 'HEALER' }],
+  } as const;
+
+  it('takes them in its own order, not the raid’s, and not healers first', () => {
+    const { lines } = run(sylvestris, [
+      player('Resto', 'Druid', 'HEALER', 1),
+      player('Boomy', 'Druid', 'RANGED_DPS', 1),
+      player('Magi', 'Mage', 'RANGED_DPS', 2),
+    ]);
+    // The raid-wide order would put the Resto druid first; this boss wants the mage.
+    assert.deepEqual(lines[0].entryIds, ['id-Magi', 'id-Boomy']);
+  });
+
+  it('drops no totem for a poison it names people for', () => {
+    const { lines } = run(
+      {
+        script: 'cures',
+        type: 'poison',
+        who: [{ class: 'Paladin', role: 'HEALER' }, 'Shaman'],
+      } as const,
+      [player('Sham', 'Shaman', 'HEALER', 1), player('Pal', 'Paladin', 'HEALER', 2)],
+    );
+    assert.deepEqual(
+      lines.map((line) => [line.task, line.entryIds]),
+      [['Dispel Poison', ['id-Pal', 'id-Sham']]],
+    );
+  });
+});
+
+describe('the reminder script', () => {
+  it('says something without naming anyone, in Discord alone', () => {
+    const { lines, notes } = run(
+      { script: 'reminder', says: 'Armor Aura and Shadow Resistance Aura' } as const,
+      [player('Warr', 'Warrior', 'TANK', 1)],
+    );
+    assert.deepEqual(lines, [
+      {
+        entryIds: [],
+        task: 'Resistances: Armor Aura and Shadow Resistance Aura',
+        target: null,
+        discordOnly: true,
+      },
+    ]);
+    assert.deepEqual(notes, []);
+  });
+
+  it('can be said in game too, and under its own words', () => {
+    const { lines } = run(
+      {
+        script: 'reminder',
+        says: 'bring Fire Protection',
+        about: 'Potions',
+        inGame: true,
+      } as const,
+      [],
+    );
+    assert.deepEqual(lines[0].task, 'Potions: bring Fire Protection');
+    assert.equal(lines[0].discordOnly, undefined);
+  });
+});
+
 describe('the map script', () => {
   const use = {
     script: 'map',
     image: 'council-of-thorns.png',
     spots: [
-      { target: 'Baelin Ashleaf', x: 383, y: 512, marker: 'DIAMOND' },
-      { target: 'Mave Whisperwind', x: 548, y: 190, marker: 'CIRCLE' },
+      { target: 'Baelin Ashleaf', x: 383, y: 512, align: 'right', marker: 'DIAMOND' },
+      { target: 'Mave Whisperwind', x: 548, y: 190, room: 200, marker: 'CIRCLE' },
       { target: 'Lady Starsong', x: 930, y: 148 },
     ],
   } as const;
@@ -443,10 +509,10 @@ describe('the map script', () => {
       {
         image: 'council-of-thorns.png',
         size: undefined,
-        labels: [
-          { x: 383, y: 512, name: 'Warr', marker: 'DIAMOND' },
-          { x: 548, y: 190, name: 'Bear', marker: 'CIRCLE' },
-          { x: 930, y: 148, name: 'Pala', marker: null },
+        spots: [
+          { x: 383, y: 512, names: ['Warr'], align: 'right' },
+          { x: 548, y: 190, names: ['Bear'], room: 200 },
+          { x: 930, y: 148, names: ['Pala'] },
         ],
       },
     ]);
@@ -467,14 +533,137 @@ describe('the map script', () => {
     });
     // A healer is never pulled onto a boss, whatever their character plays.
     assert.deepEqual(notes, ['Flex tanks Lady Starsong as a flex (signed up as DPS).']);
-    assert.equal(maps?.[0].labels[2].name, 'Flex');
+    assert.deepEqual(maps?.[0].spots[2].names, ['Flex']);
   });
 
   it('leaves a spot nobody can tank off the map, and says which', () => {
     const { lines, notes, maps } = run(use, [player('Warr', 'Warrior', 'TANK', 1)]);
     assert.equal(lines.length, 1);
     assert.deepEqual(notes, ['Nobody to tank Mave Whisperwind and Lady Starsong.']);
-    assert.equal(maps?.[0].labels.length, 1);
+    assert.equal(maps?.[0].spots.length, 1);
+  });
+
+  it('fills a spot that says who it wants, and reads as a sentence in Discord', () => {
+    const jobs = {
+      script: 'map',
+      image: 'council-of-thorns.png',
+      spots: [
+        {
+          target: 'Baelin Ashleaf',
+          category: 'Tank assignments',
+          subject: 'Baelin',
+          verb: 'tanked by',
+          marker: 'DIAMOND',
+          x: 10,
+          y: 10,
+        },
+        {
+          target: 'Baelin Ashleaf',
+          task: 'Heal Baelin Ashleaf',
+          category: 'Tank assignments',
+          subject: 'Baelin',
+          verb: 'healed by',
+          want: [{ class: 'Paladin', role: 'HEALER' }, { role: 'HEALER' }],
+          x: 10,
+          y: 40,
+        },
+        {
+          target: 'Baelin Ashleaf',
+          task: 'Tranquilizing Shot Baelin Ashleaf',
+          category: 'Tank assignments',
+          subject: 'Baelin',
+          verb: 'Tranquilizing Shot by',
+          want: [{ class: 'Hunter', attribute: 'Tranq Shot' }, { class: 'Hunter' }],
+          x: 10,
+          y: 70,
+        },
+      ],
+    } as const;
+    const hunter = {
+      ...player('Bowman', 'Hunter', 'RANGED_DPS', 3),
+      attributes: ['tranq shot'],
+    };
+    const { lines, notes } = run(jobs, [
+      player('Warr', 'Warrior', 'TANK', 1),
+      player('Holy', 'Priest', 'HEALER', 1),
+      player('Pala', 'Paladin', 'HEALER', 2),
+      player('Shoots', 'Hunter', 'RANGED_DPS', 2),
+      hunter,
+    ]);
+    assert.deepEqual(
+      lines.map((line) => [line.task, line.entryIds, line.subject, line.verb, line.category]),
+      [
+        ['Tank Baelin Ashleaf', ['id-Warr'], 'Baelin', 'tanked by', 'Tank assignments'],
+        ['Heal Baelin Ashleaf', ['id-Pala'], 'Baelin', 'healed by', 'Tank assignments'],
+        [
+          'Tranquilizing Shot Baelin Ashleaf',
+          ['id-Bowman'],
+          'Baelin',
+          'Tranquilizing Shot by',
+          'Tank assignments',
+        ],
+      ],
+    );
+    assert.deepEqual(notes, []);
+  });
+
+  it('takes several names on one spot, and says when a spot has nobody', () => {
+    const spread = {
+      script: 'map',
+      image: 'council-of-thorns.png',
+      spots: [
+        {
+          target: 'Star',
+          task: 'Spread Star',
+          want: [{ role: 'RANGED_DPS' }],
+          count: 3,
+          shared: true,
+          x: 10,
+          y: 10,
+        },
+        { target: 'Circle', task: 'Soak Circle', want: [{ class: 'Warlock' }], x: 10, y: 40 },
+      ],
+    } as const;
+    const { lines, notes, maps, shared } = run(spread, [
+      player('Mage1', 'Mage', 'RANGED_DPS', 1),
+      player('Mage2', 'Mage', 'RANGED_DPS', 1),
+      player('Hunt', 'Hunter', 'RANGED_DPS', 2),
+    ]);
+    assert.deepEqual(lines[0].entryIds, ['id-Mage1', 'id-Mage2', 'id-Hunt']);
+    assert.deepEqual(maps?.[0].spots[0].names, ['Mage1', 'Mage2', 'Hunt']);
+    assert.deepEqual(notes, ['Nobody for Soak Circle.']);
+    // Standing somewhere is a place, not a job: they are still free for the boss's other scripts.
+    assert.deepEqual(shared, ['id-Mage1', 'id-Mage2', 'id-Hunt']);
+  });
+
+  it('splits one pool of players between the spots that share it', () => {
+    const sides = {
+      script: 'map',
+      image: 'council-of-thorns.png',
+      spots: (['Star', 'Circle'] as const).map((side, i) => ({
+        target: side,
+        task: `Spread ${side}`,
+        want: [{ role: 'RANGED_DPS' as const }],
+        count: 4,
+        shared: true,
+        split: 'ranged',
+        x: 10,
+        y: 10 + i * 40,
+      })),
+    } as const;
+    const ranged = ['One', 'Two', 'Three', 'Four'].map((name) =>
+      player(name, 'Mage', 'RANGED_DPS', 1),
+    );
+    const { lines } = run(sides, ranged);
+    // Four ranged: two a side, not four on each. (Without the split, the second spot would fall
+    // back to everyone, since nobody is left free.)
+    assert.deepEqual(
+      lines.map((line) => line.entryIds),
+      [
+        ['id-One', 'id-Two'],
+        ['id-Three', 'id-Four'],
+      ],
+    );
   });
 
   it('asks for no map at all when nobody can tank anything', () => {

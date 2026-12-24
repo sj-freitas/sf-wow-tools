@@ -140,6 +140,23 @@ export interface AssignmentLine {
    * picture: the map under the post already says who tanks what.
    */
   discordOnly?: boolean;
+  /**
+   * How a line reads in Discord since 2026-12-21 (the API's `renderLines`): the `###` heading it
+   * sits under, the bold subject of the sentence it belongs to ("Baelin"), how it reads inside
+   * that sentence ("tanked by"), and the raid markers in front of the subject. Lines next to
+   * each other with the same category and subject are one sentence. Without them a line reads as
+   * it always did, "**Task:** @a @b".
+   */
+  category?: string;
+  subject?: string;
+  verb?: string;
+  markers?: Marker[];
+  /**
+   * The mobs those raid markers go on **in game** ("Baelin Ashleaf"): Raid Sort puts them on when
+   * the assignment's message is posted, so the raid sees the same marker on the boss as on the
+   * fight's map (Sérgio, 2026-12-21).
+   */
+  marks?: { name: string; marker: Marker }[];
 }
 
 export interface Assignment {
@@ -162,6 +179,13 @@ export interface Assignment {
    * **Redraw map**: the fight's picture, drawn again from the assignment's own lines.
    */
   canRedrawMap: boolean;
+  /**
+   * The ways its boss can be fought, when the raid's config gives more than one ("4 tanks",
+   * "3 tanks" on the Council of Thorns), and the one it is written for. Empty for every other
+   * assignment.
+   */
+  strategies: string[];
+  strategy: string | null;
   /** Its message in Discord; null when not posted. */
   postUrl: string | null;
   pluginKey: string | null;
@@ -633,6 +657,19 @@ export const redrawAssignmentMap = (
   eventId: string,
   assignmentId: string,
 ): Promise<void> => request('POST', `${ev(guildId, eventId)}/assignments/${assignmentId}/map`);
+
+/**
+ * Writes a boss's assignment again, fought another way ("3 tanks" on the Council of Thorns):
+ * Autosort's rules on the groups as they stand, and that way's own picture. Gives back what it
+ * couldn't do, as Autosort's notes.
+ */
+export const setAssignmentStrategy = (
+  guildId: string,
+  eventId: string,
+  assignmentId: string,
+  strategy: string,
+): Promise<{ notes: string[] }> =>
+  request('POST', `${ev(guildId, eventId)}/assignments/${assignmentId}/strategy`, { strategy });
 
 export const reorderAssignments = (
   guildId: string,

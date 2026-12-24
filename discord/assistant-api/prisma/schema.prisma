@@ -100,6 +100,8 @@ model Guild {
   signupSettings          SignupSettings?
   signupEvents            SignupEvent[]
   signupLootSheets        SignupLootSheet[]
+  // Raid kit audits, one per raid night an officer uploaded the combat log of.
+  raidAudits              RaidAudit[]
   createdAt               DateTime                   @default(now()) @map("created_at")
   updatedAt               DateTime                   @updatedAt @map("updated_at")
 
@@ -612,6 +614,41 @@ model RosterSimulation {
 
   @@index([guildId])
   @@map("roster_simulations")
+}
+
+// One raid night's kit audit: an officer uploaded the combat log, the API read it, and this is
+// what it made of it. The whole report is kept in `report` (RaidAuditReport in
+// src/audit/combat-log/score-raid.ts) so a page can drill into any boss or raider without the log
+// being kept: a night's log is around 160 MB and the slice the backoffice sends is thrown away
+// once it is read. The columns beside it are only what listing the nights needs.
+model RaidAudit {
+  id           String   @id @default(uuid()) @db.Uuid
+  guildId      String   @map("guild_id") @db.Uuid
+  guild        Guild    @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  // The raid its bosses belong to ("Hyjal Summit"), null when they matched none the version knows.
+  raidName     String?  @map("raid_name")
+  // When the first boss was pulled. A combat log carries no timezone: this is the clock of the
+  // machine that wrote it, stored so that reading it back as UTC shows what the log said
+  // (src/audit/combat-log/parse-combat-log.ts). It is also the key that makes uploading the same
+  // night twice replace the report rather than add another.
+  raidedAt     DateTime @map("raided_at")
+  raidSize     Int      @map("raid_size")
+  bosses       Int
+  kills        Int
+  wipes        Int
+  raiderCount  Int      @map("raider_count")
+  // The raid's own consumable score as a whole percentage, for the list.
+  percent      Int
+  report       Json
+  // What the file was called, so an officer can tell which night they uploaded.
+  fileName     String?  @map("file_name")
+  uploadedById String?  @map("uploaded_by_id")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  @@unique([guildId, raidedAt])
+  @@index([guildId, raidedAt])
+  @@map("raid_audits")
 }
 
 model HoneypotEvent {

@@ -81,6 +81,18 @@ const RosterPage = lazy(() => import('./RosterPage').then((m) => ({ default: m.R
 const ProfessionsPage = lazy(() =>
   import('./professions/ProfessionsPage').then((m) => ({ default: m.ProfessionsPage })),
 );
+const EnchantAuditPage = lazy(() =>
+  import('./audit/EnchantAuditPage').then((m) => ({ default: m.EnchantAuditPage })),
+);
+const RaidAuditPage = lazy(() =>
+  import('./audit/RaidAuditPage').then((m) => ({ default: m.RaidAuditPage })),
+);
+const RaidReportPage = lazy(() =>
+  import('./audit/RaidReportPage').then((m) => ({ default: m.RaidReportPage })),
+);
+const RaidTrendsPage = lazy(() =>
+  import('./audit/RaidTrendsPage').then((m) => ({ default: m.RaidTrendsPage })),
+);
 const SettingsPage = lazy(() =>
   import('./SettingsPage').then((m) => ({ default: m.SettingsPage })),
 );
@@ -284,6 +296,18 @@ function GuildRoutes({ guilds, setup, currentUser, onGuildsChanged }: Props) {
           <Route path="professions/import" element={<ProfessionsPage guild={guild} />} />
           <Route path="professions/:craftId" element={<ProfessionsPage guild={guild} />} />
           <Route path="professions/:craftId/crafters" element={<ProfessionsPage guild={guild} />} />
+          {/* The raid audit is what "Audit" opens: it reads a night's log, which is the real
+              question. The enchant audit, which scores the roster from the armory, is beside it. */}
+          <Route path="audit" element={officersOnly(<RaidAuditPage guild={guild} />)} />
+          {/* One raid's report, with its own address: an upload lands on it, Trends links to it,
+              and anyone can keep the link. "raids" rather than "audit/:auditId", which would
+              have to be matched after the tabs below. */}
+          <Route
+            path="audit/raids/:auditId"
+            element={officersOnly(<RaidReportPage guild={guild} />)}
+          />
+          <Route path="audit/trends" element={officersOnly(<RaidTrendsPage guild={guild} />)} />
+          <Route path="audit/enchants" element={officersOnly(<EnchantAuditPage guild={guild} />)} />
           <Route
             path="roster/create"
             element={<CharacterEditorPage guild={guild} currentUser={currentUser} />}
@@ -391,6 +415,7 @@ function GuildFrame({
     { label: 'Events', to: guildPath(guild, 'signup') },
     ...(guild.isOfficer
       ? [
+          { label: 'Audit', to: guildPath(guild, 'audit') },
           { label: 'Posts', to: guildPath(guild, 'posts') },
           { label: 'Plugins', to: guildPath(guild, 'plugins') },
           {

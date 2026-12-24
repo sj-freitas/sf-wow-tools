@@ -27,7 +27,7 @@ sessions.
 | `/ga-rs invite`    | Invites everyone in the setup who isn't in your group yet              |
 | `/ga-rs auto`      | Turns [Auto-Invite](#auto-invite) (and whispered `inv`) on or off      |
 | `/ga-rs blessings` | Sends the setup's [Pally Power config](#pally-power-blessings) to the paladins |
-| `/ga-rs post 2`    | Posts the setup's [message](#messages-raid-warnings) number 2 as raid warnings (no number: lists them) |
+| `/ga-rs post 2`    | Posts the setup's [message](#messages-raid-warnings) number 2 as raid warnings, and marks the bosses it names (no number: lists them) |
 | `/ga-rs help`      | Lists the commands                                                     |
 
 `/garaidsort` and `/ga-raidsort` work too (`/raidsort`, before 2.2.0, no longer does).
@@ -51,7 +51,8 @@ groups and players the setup has.
   [Pally Power blessings](#pally-power-blessings)).
 - **Close**.
 - **Raid warnings**: when the setup carries [messages](#messages-raid-warnings), a button for each
-  (up to 12; the rest with `/ga-rs post <number>`). Click one to post it.
+  (up to 12; the rest with `/ga-rs post <number>`). Click one to post it, and to put its raid
+  markers on the bosses it names.
 
 **Upload window**: paste the setup into the text box.
 
@@ -250,6 +251,22 @@ A raid warning needs you to lead the raid or be an assistant; without that the m
 raid chat (party chat in a party), and RaidSort says so. A line longer than the chat takes (255
 characters) is posted in pieces. Raid marks written as `{skull}`, `{cross}`, … show as their icons.
 While the game locks the chat (during some encounters), nothing is posted: post it after.
+
+**Marking the bosses.** A message can also carry `marks`: the mobs its raid markers belong on, by
+the name the game gives them. Clicking the message puts them there as well as posting it, so the
+raid sees the same marker on the boss as the fight's map shows.
+
+```lua
+      marks = {
+        { name = "Baelin Ashleaf", mark = "diamond" },
+        { name = "Mave Whisperwind", mark = "circle" },
+      },
+```
+
+It marks whatever it can see at that moment — what you have targeted, what your mouse is over, the
+nameplates, and what everyone in the group is targeting — so pull the bosses into view (or just
+target one) and click again for any it couldn't find; it says which those were. A boss already
+carrying the right marker is left alone, and marking needs lead or assist, as the game has it.
 
 ### What Guild Assistant exports
 

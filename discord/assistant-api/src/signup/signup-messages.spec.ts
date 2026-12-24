@@ -333,11 +333,11 @@ describe('renderAssignmentMessage', () => {
     mentions: false,
   };
 
-  it('heads it with the boss alone, then each job and its players’ tags, no emojis', () => {
+  it('heads it with the boss alone, then each job and its players’ tags, the markers as emojis', () => {
     const message = renderAssignmentMessage(assignment, entries);
     assert.equal(
       message.content,
-      '### Kathris the Haunted\n**Interrupt (Shriek):** <@u-a> <@u-b>\n**Dispel Curse:** <@u-b>',
+      '## Kathris the Haunted\n**Interrupt (Shriek):** <@u-a> <@u-b>\n**Dispel Curse:** <@u-b>',
     );
     assert.equal(message.mention, false);
   });
@@ -347,7 +347,7 @@ describe('renderAssignmentMessage', () => {
       { ...assignment, scope: 'GLOBAL', scopeLabel: '', title: 'Totems' },
       entries,
     );
-    assert.match(message.content ?? '', /^### Totems\n\*\*Interrupt/);
+    assert.match(message.content ?? '', /^## Totems\n\*\*Interrupt/);
   });
 
   it('says the notes under the lines', () => {
@@ -373,10 +373,10 @@ describe('renderAssignmentMessage', () => {
       entries,
       { number: 2, count: 2 },
     );
-    assert.match(message.content ?? '', /^### Totems · Team 2\n/);
+    assert.match(message.content ?? '', /^## Totems · Team 2\n/);
     assert.match(
       renderAssignmentMessage(assignment, entries).content ?? '',
-      /^### Kathris the Haunted\n/,
+      /^## Kathris the Haunted\n/,
     );
   });
 
@@ -385,7 +385,7 @@ describe('renderAssignmentMessage', () => {
       { ...assignment, lines: [{ entryIds: ['gone', 'a'], task: 'Dispel Magic', target: null }] },
       entries,
     );
-    assert.equal(message.content, '### Kathris the Haunted\n**Dispel Magic:** <@u-a>');
+    assert.equal(message.content, '## Kathris the Haunted\n**Dispel Magic:** <@u-a>');
   });
 });
 

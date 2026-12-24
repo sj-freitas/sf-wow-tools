@@ -14,6 +14,7 @@ import { TimezoneField } from '../TimezoneField';
 import { describeSchedule, scheduleInput, scheduleOf, type ScheduleValue } from './scheduleValue';
 import { PluginFormFrame, type PluginFormProps } from './PluginFormFrame';
 import { usePluginSave } from './usePluginSave';
+import { cleanupKeepsPhrase } from './channelCleanupWords';
 import { fetchPlugins, type Plugin } from './pluginsApi';
 import { HoneypotForm } from './HoneypotForm';
 import { HONEYPOT_KIND } from './honeypotKind';
@@ -121,6 +122,8 @@ function ChannelCleanupForm({ guild, timezone, editing }: PluginFormProps<'CHANN
     editing ? channelKey(editing.config.serverId, editing.config.channelId) : '',
   );
   const [keepBotMessages, setKeepBotMessages] = useState(editing?.config.keepBotMessages ?? true);
+  // Pinned messages are kept unless this is switched off (a plugin saved before it keeps them).
+  const [keepPinned, setKeepPinned] = useState(editing?.config.keepPinned ?? true);
   const [schedule, setSchedule] = useState<ScheduleValue>(
     editing
       ? scheduleOf(editing)
@@ -147,11 +150,11 @@ function ChannelCleanupForm({ guild, timezone, editing }: PluginFormProps<'CHANN
         name: name.trim(),
         ...scheduleInput(schedule),
         timezone: zone,
-        config: { serverId, channelId, keepBotMessages },
+        config: { serverId, channelId, keepBotMessages, keepPinned },
       },
       {
         title: 'Add Channel Clean Up?',
-        message: `The bot will delete the messages in ${channelLabel()} ${describeSchedule(schedule)} (${zoneLabel}), keeping pinned${keepBotMessages ? ' and bot' : ''} messages. Deleted messages can’t be brought back.`,
+        message: `The bot will delete the messages in ${channelLabel()} ${describeSchedule(schedule)} (${zoneLabel}), ${cleanupKeepsPhrase({ keepBotMessages, keepPinned })}. Deleted messages can’t be brought back.`,
         danger: true,
       },
     );
@@ -162,7 +165,7 @@ function ChannelCleanupForm({ guild, timezone, editing }: PluginFormProps<'CHANN
       {dialog}
       <PluginFormFrame
         title={editing ? `Edit ${editing.name}` : 'New Channel Clean Up'}
-        intro="Deletes the messages of a channel on a schedule. Pinned messages are always kept, so pin anything that should stay. A big channel can take a few minutes."
+        intro="Deletes the messages of a channel on a schedule. It keeps pinned messages and the messages of bots unless you switch either off below. A big channel can take a few minutes."
         back={back}
         busy={busy}
         error={error}
@@ -199,6 +202,14 @@ function ChannelCleanupForm({ guild, timezone, editing }: PluginFormProps<'CHANN
             onChange={(e) => setKeepBotMessages(e.target.checked)}
           />
           Keep messages from bots (sign-ups, Raid-Helper, …)
+        </label>
+        <label className="field-toggle">
+          <input
+            type="checkbox"
+            checked={keepPinned}
+            onChange={(e) => setKeepPinned(e.target.checked)}
+          />
+          Keep pinned messages
         </label>
       </PluginFormFrame>
     </>

@@ -12,7 +12,52 @@ Forever spell data, marked _(Wowhead)_. Sérgio's chat notes are dated where the
 **Assigned** (Sérgio, 2026-12-20: "I want to re enable all boss assignments for Hyjal"): every
 boss below that has assignments. In the order their posts go out: Old Gloomlurker, Kathris the
 Haunted, Ancient of Decay, Time-Lost Battalion, Sylvestris Dusksong, Anara Chillwind, Elder
-Minderel (his order, 2026-12-16), then Rootspire's Council of Thorns and The Wild King.
+Minderel (his order, 2026-12-16), then Rootspire's Council of Thorns, **Nythus the Dreambound**
+(new on 2026-12-21, which is where its assignments put it) and The Wild King.
+
+## The 2026-12-21 revamp
+
+Sérgio's notes of 2026-12-21, with a PowerPoint of new base images (the three maps below). What
+changed for the whole raid:
+
+- **Three fight maps**, not one: Elder Minderel, the Council of Thorns (a new picture, replacing
+  the old one) and Nythus. Each base image already carries its raid markers, its role icons (tank
+  shield, healer cross, DPS sword, ranged bow) and the boss names: the API draws **only the
+  names**, at the spots the art leaves for them, in **Aptos Bold** — the font the pictures
+  themselves are set in. A spot can hold several names, stacked downward, and is left-aligned,
+  right-aligned or centred to suit the art. Text is black on Minderel's snow, white on the
+  Council's and Nythus' stone.
+- **A map spot is no longer only a tank.** Minderel's Star and Circle take three ranged DPS each;
+  the Council's spots take a tank, a healer, an interrupter or a Tranquilizing Shot; Nythus' take
+  two tanks and a soaker each.
+- **Assignments read as sentences, under a category.** Sérgio, 2026-12-21:
+
+  ```
+  ## Council of Throrns
+  ### Tank assignments:
+   - :diamond: **Baelin** tanked by: <@324324234234> healed by <@345345345345>.
+  ```
+
+  So a line now has a **category** ("Tank assignments"), a **target** in bold, a raid marker in
+  front of it, and a sentence naming who does what — not today's `**Task:** @a @b`.
+- **Preset generators.** Autosort still writes every boss's assignments, but each boss's generator
+  is also runnable on its own: an officer adds an assignment by hand, picks the boss's preset, gets
+  the same result, tweaks it, and **Redraw map** draws the picture from the tweaked lines.
+- **Strategies: a boss can be fought more than one way** (Sérgio, 2026-12-21, round 2: "add an
+  option for multiple strategies on fights, for example Council 3 tanks and Council 4 tanks. This
+  can be a dropdown in the specific assignment, it'll default to always use 4 tanks but we can use
+  the option for 3 tanks there and regenerate the assignments"). So a boss's assignments are a
+  **named strategy**, one of them the default; the assignment carries which it was made with, the
+  backoffice offers the others in a dropdown, and picking one generates again — new lines, new
+  picture. Only the Council has two so far: **4 tanks** (the default) and **3 tanks**.
+- **~~440 defense = beefy.~~** Dropped (Sérgio, 2026-12-21: "ignore the 440 defense requirement"),
+  and still dropped in round 2, where he writes it again. No armory statistic is kept, so Autosort
+  can't read a tank's defense: the Council's tank order is just the raid's own tank order, the
+  first tank taking Baelin, and the beefy tank goes first in group 1. A separate session is
+  caching characters' gear; once a tank's defense is stored, this check can be made real.
+
+Still to settle with him, and marked _(open)_ below where it bites: what `:diamond:` is (a custom
+guild emoji or Unicode), which debuffs Minderel's three cures name, and Nythus' own marker.
 
 **In the posts, not assigned:** what Sérgio kept out on 2026-12-14 ("remove all boss specific
 assignments except dispels, and for Old Gloomlurker (2 hunters to spot) and Kathris the Haunted
@@ -78,7 +123,12 @@ them), Stormwraith hits harder in melee, more raid damage: stay spread.
 Marker: Circle.
 
 Assignments:
-- Decurse: Ruination. _(Wowhead: a curse)_
+- Decurse (2 decursers): Ruination. _(Wowhead: a curse)_ **Mages first** here — Sérgio,
+  2026-12-21: "Decurser Prio: Mages > Balance druids (ranged DPS druids) > Healing Druids 2
+  decursers". That is this boss's own order, not the raid's rule 3 (Boomkins and Resto druids
+  first): a per-boss override.
+- Resistance reminder: **Armor Aura & Nature** (2026-12-21) — the paladins' Devotion Aura, and
+  Nature resistance from the shaman's Nature Resistance Totem and the hunters' Aspect of the Wild.
 
 ## Anara Chillwind
 
@@ -97,8 +147,15 @@ once the tank is in the safe spot. She alternates two phases:
 Marker: Moon.
 
 Assignments:
-- Dispel magic (1 dispeller): Lunar and Umbral Fire. _(Wowhead: magic)_
-- Dispel magic: Lunar and Umbral Mark. _(Wowhead: magic)_
+- Dispel magic (1 dispeller): Lunar and Umbral Fire. _(Wowhead: magic)_ The tanks' dedicated
+  dispeller, and it goes to a **melee DPS paladin** (Sérgio, 2026-12-21: "Tank Dispel (both umbral
+  and lunar fire): Melee DPS Paladin 1 dispeller") — he wants the melee paladin here, not a healer,
+  because the dispeller stands at the dispel point with the tank. **Only** a melee paladin: with
+  none in the raid Autosort leaves it and says so, rather than giving it to someone he didn't
+  name. _(open: whether he'd rather it fell back to another dispeller.)_
+- Dispel magic (2 dispellers): Lunar and Umbral Mark. _(Wowhead: magic)_ **Healing Paladin >
+  Healing Priest > Shadow Priest** (2026-12-21).
+- Resistance reminder: **Armor Aura & Shadow Resistance Aura** (2026-12-21).
 
 ## Elder Minderel
 
@@ -112,8 +169,29 @@ Affliction is decursed as soon as possible. RL notes: assign decursers and kiter
 
 Marker: Star.
 
-Assignments:
-- Decurse: Prismatic Affliction.
+Assignments (all of them Sérgio's, 2026-12-21):
+- 4 spots on the map `elder-minderel.png`, said in Discord and in game: a tank on {Cross} and a
+  tank on {Skull},
+  then the **ranged DPS split between {Star} and {Circle}** — one pool divided as evenly as it
+  allows, up to four a side (his slide shows three; four is so a 20-man's ranged all fit).
+  Standing there is a place, not a job: these ranged still decurse. The names are written as the
+  slide writes them: black, the two tank spots one name each, the two ranged spots stacked.
+- Decurse (2 decursers): Prismatic Affliction. **Mages > balance druids > healing druids > feral
+  druids**, this boss's own order.
+- Dispel magic (2 dispellers): **paladin healers > priest healers > priest DPS > paladin tank >
+  paladin DPS**. _(open: he says "2 dispellers for each kind of affliction" but doesn't name the
+  magic debuff — the post doesn't either.)_
+- Cure poison (2): **paladin healers > druid DPS > druid healers > shamans**. _(open: the poison
+  isn't named either.)_
+
+His words: "Assign 2 dispellers for each kind of affliction: 2 decursers: mages > balance druids >
+healing druids > feral druids / 2 dispellers: paladin healers > priest healers > priest dps >
+paladin tank > paladin dps / 2 poisons: paladin healers > druid DPS > druid healers > shamans.
+Assign a Tank for skull position. Assign a Tank for cross position. split the range DPS between
+circle and star."
+
+(He writes the boss "Elder Mindrel"; the posts and this file say **Elder Minderel**, which is what
+the raid file uses.)
 
 ## Tracker Stillwind
 
@@ -180,26 +258,88 @@ What we do: one shared health pool, a tank each.
   threat, and save the big AoE for when several are up. Hurricane every 30 s: move at once, tanks
   too. Barkskin: the ranged swap if few Treants are up; the melee finish them.
 
-Marker: none. The four below tag the tanks instead, which is this fight only.
+Marker: none. The four below tag the council members instead, which is this fight only.
 
-Assignments:
-- 4 tanks on the map `council-of-thorns.png`, Discord only: Baelin Ashleaf {Diamond}, Mave
-  Whisperwind {Circle}, Lady Starsong {Star}, Elder Sendariel {Triangle}. Sérgio, 2026-12-20:
-  "This fight requires 4 tanks, it's the council fight where we need a beefy tank on Baelin and
-  other tanks don't matter so much", "Automatically draw the tank names onto this image", "You can
-  add a raid marker to that tank too. Diamond, Circle, Star and Triangle."
-  - Baelin is written first, so he gets the raid's **main tank** — its first tank, by group and
-    place. Nothing tells the API which tank is the beefy one: put them first in group 1.
-  - The names are drawn on the map, and the lines are Discord's alone: the raid warning in game
-    doesn't repeat them. The picture is drawn once and kept, so a sign-off changes the lines but
-    not the picture; **Redraw map** on the assignment draws it again from its own lines, which is
-    how tanks are switched on it.
-  - All eight markers have icons now, so each tank's name on the picture carries its own.
+**Wants 4 or 5 healers** if the raid has them (Sérgio, 2026-12-21: "Needs 4 or 5 healers if
+available"), one per tank plus a spare.
+
+Assignments (the map and its pairs rewritten 2026-12-21):
+- Spots on the map `council-of-thorns.png` (**a new picture** as of 2026-12-21), said in Discord
+  and in game. A
+  council member per corner, each with its marker, and the names the art leaves room for:
+
+  | Member | Marker | Spots on the picture |
+  | --- | --- | --- |
+  | Baelin Ashleaf | {Diamond} | tank, healer, Tranquilizing Shot |
+  | Elder Sendariel | {Triangle} | tank, healer |
+  | Mave Whisperwind | {Circle} | tank, healer, interrupter |
+  | Lady Starsong | {Star} | tank, healer |
+
+- **The tanks, tankiest first** (2026-12-21): **1. Baelin, 2. Sendariel**, **3. Mave**,
+  **4. Starsong** (a DPS who can tank). Baelin takes the raid's **first** tank — the beefy one,
+  since the "beefy" check is dropped (the revamp note above): put them first in group 1. The
+  others say which tank they would rather have, and take the first free one that matches
+  (2026-12-21, round 2): **Mave a warrior**, "because of interrupts" — a warrior tank can
+  interrupt her Tranquility — and **Sendariel a druid**, "because of swipe (aoe)" for the
+  Treants, else a paladin. Starsong takes whoever is left.
+- **A healer per tank** (2026-12-21):
+  - Baelin → a **paladin** healer;
+  - Sendariel → a **shaman or druid**;
+  - Starsong → a **priest** healer, or a paladin healer if there is one, and that healer
+    **dispels** too;
+  - Mave → a **shaman or druid**.
+- **Tranquilizing Shot on Baelin**: whoever carries the **"Tranq Shot"** character attribute, else
+  any hunter (2026-12-21: "Currently the list of people that can tranq shot is set via an
+  attribute. 'Tranq Shot' in the player. So this is what will be used, otherwise a random
+  hunter.").
+- **An interrupter on Mave**: **rogue > shaman** (2026-12-21). The shamans by the role they
+  signed up as, so a healing shaman is left healing.
+- How the lines read (2026-12-21): the marker, the member in bold, then the sentence —
+  "{Diamond} **Baelin** tanked by Shivan Darkwhisp healed by Cassian Sanctiel", and where the
+  healer dispels, "{Star} **Starsong** tanked by Shivan Darkwhisp healed and dispelled by Cassian
+  Sanctiel".
 - With only 3 tanks, the fourth spot goes to someone in the raid whose character tanks, and
   Autosort says who in its note (Sérgio, 2026-12-20: "If the raid has only 3 tanks, promote
   someone with the tank offspec in that raid group"). Never a healer.
-- Dispel magic: Moonfire. _(Wowhead: magic)_
+- The picture is drawn once and kept, so a sign-off changes the lines but not the picture;
+  **Redraw map** on the assignment draws it again from its own lines, which is how anyone on it is
+  switched. Picking another way to fight it draws a new one, each way having its own picture.
+- **Said in game too** (2026-12-21): each member's sentence is its own raid warning,
+  `{diamond} Baelin tanked by Shivan Darkwhisp healed by Cassian Sanctiel`. Elder Minderel's and
+  Nythus' are too — he asked for both the same day — so every map a Hyjal boss has is said in
+  game as well as drawn.
+- **The markers go on the bosses in game** (2026-12-21): pressing the Council's button in Raid
+  Sort marks **Baelin Ashleaf** {Diamond}, **Elder Sendariel** {Triangle}, **Mave Whisperwind**
+  {Circle} and **Lady Starsong** {Star} — the names the game gives them, which he confirmed.
+- Dispel magic: Moonfire. _(Wowhead: magic)_ — Starsong's, and her healer is the one who takes it.
 - Cure poison: Mass Insect Swarm.
+
+### Strategy: 3 tanks
+
+Sérgio, 2026-12-21 (round 2). The same fight with one tank fewer: **Mave and Sendariel are
+tanked by the same tank**. Wants **3 tanks** and **3 or 4 healers**.
+
+- Its own pictures, because the icons are drawn into them: `council-3-tanks-3-healers.png`, and
+  `council-3-tanks-4-healers.png` when the raid has a fourth healer — the only difference is the
+  extra healer spot at the top middle. The map's `imageWithout` picks the file: the one without
+  that place when nobody fills it.
+- **The tanks, tankiest first**: **1. Baelin**, **2. Mave + Sendariel** (warrior preferred, one
+  tank on both), **3. Starsong** (a DPS who can tank).
+- **The healers**: Baelin → a **paladin** healer; Starsong → a **shaman or druid**; Mave +
+  Sendariel → a **priest** healer, or a paladin healer if there is one, and that healer
+  **dispels** too.
+- **A fourth healer** is the **middle healer**, assigned to the raid (the top-middle spot).
+- **Two interrupters on Mave**: **rogue > DPS warrior > shaman** (two, where the 4-tank strategy
+  has one).
+- **Tranquilizing Shot on Baelin**: the same rule as above ("same rule").
+- How the lines read, from his example:
+  - `{Diamond} **Baelin** tanked by … healed by …`
+  - `{Triangle}{Circle} **Sendariel + Mave** tanked by … healed and dispelled by …`
+  - `{Star} **Starsong** tanked by … healed by …`
+
+  _(He wrote "Starsong" on the `{Triangle}{Circle}` line as well as the `{Star}` one — a slip:
+  Triangle is Sendariel and Circle is Mave, and it is their healer he said should dispel, so that
+  line is theirs. Flagged with him.)_
 
 ## Nythus the Dreambound
 
@@ -211,7 +351,16 @@ knockback, then 30 s of mana regeneration and haste, then a 10 s stun taking dou
 cooldowns for it and ignore the Brambles cast just before. RL notes: mark spread spots, call
 swaps and CC on the Brambles. A bug stops his mana after one phase.
 
-No assignments.
+Marker: none. _(open: he hasn't given this boss one; the picture's Skull is where the boss is
+tanked and its Diamond and Square are the soak spots.)_
+
+Assignments (new, Sérgio 2026-12-21):
+- 3 spots on the map `nythus.png`, said in Discord and in game: the **tanking spot**, which takes
+  **both tanks**,
+  the raid's main tanks first, their two names stacked there; then **{Diamond}** and **{Square}**,
+  a **Soaker** each.
+- The soakers are DPS, picked **Warlock > Mage > Balance Druid > ranged Hunter > ranged Shaman**
+  (2026-12-21: "Assign 2 random DPS … for the Diamond and Square position called 'Soakers'").
 
 ## The Wild King
 

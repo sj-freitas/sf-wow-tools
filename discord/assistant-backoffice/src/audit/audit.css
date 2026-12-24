@@ -1,0 +1,736 @@
+/* The raid kit audit (EnchantAuditPage). */
+
+.audit-head h2 {
+  margin: 0 0 0.35rem;
+}
+.audit-intro {
+  margin: 0 0 1rem;
+  max-width: 62ch;
+  color: var(--muted);
+}
+
+/* At the top of the page, so neither pushes a row about. */
+.audit-error {
+  margin: 0 0 1rem;
+  padding: 0.6rem 0.85rem;
+  border: 1px solid var(--danger);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--danger) 12%, transparent);
+  color: var(--danger);
+}
+/* Always there, with a placeholder while the report loads, so its arrival never pushes the table.
+   The figures and the Preview button sit on one row, and wrap onto two on a phone rather than
+   making the page scroll sideways. */
+.audit-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  margin: 0 0 1rem;
+  min-height: var(--control-height, 2.25rem);
+}
+.audit-summary-text {
+  margin: 0;
+  min-width: 0;
+}
+
+/* The Discord preview drawer. */
+.audit-preview-intro {
+  margin: 0 0 1rem;
+  color: var(--muted);
+}
+.audit-preview-part {
+  margin-bottom: 1rem;
+}
+/* The label and the Copy button keep their row's height whether the label wraps or not. */
+.audit-preview-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.35rem 0.75rem;
+  margin-bottom: 0.4rem;
+  font-size: 0.85rem;
+}
+.audit-preview-body {
+  padding: 0.75rem 0.9rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-2);
+  /* A long character name wraps; the block never scrolls sideways. */
+  overflow-wrap: anywhere;
+}
+.audit-preview-all {
+  width: 100%;
+}
+
+/* Posting the report to a channel. It sits above the previews on purpose: the drawer's body is
+   what scrolls, and `ChannelSelect`'s menu is a plain `.dropdown-menu`, so at the bottom of the
+   drawer it would be clipped by that scroller. */
+.audit-post {
+  margin-bottom: 1.5rem;
+  padding-bottom: 1.25rem;
+  border-bottom: 1px solid var(--border);
+}
+.audit-post-title {
+  margin: 0 0 0.6rem;
+  font-size: 1rem;
+}
+.audit-post-button {
+  width: 100%;
+  margin-top: 0.6rem;
+}
+/* The links to what was posted: one per line, each keeping the row's height. */
+.audit-posted {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  margin: 0.75rem 0 0;
+}
+.audit-posted a {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: var(--success);
+}
+
+/* Fixed widths, as the roster's table has: what is in a row never resizes a column, and the card
+   list takes over under 720px rather than the table scrolling sideways. */
+.audit-table table {
+  table-layout: fixed;
+}
+.audit-table th:not(:first-child),
+.audit-table td:not(:first-child) {
+  padding-left: 0.6rem;
+  padding-right: 0.6rem;
+}
+/* Percentages, not fixed widths: whatever the window, the five always add up to the table's width,
+   so the table can never be wider than its container (the roster's rem widths add up to more than a
+   narrow window, and lean on `.table-wrap`'s overflow as a safety net). */
+.audit-table .col-name {
+  width: 26%;
+}
+.audit-table .col-player {
+  width: 18%;
+}
+.audit-table .col-spec {
+  width: 14%;
+}
+.audit-table .col-score {
+  width: 16%;
+}
+.audit-table .col-missing {
+  width: 26%;
+}
+.audit-table .discord-name,
+.audit-table .discord-name .name-truncate {
+  max-width: 100%;
+}
+/* The slots that are bare are the point of the row: they wrap onto as many lines as they need,
+   which is always better than a sideways scroll. */
+.audit-table td.audit-missing {
+  white-space: normal;
+}
+.audit-table td.cell-detail {
+  white-space: normal;
+}
+
+/* A long name wraps onto a second line rather than making the table scroll sideways. */
+.audit-table td.cell-name {
+  white-space: normal;
+}
+.audit-character-name {
+  min-width: 0;
+}
+.audit-character {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  max-width: 100%;
+  color: inherit;
+  text-decoration: none;
+}
+.audit-character:hover {
+  text-decoration: underline;
+}
+
+.audit-score-cell {
+  display: table-cell;
+  white-space: normal;
+}
+.audit-score {
+  margin-left: 0.4rem;
+}
+
+/* The band as a coloured line icon: its colour says what it means, not the text's. */
+.audit-band {
+  display: inline-flex;
+  vertical-align: -0.125em;
+}
+.audit-band-good {
+  color: var(--success);
+}
+.audit-band-fair {
+  color: var(--gold);
+}
+.audit-band-poor {
+  color: var(--danger);
+}
+.audit-band-unknown {
+  color: var(--accent);
+}
+
+.audit-all-done {
+  color: var(--success);
+}
+.audit-dim {
+  color: var(--muted);
+}
+.audit-empty {
+  padding: 1.25rem 0;
+  color: var(--muted);
+  text-align: center;
+}
+/* The icon and its count stay on one line together. */
+.audit-hidden-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  white-space: nowrap;
+}
+
+@media (max-width: 720px) {
+  /* As a card, the score line is a flex row like every other cell. */
+  .audit-score-cell {
+    display: flex;
+  }
+}
+
+/* ---- The raid audit -------------------------------------------------------------------------
+   Column widths are percentages everywhere, so no table can be wider than what holds it however
+   long a boss or an enchant name is (rule 2: no sideways scroll, ever). */
+
+/* Which audit: two plain links, the one you are on marked. */
+.audit-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+}
+.audit-tab {
+  padding: 0.35rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 0.9rem;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.audit-tab:hover {
+  border-color: var(--accent);
+  color: var(--text);
+}
+.audit-tab-on {
+  border-color: var(--text);
+  color: var(--text);
+  font-weight: 600;
+}
+
+/* Uploading a log. The status line is always there and always one line, so reading a 160 MB file
+   never moves the tables below it (rule 3). */
+.audit-upload {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+  min-height: var(--control-height);
+}
+.audit-upload-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+/* A label standing in for the file input's own button, so it looks like every other button. */
+.audit-upload-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.audit-upload-input:focus-visible + .audit-upload-button {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.audit-upload-input:disabled + .audit-upload-button {
+  opacity: 0.6;
+  cursor: progress;
+}
+.audit-upload-status {
+  flex: 1 1 16rem;
+  min-width: 0;
+  margin: 0;
+  font-size: 0.9rem;
+}
+.audit-note {
+  margin: 0 0 1rem;
+  padding: 0.5rem 0.75rem;
+  border-left: 3px solid var(--gold);
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+/* The nights. */
+.audit-nights-table {
+  margin-bottom: 1.5rem;
+}
+.audit-nights-table .col-night {
+  width: 26%;
+}
+.audit-nights-table .col-night-when {
+  width: 24%;
+}
+.audit-nights-table .col-night-fight {
+  width: 22%;
+}
+.audit-nights-table .col-night-score {
+  width: 22%;
+}
+.audit-nights-table .col-night-act {
+  width: 6%;
+}
+/* A name that opens its report: a button, so it is reachable by keyboard and by touch. */
+.audit-night-name,
+.audit-raider-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+.audit-night-name:hover,
+.audit-raider-name:hover {
+  color: var(--accent);
+  text-decoration: underline;
+}
+/* A report's way back to the list of nights, above its own heading. */
+.audit-head .back-link {
+  display: inline-block;
+  margin-bottom: 0.35rem;
+}
+.audit-unknown {
+  white-space: nowrap;
+}
+
+/* The raiders of the night that is open. */
+.audit-raiders-table .col-raider {
+  width: 34%;
+}
+.audit-raiders-table .col-raider-spec {
+  width: 16%;
+}
+.audit-raiders-table .col-raider-cons {
+  width: 20%;
+}
+.audit-raiders-table .col-raider-ench {
+  width: 18%;
+}
+.audit-raiders-table .col-raider-grade {
+  width: 12%;
+}
+
+.audit-drill-table .col-drill-boss,
+.audit-drill-table .col-ench-slot {
+  width: 30%;
+}
+/* Wide enough for "only one elixir, no weapon oil" on one line. */
+.audit-drill-table .col-drill-marks,
+.audit-drill-table .col-ench-what {
+  width: 34%;
+}
+.audit-drill-table .col-drill-what,
+.audit-drill-table .col-ench-points {
+  width: 36%;
+}
+.audit-drill-table .col-ench-what {
+  width: 48%;
+}
+.audit-drill-table .col-ench-points {
+  width: 18%;
+}
+/* Long names wrap rather than scroll the table sideways. */
+.audit-drill-what,
+.audit-drill-boss {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.audit-drill-used {
+  display: block;
+  margin-top: 0.15rem;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+.audit-drill-points {
+  margin-left: 0.15rem;
+}
+/* What the pull dropped, under the marks: "2/4" never says which point went. */
+.audit-drill-lost {
+  display: block;
+  margin-top: 0.1rem;
+  color: var(--gold);
+  font-size: 0.85em;
+  white-space: normal;
+}
+.audit-slot-bare td {
+  color: var(--text);
+}
+
+@media (max-width: 720px) {
+  /* As cards, these cells are flex rows like every other one. */
+  .audit-nights-table .cell-actions,
+  .audit-drill-table .cell-compact {
+    display: flex;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+   Folds.
+
+   Opening one changes the height of the page, which is the single exception to
+   the rule that nothing which appears moves the layout: the person reading
+   asked for it by pressing the head. Everything that appears without being
+   asked for — tooltips, search results, errors, spinners — still goes over the
+   page or into space that was already reserved.
+   ------------------------------------------------------------------------- */
+.audit-fold {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  margin-bottom: 0.6rem;
+}
+.audit-fold-head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  width: 100%;
+  padding: 0.55rem 0.8rem;
+  background: none;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.audit-fold-head:hover {
+  color: var(--accent);
+}
+/* ChevronIcon points right; a quarter turn makes it point at what it opened. */
+.audit-fold-chevron svg {
+  transform: none;
+}
+.audit-fold-head[aria-expanded='true'] .audit-fold-chevron svg {
+  transform: rotate(90deg);
+}
+.audit-fold-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
+  font-weight: 600;
+}
+.audit-fold-warn {
+  color: var(--gold);
+}
+.audit-fold-detail {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+  margin-left: auto;
+}
+.audit-fold-body {
+  padding: 0 0.8rem 0.7rem;
+}
+/* A fold inside a fold is quieter, so the nesting reads as nesting. */
+.audit-fold .audit-fold {
+  background: none;
+  margin: 0.45rem 0 0;
+}
+
+/* ---------------------------------------------------------------------------
+   One raider's report, open under their row.
+
+   This replaced a side drawer with three nested folds: reading why one number
+   was low took four clicks. Everything is on screen now and the page scrolls.
+   ------------------------------------------------------------------------- */
+.audit-raider-row.audit-raider-open > td {
+  border-bottom-color: transparent;
+}
+.audit-detail-row > td {
+  padding: 0 0 1rem;
+  background: var(--surface);
+}
+.audit-report {
+  display: grid;
+  gap: 0.55rem;
+  padding: 0.85rem 1rem 1rem;
+  border-left: 3px solid var(--accent);
+  border-radius: 0 var(--radius) var(--radius) 0;
+  background: var(--surface-2);
+}
+.audit-report-score {
+  margin: 0;
+}
+.audit-report-title {
+  margin: 0.35rem 0 0;
+  font-size: 0.95rem;
+}
+.audit-report-line {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* The three scored slots, each with the fights it did not earn its points at. */
+.audit-slots {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.4rem;
+}
+.audit-slot {
+  display: grid;
+  gap: 0.15rem;
+}
+.audit-slot-head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+.audit-slot-label {
+  font-weight: 600;
+}
+.audit-slot-short .audit-slot-label {
+  color: var(--gold);
+}
+.audit-slot-miss,
+.audit-slot-none {
+  /* Lines up under the label, past the mark, so the fights read as the slot's own. */
+  margin: 0 0 0 1.75rem;
+  overflow-wrap: anywhere;
+}
+
+/* A mark is a button so a tap can say what it means: on a phone there is no hover. */
+.audit-mark {
+  display: inline-flex;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  line-height: 0;
+}
+.audit-marks {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  flex-wrap: wrap;
+}
+.audit-mark svg {
+  width: 1em;
+  height: 1em;
+  vertical-align: -0.125em;
+}
+.audit-mark-yes {
+  color: var(--success);
+}
+/* There, but not for full marks: a warning, not a failure. */
+.audit-mark-part {
+  color: var(--gold);
+}
+.audit-mark-no {
+  color: var(--danger);
+}
+
+/* One chip per fight, because a boss's name can hold a comma. */
+.audit-fights {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  vertical-align: top;
+}
+.audit-fight {
+  padding: 0.05rem 0.4rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  font-size: 0.85em;
+  white-space: nowrap;
+}
+.audit-fights-all {
+  font-style: italic;
+}
+
+/* A score that drills in. The underline is always there, so hovering moves nothing. */
+.audit-cell-button,
+.audit-cell-link {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+  border-bottom: 1px dotted var(--border);
+}
+.audit-cell-button:hover,
+.audit-cell-link:hover {
+  color: var(--accent);
+}
+.audit-item-id {
+  display: block;
+  font-size: 0.85em;
+  overflow-wrap: anywhere;
+}
+
+/* What the log said about the night, in full. */
+.audit-facts {
+  display: grid;
+  grid-template-columns: minmax(0, 10rem) minmax(0, 1fr);
+  gap: 0.3rem 0.8rem;
+  margin: 0 0 0.6rem;
+}
+.audit-facts dt {
+  color: var(--muted);
+}
+.audit-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Trends: one fold per raider, never a column per night. */
+.audit-trends {
+  display: grid;
+  gap: 0.5rem;
+}
+.audit-trend-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
+}
+.audit-trend-figures {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+.audit-trend-nights {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.4rem;
+}
+.audit-trend-nights li {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+}
+.audit-trend-night-link {
+  font-weight: 600;
+}
+.audit-change {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+}
+.audit-change svg {
+  width: 1em;
+  height: 1em;
+}
+.audit-change-up {
+  color: var(--success);
+}
+.audit-change-down {
+  color: var(--danger);
+}
+
+@media (max-width: 720px) {
+  /* The detail drops under the title rather than squeezing beside it. */
+  .audit-fold-detail {
+    margin-left: 1.4rem;
+  }
+  .audit-facts {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+  .audit-facts dd {
+    margin-bottom: 0.45rem;
+  }
+  .audit-trend-nights li {
+    justify-content: flex-start;
+  }
+}
+
+.audit-raider-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
+}
+.audit-raider-name .audit-fold-chevron svg {
+  transform: none;
+}
+.audit-raider-name[aria-expanded='true'] .audit-fold-chevron svg {
+  transform: rotate(90deg);
+}
+
+@media (max-width: 720px) {
+  /* In card mode every row is its own card; the report has to read as part of the
+     raider's card above it, not as a stray one below. */
+  .audit-raiders-table .audit-raider-open {
+    margin-bottom: 0;
+    border-bottom-left-radius: 0;
+    border-bottom-right-radius: 0;
+  }
+  .audit-raiders-table .audit-detail-row {
+    margin-top: 0;
+    padding: 0 0 0.6rem;
+    border-top: 0;
+    border-top-left-radius: 0;
+    border-top-right-radius: 0;
+  }
+  /* Card mode turns every cell into a right-aligned flex row. The report is not a cell of
+     values, it is a panel, so it steps out of that — its own tables keep card mode. */
+  .audit-detail-row > td {
+    display: block;
+    padding: 0;
+    text-align: left;
+  }
+  .audit-report {
+    padding: 0.6rem 0.7rem 0.7rem;
+  }
+  .audit-slot-miss,
+  .audit-slot-none {
+    margin-left: 0;
+  }
+}

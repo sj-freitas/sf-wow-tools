@@ -1,7 +1,7 @@
 import type { Role, SignupAssignmentScope, SignupStatus } from '@prisma/client';
 import type { APIEmbed, APIEmbedField } from 'discord-api-types/v10';
 import type { RichMessage } from '../discord/discord-bot.service';
-import { renderLine, type AssignmentLine } from './assignment-lines';
+import { renderLines, type AssignmentLine, type Marker } from './assignment-lines';
 import { PREFIX, compactId, customId } from './signup-ids';
 import { groupLabel, type EventKindConfig } from './event-kinds';
 import { ROLE_CATEGORIES, ROLE_EMOJI, STATUS_CATEGORIES } from './signup-rules';
@@ -474,28 +474,34 @@ export interface AssignmentView {
 }
 
 /**
- * An assignment's heading: the boss's or raid's name ("### Kathris the Haunted"), or the title for
- * everyone's ("### Totems"). The title of a boss's assignment ("Interrupts, curses") isn't said:
- * the lines say it (Sérgio, 2026-12-16: less verbose).
+ * An assignment's heading: the boss's or raid's name ("## Kathris the Haunted"), or the title for
+ * everyone's ("## Totems"). The title of a boss's assignment ("Interrupts, curses") isn't said:
+ * the lines say it (Sérgio, 2026-12-16: less verbose). It is a `##` since 2026-12-21, so the
+ * categories under it can be `###`.
  */
 export function assignmentHeading(
   assignment: Pick<AssignmentView, 'scope' | 'scopeLabel' | 'title'>,
 ): string {
   const label = assignment.scopeLabel.trim();
-  return assignment.scope === 'GLOBAL' || label === '' ? `### ${assignment.title}` : `### ${label}`;
+  return assignment.scope === 'GLOBAL' || label === '' ? `## ${assignment.title}` : `## ${label}`;
 }
 
 /**
  * An assignment as a plain message (so its images, such as a map, can sit under it): a heading,
- * one line per task ("**Dispel Curse:** <@1> <@2>"), then the notes (Markdown, Discord only).
- * Each player is their Discord user tag, and no emojis (Sérgio, 2026-12-16). The tags ping only
- * when the assignment says so (`mentions`); otherwise they are just names. In a split event the
- * heading says whose team it is for ("### Totems · Team 2").
+ * its lines, then the notes (Markdown, Discord only). A plain line reads "**Dispel Curse:** <@1>
+ * <@2>"; lines that carry a category and a subject read as sentences under a `###` heading
+ * (Sérgio, 2026-12-21). Each player is their Discord user tag, and the tags ping only when the
+ * assignment says so (`mentions`); otherwise they are just names. In a split event the heading
+ * says whose team it is for ("## Totems · Team 2").
+ *
+ * `markerText` writes a raid marker in front of a sentence's subject: the guild's own emoji
+ * (`ClassEmojiService.markersFor`). Left out, nothing is written for one.
  */
 export function renderAssignmentMessage(
   assignment: AssignmentView,
   entries: readonly EntryView[],
   team: SetupTeam = { number: 1, count: 1 },
+  markerText: (marker: Marker) => string = () => '',
 ): RichMessage {
   const byId = new Map(entries.map((entry) => [entry.id, entry]));
   const tagged = new Set<string>();
@@ -505,9 +511,7 @@ export function renderAssignmentMessage(
     tagged.add(entry.discordUserId);
     return `<@${entry.discordUserId}>`;
   };
-  const lines = assignment.lines
-    .map((line) => renderLine(line, personOf))
-    .filter((line): line is string => line !== null);
+  const lines = renderLines(assignment.lines, personOf, markerText);
   const heading =
     assignmentHeading(assignment) + (team.count > 1 ? ` · ${teamLabel(team.number)}` : '');
   const notes = assignment.notes?.trim() ?? '';

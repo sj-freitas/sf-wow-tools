@@ -123,11 +123,21 @@ An algorithm sorts every buff into one of these. They need different answers:
    version is the fallback. We don't know who learned a book unless the addon reports it
    (`IsSpellKnown(<id>)`).
 2. **By class for the raid**: Greater Blessings. Already done: Suggest (`blessingPlan.ts`).
+   **Hunters follow the role they signed up as** (Sérgio, 2026-12-21: "Hunters get wisdom if
+   ranged but might if melee"): a hunter as ranged DPS wants Wisdom first, as the class list
+   already says; one as melee DPS wants **Might** first — a role exception in `blessingRules.ts`,
+   like the Retribution paladin's and the feral druid's.
 3. **Being there, in range**: the raid totems, resistance auras, Battle Shout, Trueshot Aura,
    Leader of the Pack, Moonkin, Aspect of the Wild. Nothing is cast on anyone, so groups don't
    matter, but distance does. Decide **which shaman owns which raid totem** (one each:
    Strength of Earth, Windfury, Grace of Air, plus a resistance totem when a fight needs one) and
-   which paladin runs a resistance aura. The melee totems (Windfury, Strength of Earth, Grace of
+   which paladin runs a resistance aura. **Which auras the raid runs** (Sérgio,
+   2026-12-21: "Auras: Armor Aura and Resistance Aura (Nature if Hyjal or Shadow)"): the **Armor
+   aura** (Devotion) and one **Resistance Aura** — and since no paladin aura covers nature, in
+   Hyjal that resistance is the shaman's Nature Resistance Totem and the hunters' Aspect of the
+   Wild, while elsewhere it is **Shadow** Resistance Aura. A boss can say it again as a reminder
+   on its assignment (Sylvestris: "Armor & Nature"; Anara: "Armor & Shadow Aura" — the
+   forever-raid-bosses skill). The melee totems (Windfury, Strength of Earth, Grace of
    Air, Flametongue) belong to a shaman standing with the melee, 30 yd being the reach. A shaman
    who owns no raid totem in an element has that slot free for their own group.
 4. **Per group**: everything that reaches only the party, so it follows how the groups are sorted

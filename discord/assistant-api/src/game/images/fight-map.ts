@@ -1,100 +1,121 @@
-import { drawImage, fillRoundedRect, newMask, paint, strokePolyline } from './draw';
+import { newMask, paint } from './draw';
 import { blankBitmap, decodePng, encodePng, type Bitmap } from './png';
-import { layOut, plainCapitals, textWidth } from './stroke-font';
+import { fillText, textWidth, type TextAlign } from './text';
 
 /**
- * A fight's map with a name written on each spot: the picture Autosort puts under a boss's
- * assignment in Discord (`map` in `raid-scripts/scripts.ts`). The map itself ships with the
- * version (`src/game/<version>/maps/`), and the raid's config says where the spots are, in the
- * map's own pixels. The drawing is all ours (`png.ts`, `draw.ts`, `stroke-font.ts`), so this runs
- * the same on a laptop and in the container, with nothing to install.
+ * A fight's map with names written on it: the picture Autosort puts under a boss's assignment in
+ * Discord (`map` in `raid-scripts/scripts.ts`). The map itself ships with the version
+ * (`src/game/<version>/maps/`), and the raid's config says where the spots are, in the map's own
+ * pixels.
+ *
+ * **The base image carries everything but the names** (Sérgio, 2026-12-21): its raid markers,
+ * its role icons and the boss names are drawn into the picture already, so all this does is
+ * write names at the spots the art leaves for them. No plates, no icons, no outlines — plain
+ * bold text, the way his slides have it.
+ *
+ * The drawing is all ours (`png.ts`, `draw.ts`, `text.ts`, `truetype.ts`), so this runs the same
+ * on a laptop and in the container, with nothing to install.
  */
 
-/** A name to write on the map, and where. */
-export interface MapLabel {
-  /** Where its plate is centred, in the map's own pixels. */
+/** A place on the picture, and the names written there. */
+export interface MapSpot {
+  /** Where the names line up, in the map's own pixels. */
   x: number;
+  /** The baseline of the first name; the rest follow underneath. */
   y: number;
-  /** Who is on the spot, as it is written ("Shivan Darkwhisp"); drawn in capitals. */
-  name: string;
-  /** Its raid marker's icon, as a PNG, drawn before the name. A marker without one is left off. */
-  markerIcon?: Buffer;
+  /** Who is on the spot, as it is written ("Shivan Darkwhisp"), one under the other. */
+  names: readonly string[];
+  /** Whether `x` is the text's left edge, its right edge or its middle. Left unless said. */
+  align?: TextAlign;
+  /**
+   * How much room the spot has, in pixels. A name wider than this is written smaller so it still
+   * fits: character names are not all as short as the examples, and the base image's icons sit
+   * right next to the text. Left out, it is how far the spot is from the picture's near edge, so
+   * a name can never run off it.
+   */
+  room?: number;
 }
 
 export interface FightMapOptions {
   /** The map to draw on, as a PNG. */
   base: Buffer | Bitmap;
-  labels: readonly MapLabel[];
-  /** The height of a capital letter, in the map's pixels. */
+  spots: readonly MapSpot[];
+  /** The em size of the names, in the map's pixels: capitals come out about 0.72 of it. */
   size?: number;
+  /** Dark text for a light picture (Minderel's snow), light for a dark one. */
+  ink?: MapInk;
 }
 
-/** Discord shows an image about this wide in the message, which is what the sizes below suit. */
-const PLATE = {
-  /** Room around the text inside a plate. */
-  padding: 11,
-  radius: 9,
-  /** Between the marker's icon and the name. */
-  gap: 9,
-  /** How black the plate is. */
-  alpha: 0.66,
-} as const;
+/** Which colour the names are written in. The picture decides: the raid's config says which. */
+export type MapInk = 'light' | 'dark';
 
-const WHITE: readonly [number, number, number] = [250, 250, 250];
-const BLACK: readonly [number, number, number] = [8, 10, 14];
+const INK: Record<MapInk, readonly [number, number, number]> = {
+  light: [255, 255, 255],
+  dark: [0, 0, 0],
+};
 
-/** The cap height a map's names are drawn at unless the raid says otherwise. */
-export const DEFAULT_LABEL_SIZE = 30;
+/** The em size a map's names are drawn at unless the raid says otherwise. */
+export const DEFAULT_LABEL_SIZE = 28;
+
+/** How far apart stacked names sit, as a share of the em size (measured off his slides). */
+const LINE_HEIGHT = 1.29;
+
+/** However long the name, it is never written smaller than this share of the spot's size. */
+const MIN_SHRINK = 0.6;
+
+/** Room left between a name and the edge of the picture when the spot doesn't say. */
+const EDGE = 6;
 
 /**
- * The map as a PNG, with each label on its spot: a dark plate with rounded corners, the raid
- * marker's icon if it has one, and the name in capitals. A plate is centred on its spot and
- * nudged back inside the picture if it would hang over an edge, so a spot near the bottom still
- * reads. A marker the version has no icon for is left off the picture rather than spelled out:
- * the word on its own says nothing on a map (Sérgio, 2026-12-20).
+ * The map as a PNG, with each spot's names written on it. Everything is written into one
+ * coverage mask and painted once, so two names that touch don't darken where they overlap. A
+ * name that would run off the picture is simply clipped: the raid's config picks spots that fit,
+ * and `align` is there so a spot near a margin can grow the other way.
  */
-export function drawFightMap({ base, labels, size = DEFAULT_LABEL_SIZE }: FightMapOptions): Buffer {
+export function drawFightMap({
+  base,
+  spots,
+  size = DEFAULT_LABEL_SIZE,
+  ink = 'light',
+}: FightMapOptions): Buffer {
   const image = Buffer.isBuffer(base) ? decodePng(base) : copyOf(base);
-  for (const label of labels) {
-    const name = plainCapitals(label.name);
-    const icon = label.markerIcon ? decodePng(label.markerIcon) : null;
-    const iconSize = icon ? Math.round(size * 1.25) : 0;
-    const nameWidth = textWidth(name, size);
-    const inner = nameWidth + (icon ? iconSize + PLATE.gap : 0);
-    const width = inner + PLATE.padding * 2;
-    // Room under the baseline for the letters that drop below it (Q, the comma).
-    const height = Math.round(size * 1.12) + PLATE.padding * 2;
-    const left = place(label.x - width / 2, width, image.width);
-    const top = place(label.y - height / 2, height, image.height);
+  const mask = newMask(image.width, image.height);
+  let wrote = false;
 
-    const plate = newMask(image.width, image.height);
-    fillRoundedRect(plate, left, top, width, height, PLATE.radius);
-    paint(image, plate, { colour: BLACK, alpha: PLATE.alpha });
-
-    if (icon) {
-      drawImage(
-        image,
-        icon,
-        left + PLATE.padding,
-        top + (height - iconSize) / 2,
-        iconSize,
-        iconSize,
-      );
-    }
-    const text = newMask(image.width, image.height);
-    const baseline = top + PLATE.padding + size;
-    const textLeft = left + PLATE.padding + (icon ? iconSize + PLATE.gap : 0);
-    for (const stroke of layOut(name, textLeft, baseline, size).strokes) {
-      strokePolyline(text, stroke, Math.max(2, size * 0.105));
-    }
-    paint(image, text, { colour: WHITE });
+  for (const spot of spots) {
+    const align = spot.align ?? 'left';
+    const room = spot.room ?? roomTo(spot.x, align, image.width);
+    spot.names
+      .map((name) => name.trim())
+      .filter((name) => name !== '')
+      .forEach((name, row) => {
+        const baseline = spot.y + row * size * LINE_HEIGHT;
+        fillText(mask, name, spot.x, baseline, fitted(name, size, room), align);
+        wrote = true;
+      });
   }
+  if (wrote) paint(image, mask, { colour: INK[ink] });
   return encodePng(image);
 }
 
-/** Keeps a plate inside the picture: nudged in when it would hang over an edge. */
-const place = (at: number, length: number, limit: number): number =>
-  Math.round(Math.max(4, Math.min(at, limit - length - 4)));
+/**
+ * The size a name is written at: the spot's size, or as much smaller as it takes to fit the room
+ * it has — down to {@link MIN_SHRINK} of it, past which a very long name is left to overrun
+ * rather than shrink to nothing.
+ */
+function fitted(name: string, size: number, room: number): number {
+  if (room <= 0) return size;
+  const width = textWidth(name, size);
+  return width <= room ? size : Math.max(size * MIN_SHRINK, (size * room) / width);
+}
+
+/** How far a spot is from the edge its text grows towards. */
+const roomTo = (x: number, align: TextAlign, width: number): number =>
+  align === 'left'
+    ? width - x - EDGE
+    : align === 'right'
+      ? x - EDGE
+      : 2 * Math.min(x, width - x) - EDGE;
 
 const copyOf = (bitmap: Bitmap): Bitmap => {
   const copy = blankBitmap(bitmap.width, bitmap.height);

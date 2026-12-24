@@ -28,6 +28,9 @@
       lines = {
         "[Ragnaros] Tank {skull}: Wwolf Test, On The Bench",
       },
+      marks = {
+        { name = "Ragnaros", mark = "skull" },
+      },
     },
   },
 }

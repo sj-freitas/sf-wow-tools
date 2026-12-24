@@ -8,6 +8,14 @@ file says what it says and nothing more.
 
 ## How it fits together
 
+**A boss fought more than one way.** A boss can carry `strategies`: each a `name` and its own
+`assignments`, the **first being the default**. What every way has in common stays in the boss's
+own `assignments`, which run after the strategy's. Autosort writes the default; the assignment
+remembers which way it was written for (`SignupAssignment.strategy`), the backoffice offers the
+others on it, and picking one writes that boss's assignment again and draws its picture
+(`applyStrategy`). A later Autosort run keeps the way that was picked. Only the Council of Thorns
+has two so far: "4 tanks" and "3 tanks" (Sérgio, 2026-12-21).
+
 1. **A raid is a file**: `src/game/<version>/raids/<raid>.ts`, `defineRaid({...})`, listed in the
    version's `raids` (`config.ts`). It has a `name`, `aliases` (how an event's location may say
    it), `resistances` (the schools it wants resisted, forever-buffs skill), and its `bosses` in
@@ -40,20 +48,51 @@ file says what it says and nothing more.
 
 | Script       | Options                                                                                                   | Writes                                                                                                                                                                                                                                                                                                    |
 | ------------ | --------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `cures`      | `type`: curse, poison, disease or magic; `debuff`: its name; `count` (2, at most 3)                       | Where the version has a totem for it (`cureTotems`: poison), each group's first of that class drops it, on one line: "Poison Cleansing Totem: Ann, Bo". For the groups without one, or with no totem, `count` from the version's `cures` (`pickCurers`), on one line, no groups: "Dispel Curse: Ann, Bo". |
+| `cures`      | `type`: curse, poison, disease or magic; `debuff`: its name; `count` (2, at most 3); `who`: this boss's own order | Where the version has a totem for it (`cureTotems`: poison), each group's first of that class drops it, on one line: "Poison Cleansing Totem: Ann, Bo". For the groups without one, or with no totem, `count` from the version's `cures` (`pickCurers`), on one line, no groups: "Dispel Curse: Ann, Bo". |
 | `interrupts` | `target`: what to interrupt; `count` (1)                                                                  | `count` from the version's `interrupts`, best first, on one line: "Interrupt (Shriek): Ann, Bo".                                                                                                                                                                                                          |
 | `task`       | `task`: the job's name; `count` (1); `roles` (ranged, then melee DPS); `classes` (any); `on`: 'main tank' | `count` players of those roles (and classes), on one line: "Spot (Horrors): Ann, Bo". With `on`, the main tank (the first tank) is the line's target: "Fear Ward Ann: Bo, Cy".                                                                                                                            |
 | `tanks`      | `targets`: up to 8 names                                                                                  | A tank per target, in order, the first being the main tank: "Tank Onyxia: Ann". Then DPS whose character tanks (a flex, noted). No markers: they tag bosses only (Sérgio, 2026-12-16).                                                                                                                    |
-| `map`        | `image`: a file in the version's `maps/`; `spots`: up to 8 `{ target, x, y, marker? }`; `size`; `inGame`  | A tank per spot, as `tanks` picks them, and **the fight's map with their names drawn on it**, under the post in Discord: "Tank Baelin Ashleaf Diamond: Ann". A spot's marker tags its tank, which is the one place a marker isn't a boss's. The lines are Discord's alone unless `inGame`.                |
+| `map`        | `image`: a file in the version's `maps/`; `spots`: up to 16 (below); `size`; `ink`; `inGame`  | A line and a place on the picture per spot, and **the fight's map with the names written on it**, under the post in Discord. A spot with no `want` is a **tank spot**, filled by the raid's tanks in the order the spots are written; one with `want` takes `count` players of the kinds it names, best first. A spot's marker tags its line, which is the one place a marker isn't a boss's. The lines are Discord's alone unless `inGame`.                |
 | `sides`      | `odd`, `even`: each `{ side, marker }`                                                                    | Where the groups stand, a line per side naming groups, not players: "Groups 1, 3, 5, 7: left {star}" (Onyxia). Only the groups someone is in.                                                                                                                                                             |
+| `reminder`   | `says`: what to remind the raid of; `about` ("Resistances"); `inGame`                                     | One line that names nobody: "**Resistances: Armor Aura and Shadow Resistance Aura**". Discord's alone unless `inGame`. Nobody is used up by it.                                                                                                                                                             |
 | `tank-swap`  | `on`: what forces the swap                                                                                | "Tank first" for the first tank, "Taunt after each `on`" for the second. No raid uses it now.                                                                                                                                                                                                             |
 
 **A picture, and lines Discord keeps to itself.** A script can ask for a map as well as lines
-(`maps` in its output, `PlannedMap`): which of the version's maps, and a name and raid marker for
-each spot on it, in the map's own pixels. The plan is plain data; `map-drawing.ts` turns it into a
-PNG from the version's `maps/` folder (`../maps.ts`) and its marker icons, with nothing but
-Node's zlib behind it (`../images/`: a PNG reader and writer, a stroke font, a few drawing
-helpers). Autosort hangs the picture on the assignment as an image it owns (`generated` on
+(`maps` in its output, `PlannedMap`): which of the version's maps, and the names on each spot of
+it, in the map's own pixels. The plan is plain data; `map-drawing.ts` turns it into a PNG from the
+version's `maps/` folder (`../maps.ts`), with nothing but Node's zlib behind it (`../images/`: a
+PNG reader and writer, a TrueType reader, a text filler and a few drawing helpers).
+
+**The base image carries everything but the names** (Sérgio, 2026-12-21): the raid markers, the
+role icons and the boss names are drawn into the picture already, so the API writes only who is
+on each spot, in Liberation Sans Bold (`images/fonts/`, SIL OFL 1.1). A spot says whether its
+point is the name's left edge, right edge or middle (`align`), how much `room` it has before it
+would run into the art (a longer name is written smaller), and it can hold several names, one
+under the other. `ink` is the colour: light on a dark picture, dark on a light one.
+
+**A spot of a `map`**, in full:
+
+| Option | What it is |
+| --- | --- |
+| `target` | What the line is about: "Baelin Ashleaf" |
+| `x`, `y`, `align`, `room` | Where the names go on the picture; `y` is the first one's baseline |
+| `marker`, `markers` | The line's raid marker; `markers` for a spot that covers two bosses |
+| `marks` | The mobs those markers go on **in game**, by the name the game gives them: Raid Sort puts them there when the message is posted (`addonExport.ts` carries them) |
+| `category` | The `###` heading its line sits under in Discord ("Tank assignments") |
+| `subject`, `verb` | How it reads there: "**Baelin** tanked by @a". Without a `verb` the line stays plain |
+| `task` | What the line says in game and in the backoffice; "Tank `<target>`" when left out |
+| `count` | How many names, 1 by default |
+| `want` | Who stands there, best first: `{ class, role, attribute }` or a class's name. Left out, it is a tank spot |
+| `prefer` | On a tank spot, which tank it would rather have, best first (Mave a warrior) |
+| `shared` | A place, not a job: whoever is written here can still be given one on this boss |
+| `split` | Spots named the same divide one pool between them, as evenly as it allows (Minderel's ranged) |
+
+**How the lines read in Discord** (Sérgio, 2026-12-21): a line with a `category` goes under a
+`###` heading, and lines next to each other with the same category and subject become **one
+sentence** — "{diamond} **Baelin** tanked by @a healed by @b." So a job keeps its own line, its
+own players, its own place on the picture and its own line in the raid warning; only Discord
+joins them up (`signup/assignment-lines.ts`, `renderLines`). A line with neither reads as it
+always did, "**Dispel Curse:** @a @b". Autosort hangs the picture on the assignment as an image it owns (`generated` on
 `signup_images`), **drawn once and then left alone** (Sérgio, 2026-12-20): a later run keeps the
 picture that is there, whoever is in the groups by then, so a sign-off changes the lines but not
 the picture. **Redraw map** on the assignment draws it again (`POST
@@ -72,6 +111,9 @@ file keeps it as a comment.
 `cures` picks with `pickCurers`, by role first (Sérgio, 2026-12-16): healers, then ranged DPS,
 then melee DPS, then tanks; within a role, by the first entry of the version's list a player
 matches (a class, or a class as a role: a Boomkin is a Druid as RANGED_DPS), then group order.
+**A boss can give its own order** with `who`, which replaces the version's list, is not sorted by
+role first, and drops no totem — Sylvestris Dusksong and Elder Minderel want mages before druids
+(Sérgio, 2026-12-21), which the raid-wide order doesn't.
 `interrupts` picks with `pickBy`: by that list, then healers, then group order, and never a tank.
 The lists are in Forever's `config.ts`, and the skill says why.
 

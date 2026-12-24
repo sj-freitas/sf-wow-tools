@@ -66,4 +66,12 @@ export const ROLE_EXCEPTIONS: readonly RoleException[] = [
     wants: 'might',
     why: 'a feral druid fights in form, where Might is worth more than Wisdom',
   },
+  {
+    // Sérgio, 2026-12-21: "Hunters get wisdom if ranged but might if melee."
+    label: 'Melee hunters',
+    className: 'HUNTER',
+    roles: ['MELEE_DPS'],
+    wants: 'might',
+    why: 'a hunter in melee swings a weapon, so Might comes before Wisdom',
+  },
 ];

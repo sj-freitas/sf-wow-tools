@@ -3,8 +3,15 @@ import { describe, it } from 'node:test';
 import type { Role } from '@prisma/client';
 import type { RaidConfig } from '../game-config';
 import { getGame } from '../games';
-import { bossHasMap, mapsFromNames, planRaidAssignments, raidOf } from './raid-assignments';
-import type { RaidPlayer } from './scripts';
+import {
+  bossHasMap,
+  defaultStrategy,
+  mapsFromNames,
+  planRaidAssignments,
+  raidOf,
+  strategiesOf,
+} from './raid-assignments';
+import { pickCurers, type RaidPlayer } from './scripts';
 
 const RAIDS: RaidConfig[] = [
   { name: 'Barrow Deeps', aliases: ['Barrow'] },
@@ -193,11 +200,37 @@ describe("Forever's raids", () => {
   const tasks = (assignment: { lines: { entryIds: string[]; task: string }[] }) =>
     assignment.lines.map((line) => `${line.entryIds.join(', ')} ${line.task}`);
 
+  // Sérgio, 2026-12-24: "give melee DPS and Tank Druids the least amount of priority" for the
+  // debuffs druids remove. A Resto druid and a Boomkin keep theirs, so within melee a paladin and
+  // a shaman come first, and within the tanks a paladin does.
+  it('leaves melee and tank druids last for what druids remove', () => {
+    const who = [
+      member('Feral', 'Druid', 'MELEE_DPS', 1),
+      member('Bear', 'Druid', 'TANK', 1),
+      member('Pally', 'Paladin', 'MELEE_DPS', 1),
+      member('Shammy', 'Shaman', 'MELEE_DPS', 1),
+      member('ProtPally', 'Paladin', 'TANK', 1),
+      member('Resto', 'Druid', 'HEALER', 1),
+      member('Boomkin', 'Druid', 'RANGED_DPS', 1),
+    ];
+    assert.deepEqual(
+      pickCurers(who, forever.cures?.poison ?? []).map((player) => player.name),
+      ['Resto', 'Boomkin', 'Pally', 'Shammy', 'Feral', 'ProtPally', 'Bear'],
+    );
+    // Only druids remove a curse here, so the role order alone keeps the feral and the bear last.
+    assert.deepEqual(
+      pickCurers(who, forever.cures?.curse ?? []).map((player) => player.name),
+      ['Resto', 'Boomkin', 'Feral', 'Bear'],
+    );
+  });
+
   it("plan every Hyjal boss with assignments, in Sérgio's order: two per dispel, healers first", () => {
     const plan = planRaidAssignments(raidOf(forever.raids, 'Hyjal')!, twenty(), rules);
-    // This twenty has two tanks, and the Council wants four.
+    // This twenty has two tanks, and the Council wants four. It also has no melee paladin,
+    // which is the only one Anara's dedicated dispeller may be (Sérgio, 2026-12-21).
     assert.deepEqual(plan.notes, [
-      'Council of Thorns: Nobody to tank Lady Starsong and Elder Sendariel.',
+      'Anara Chillwind: Nobody in the groups removes Lunar and Umbral Fire (magic).',
+      'Council of Thorns: Nobody to tank Mave Whisperwind and Lady Starsong.',
     ]);
     assert.deepEqual(
       plan.assignments.map((a) => [a.scopeLabel, a.marker, ...tasks(a)]),
@@ -212,22 +245,55 @@ describe("Forever's raids", () => {
         ],
         ['Ancient of Decay', 'SKULL', 'id-Priest7, id-Paladin2 Dispel Disease'],
         ['Time-Lost Battalion', 'CROSS', 'id-Priest7, id-Paladin2 Dispel Magic'],
-        ['Sylvestris Dusksong', 'CIRCLE', 'id-Druid11, id-Druid16 Dispel Curse'],
+        [
+          'Sylvestris Dusksong',
+          'CIRCLE',
+          // This boss wants mages first, which the raid-wide curse order doesn't.
+          'id-Mage13, id-Mage14 Dispel Curse',
+          ' Resistances: Armor Aura, and Nature resistance from the shaman’s totem and the hunters',
+        ],
         [
           'Anara Chillwind',
           'MOON',
-          // The tanks' dispeller is dedicated: the marks go to the others.
-          'id-Priest7 Dispel Magic (Lunar and Umbral Fire)',
-          'id-Paladin2, id-Priest18 Dispel Magic (Lunar and Umbral Mark)',
+          // The tanks' dedicated dispeller is a melee paladin, and this twenty has none, so only
+          // the marks are dispelled (and the debuff isn't said, there being one line).
+          'id-Paladin2, id-Priest7 Dispel Magic',
+          ' Resistances: Armor Aura and Shadow Resistance Aura',
         ],
-        ['Elder Minderel', 'STAR', 'id-Druid11, id-Druid16 Dispel Curse'],
+        [
+          'Elder Minderel',
+          'STAR',
+          'id-Warrior1 Tank Skull',
+          'id-Druid6 Tank Cross',
+          // Standing on Star or Circle is a place, not a job: the decursers are still free.
+          'id-Hunter10, id-Shaman12, id-Mage13, id-Mage14 Spread Star',
+          'id-Hunter15, id-Druid16, id-Priest18, id-Warlock19 Spread Circle',
+          // Mages first here too, then the two he named no debuff for.
+          'id-Mage13, id-Mage14 Dispel Curse',
+          'id-Paladin2, id-Priest7 Dispel Magic',
+          'id-Druid16, id-Druid11 Dispel Poison',
+        ],
         [
           'Council of Thorns',
           null,
+          // A council member at a time: its tank, then its healer, then its own job.
           'id-Warrior1 Tank Baelin Ashleaf',
-          'id-Druid6 Tank Mave Whisperwind',
-          'id-Priest7, id-Paladin2 Dispel Magic',
+          'id-Paladin2 Heal Baelin Ashleaf',
+          'id-Hunter10 Tranquilizing Shot Baelin Ashleaf',
+          'id-Druid6 Tank Elder Sendariel',
+          'id-Shaman3 Heal Elder Sendariel',
+          'id-Shaman17 Heal Mave Whisperwind',
+          'id-Rogue4 Interrupt (Tranquility) Mave Whisperwind',
+          'id-Priest7 Heal Lady Starsong',
+          'id-Priest18 Dispel Magic',
           'id-Shaman3, id-Shaman8, id-Shaman12, id-Shaman17 Poison Cleansing Totem',
+        ],
+        [
+          'Nythus the Dreambound',
+          null,
+          'id-Warrior1, id-Druid6 Tank Nythus the Dreambound',
+          'id-Warlock19 Soak Diamond',
+          'id-Warlock20 Soak Square',
         ],
         [
           'The Wild King',
@@ -236,10 +302,11 @@ describe("Forever's raids", () => {
         ],
       ],
     );
-    // Two at most, never by group — the Poison Cleansing Totem aside, which is one a group.
+    // Two at most, never by group — the Poison Cleansing Totem aside, which is one a group, and
+    // the places on a map, which hold as many as the picture has room for.
     for (const assignment of plan.assignments) {
       for (const line of assignment.lines) {
-        if (line.task === 'Poison Cleansing Totem') continue;
+        if (line.task === 'Poison Cleansing Totem' || line.task.startsWith('Spread ')) continue;
         assert.ok(line.entryIds.length <= 2, line.task);
         assert.doesNotMatch(line.task, /group/);
       }
@@ -258,34 +325,61 @@ describe("Forever's raids", () => {
       member(name, 'Warrior', 'TANK', i + 1),
     );
     const thorns = council(tanks);
-    // The spots in the raid's order: Baelin first, so the raid's first tank holds the buster.
+    // The tank spots in the raid's order, which is his order of tankiest first (2026-12-21):
+    // Baelin, Sendariel, Mave, Starsong. So the raid's first tank holds the buster.
+    const tanked = thorns.lines.filter((line) => line.task.startsWith('Tank '));
     assert.deepEqual(
-      thorns.lines.slice(0, 4).map((line) => [line.task, line.target, line.entryIds[0]]),
-      [
-        ['Tank Baelin Ashleaf', { kind: 'marker', marker: 'DIAMOND' }, 'id-Beef'],
-        ['Tank Mave Whisperwind', { kind: 'marker', marker: 'CIRCLE' }, 'id-Second'],
-        ['Tank Lady Starsong', { kind: 'marker', marker: 'STAR' }, 'id-Third'],
-        ['Tank Elder Sendariel', { kind: 'marker', marker: 'TRIANGLE' }, 'id-Fourth'],
-      ],
-    );
-    // Discord's alone: the picture says it, so the raid warning doesn't repeat it.
-    assert.ok(thorns.lines.slice(0, 4).every((line) => line.discordOnly === true));
-    assert.ok(thorns.lines.slice(4).every((line) => line.discordOnly === undefined));
-    assert.deepEqual(
-      thorns.maps.map((map) => [map.image, map.size, map.labels]),
+      tanked.map((line) => [line.task, line.target, line.entryIds[0], line.subject, line.verb]),
       [
         [
-          'council-of-thorns.png',
-          24,
-          [
-            { x: 383, y: 512, name: 'Beef', marker: 'DIAMOND' },
-            { x: 548, y: 190, name: 'Second', marker: 'CIRCLE' },
-            { x: 930, y: 148, name: 'Third', marker: 'STAR' },
-            { x: 825, y: 655, name: 'Fourth', marker: 'TRIANGLE' },
-          ],
+          'Tank Baelin Ashleaf',
+          { kind: 'marker', marker: 'DIAMOND' },
+          'id-Beef',
+          'Baelin',
+          'tanked by',
+        ],
+        [
+          'Tank Elder Sendariel',
+          { kind: 'marker', marker: 'TRIANGLE' },
+          'id-Second',
+          'Sendariel',
+          'tanked by',
+        ],
+        [
+          'Tank Mave Whisperwind',
+          { kind: 'marker', marker: 'CIRCLE' },
+          'id-Third',
+          'Mave',
+          'tanked by',
+        ],
+        [
+          'Tank Lady Starsong',
+          { kind: 'marker', marker: 'STAR' },
+          'id-Fourth',
+          'Starsong',
+          'tanked by',
         ],
       ],
     );
+    // Every line of the picture is under one heading in Discord.
+    assert.ok(tanked.every((line) => line.category === 'Tank assignments'));
+    // Said in game as well as in Discord (Sérgio, 2026-12-21): each council member's sentence is
+    // its own raid warning, so none of the Council's lines is held back.
+    assert.ok(thorns.lines.every((line) => line.discordOnly === undefined));
+    assert.deepEqual(
+      thorns.maps.map((map) => map.image),
+      ['council-of-thorns.png'],
+    );
+    // The four tanks are written where his slide has them.
+    const tankSpots = thorns.maps[0].spots.filter((spot) =>
+      ['Beef', 'Second', 'Third', 'Fourth'].includes(spot.names[0]),
+    );
+    assert.deepEqual(tankSpots, [
+      { x: 985, y: 555, names: ['Beef'], align: 'right' },
+      { x: 945, y: 233, names: ['Second'], align: 'right' },
+      { x: 252, y: 330, names: ['Third'], align: 'left' },
+      { x: 352, y: 175, names: ['Fourth'], align: 'right' },
+    ]);
   });
 
   it('give the Council’s fourth spot to a DPS whose character tanks, and say so', () => {
@@ -298,12 +392,14 @@ describe("Forever's raids", () => {
     };
     const thorns = council([...tanks, offspec]);
     assert.deepEqual(
-      thorns.lines.slice(0, 4).map((line) => [line.task, line.entryIds[0]]),
+      thorns.lines
+        .filter((line) => line.task.startsWith('Tank '))
+        .map((line) => [line.task, line.entryIds[0]]),
       [
         ['Tank Baelin Ashleaf', 'id-Beef'],
-        ['Tank Mave Whisperwind', 'id-Second'],
-        ['Tank Lady Starsong', 'id-Third'],
-        ['Tank Elder Sendariel', 'id-Offspec'],
+        ['Tank Elder Sendariel', 'id-Second'],
+        ['Tank Mave Whisperwind', 'id-Third'],
+        ['Tank Lady Starsong', 'id-Offspec'],
       ],
     );
     const plan = planRaidAssignments(
@@ -312,7 +408,8 @@ describe("Forever's raids", () => {
       rules,
     );
     assert.deepEqual(plan.notes, [
-      'Council of Thorns: Offspec tanks Elder Sendariel as a flex (signed up as DPS).',
+      'Anara Chillwind: Nobody in the groups removes Lunar and Umbral Fire (magic).',
+      'Council of Thorns: Offspec tanks Lady Starsong as a flex (signed up as DPS).',
     ]);
   });
 
@@ -321,41 +418,120 @@ describe("Forever's raids", () => {
     assert.ok(bossHasMap(hyjal, 'Council of Thorns'));
     assert.ok(!bossHasMap(hyjal, 'Kathris the Haunted'));
     assert.ok(!bossHasMap(hyjal, 'No Such Boss'));
-    const names: Record<string, string> = {
-      'Baelin Ashleaf': 'Swapped In',
-      'Lady Starsong': 'Mírel Dawnsong',
+    // Asked by the spot's own task, so a healer's spot is found as well as a tank's.
+    const names: Record<string, string[]> = {
+      'Tank Baelin Ashleaf': ['Swapped In'],
+      'Heal Baelin Ashleaf': ['Healer Swapped In'],
+      'Tank Lady Starsong': ['Mírel Dawnsong'],
     };
     // Only the spots a name was given for; the others are left off the picture.
     assert.deepEqual(
-      mapsFromNames(hyjal, 'Council of Thorns', (target) => names[target] ?? null),
+      mapsFromNames(hyjal, 'Council of Thorns', (task) => names[task] ?? []),
       [
         {
           image: 'council-of-thorns.png',
-          size: 24,
-          labels: [
-            { x: 383, y: 512, name: 'Swapped In', marker: 'DIAMOND' },
-            { x: 930, y: 148, name: 'Mírel Dawnsong', marker: 'STAR' },
+          spots: [
+            { x: 985, y: 555, names: ['Swapped In'], align: 'right' },
+            { x: 768, y: 431, names: ['Healer Swapped In'], align: 'left' },
+            { x: 352, y: 175, names: ['Mírel Dawnsong'], align: 'right' },
           ],
         },
       ],
     );
     // Nobody on any spot: nothing to draw at all.
     assert.deepEqual(
-      mapsFromNames(hyjal, 'Council of Thorns', () => null),
+      mapsFromNames(hyjal, 'Council of Thorns', () => []),
       [],
     );
     assert.deepEqual(
-      mapsFromNames(hyjal, 'Kathris the Haunted', () => 'Someone'),
+      mapsFromNames(hyjal, 'Kathris the Haunted', () => ['Someone']),
       [],
     );
   });
 
+  it('fight the Council four ways or three, four tanks by default', () => {
+    const hyjal = raidOf(forever.raids, 'Hyjal')!;
+    assert.deepEqual(strategiesOf(hyjal, 'Council of Thorns'), ['4 tanks', '3 tanks']);
+    assert.deepEqual(strategiesOf(hyjal, 'Kathris the Haunted'), []);
+    assert.equal(defaultStrategy(hyjal, 'Council of Thorns'), '4 tanks');
+    assert.equal(defaultStrategy(hyjal, 'Kathris the Haunted'), null);
+
+    const tanks = ['Beef', 'Second', 'Third', 'Fourth'].map((name, i) =>
+      member(name, 'Warrior', 'TANK', i + 1),
+    );
+    const fought = (way?: string) => {
+      const rest = twenty().filter((player) => player.role !== 'TANK');
+      const plan = planRaidAssignments(
+        hyjal,
+        [...tanks, ...rest],
+        rules,
+        way ? new Map([['council of thorns', way]]) : new Map(),
+      );
+      return plan.assignments.find((a) => a.scopeLabel === 'Council of Thorns')!;
+    };
+
+    const four = fought();
+    assert.equal(four.strategy, '4 tanks');
+    assert.equal(four.maps[0].image, 'council-of-thorns.png');
+    assert.equal(four.lines.filter((line) => line.task.startsWith('Tank ')).length, 4);
+
+    const three = fought('3 tanks');
+    assert.equal(three.strategy, '3 tanks');
+    // One tank on Sendariel and Mave both, so three tank lines and two markers on theirs.
+    const tanked = three.lines.filter((line) => line.task.startsWith('Tank '));
+    assert.deepEqual(
+      tanked.map((line) => line.subject),
+      ['Baelin', 'Sendariel + Mave', 'Starsong'],
+    );
+    assert.deepEqual(tanked[1].markers, ['TRIANGLE', 'CIRCLE']);
+    // Both ways end with what they have in common.
+    for (const way of [four, three]) {
+      assert.ok(way.lines.some((line) => line.task === 'Dispel Magic'));
+    }
+    // A way it isn't fought is simply the default one.
+    assert.equal(fought('5 tanks').strategy, '4 tanks');
+  });
+
+  it('give the Council with three tanks the picture with a place for a fourth healer', () => {
+    const hyjal = raidOf(forever.raids, 'Hyjal')!;
+    const tanks = ['Beef', 'Second', 'Third'].map((name, i) =>
+      member(name, 'Warrior', 'TANK', i + 1),
+    );
+    const withHealers = (count: number) => {
+      const healers = ['Pala', 'Priest', 'Sham', 'Dru']
+        .slice(0, count)
+        .map((name, i) =>
+          member(
+            name,
+            { Pala: 'Paladin', Priest: 'Priest', Sham: 'Shaman', Dru: 'Druid' }[name]!,
+            'HEALER',
+            i + 1,
+          ),
+        );
+      const plan = planRaidAssignments(
+        hyjal,
+        [...tanks, ...healers],
+        rules,
+        new Map([['council of thorns', '3 tanks']]),
+      );
+      return plan.assignments.find((a) => a.scopeLabel === 'Council of Thorns')!;
+    };
+    assert.equal(withHealers(4).maps[0].image, 'council-3-tanks-4-healers.png');
+    // Three healers: nobody heals the raid from the middle, so the other picture.
+    assert.equal(withHealers(3).maps[0].image, 'council-3-tanks-3-healers.png');
+  });
+
   it('keep the Council’s poisons on each group’s shaman', () => {
     const thorns = council([member('Beef', 'Warrior', 'TANK', 1)]);
-    assert.deepEqual(tasks(thorns).slice(1), [
-      'id-Priest7, id-Paladin2 Dispel Magic',
-      'id-Shaman3, id-Shaman8, id-Shaman12, id-Shaman17 Poison Cleansing Totem',
-    ]);
+    assert.deepEqual(
+      tasks(thorns).filter((task) => task.includes('Totem') || task.endsWith('Dispel Magic')),
+      [
+        // One of the two: the other magic curers are healing a council member each, and
+        // Starsong's healer dispels Moonfire off her tank anyway.
+        'id-Priest18 Dispel Magic',
+        'id-Shaman3, id-Shaman8, id-Shaman12, id-Shaman17 Poison Cleansing Totem',
+      ],
+    );
   });
 
   it('plan Onyxia: odd groups left on Star, even right on Square, the tanks, Fear Ward on the MT', () => {

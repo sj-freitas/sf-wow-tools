@@ -11,6 +11,7 @@ import {
   scheduleOf,
   type ScheduleValue,
 } from '../plugins/scheduleValue';
+import { Help } from '../Help';
 import { useChannels } from '../useChannels';
 import { TimezoneField } from '../TimezoneField';
 import { fetchAttributes } from '../api';
@@ -74,6 +75,8 @@ export function RecurringEventForm({
   }, [guild.id]);
   const [eventWeekday, setEventWeekday] = useState(config?.weekday ?? 3);
   const [eventTime, setEventTime] = useState(config?.time ?? '20:00');
+  // When invites start before each event it posts; '' (or a plugin saved before this) = none.
+  const [inviteTime, setInviteTime] = useState(config?.inviteTime ?? '');
   const [eventTimezone, setEventTimezone] = useState(config?.timezone ?? 'ST');
   const [schedule, setSchedule] = useState<ScheduleValue>(
     editing
@@ -111,6 +114,7 @@ export function RecurringEventForm({
           ...text,
           weekday: eventWeekday,
           time: eventTime,
+          inviteTime,
           timezone: eventTimezone,
           // A members event has no characters to judge, so it never carries criteria.
           ...(text.kind === 'CHARACTERS'
@@ -185,6 +189,17 @@ export function RecurringEventForm({
               onChange={(e) => setEventTime(e.target.value)}
               required
             />
+          </label>
+          <label className="field">
+            <span className="field-label">
+              Invites start (optional)
+              <Help>
+                Before each event it posts, e.g. 15 minutes; shown on the post, and GuildAssistant
+                RaidSort can invite from then. A time later than the event’s own is the evening
+                before it.
+              </Help>
+            </span>
+            <input type="time" value={inviteTime} onChange={(e) => setInviteTime(e.target.value)} />
           </label>
           <TimezoneField
             value={eventTimezone}

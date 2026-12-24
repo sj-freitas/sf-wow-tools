@@ -57,8 +57,16 @@ export interface EquippedItemDto {
   name: string;
   /** `poor`, `common`, `uncommon`, `rare`, `epic`, `legendary`, `artifact` or `heirloom`. */
   quality: string;
-  /** The permanent enchantment, without "Enchanted: " ("Crusader"); null without one. */
+  /** The enchantment, without "Enchanted: " ("Crusader"); null without one. */
   enchant: string | null;
+  /**
+   * Whether `enchant` is the item's PERMANENT enchantment. False when it is a temporary one a
+   * consumable put there (a sharpening stone, a weapon oil, a warlock's spellstone), which the
+   * armory reports in the same list and the page is happy to show. Anything that judges a
+   * character's enchants must count only the permanent ones: Forever's armory really does answer
+   * `Spellstone 3` for a warlock's weapon, and counting it would score a consumable as an enchant.
+   */
+  enchantPermanent: boolean;
   /** The tooltip after the item's name, which the page writes in its quality's colour. */
   lines: TooltipLine[];
 }
@@ -205,14 +213,19 @@ export function tooltipLines(item: EquipmentItemResponse): TooltipLine[] {
   return lines;
 }
 
-/** The permanent enchantment's name, for the item's line on the page. */
-function enchantOf(item: EquipmentItemResponse): string | null {
+/**
+ * The enchantment to show for an item, and whether it is the permanent one. The permanent one is
+ * preferred; failing that the first the armory gives, which may be temporary (`enchantPermanent`
+ * then says so) — the page shows either, an audit counts only the permanent.
+ */
+function enchantOf(item: EquipmentItemResponse): { enchant: string | null; permanent: boolean } {
   const enchantments = item.enchantments ?? [];
-  const permanent =
-    enchantments.find((enchantment) => enchantment.enchantment_slot?.type === 'PERMANENT') ??
-    enchantments[0];
-  const line = text(permanent?.display_string).replace(/^Enchanted:\s*/i, '');
-  return line || null;
+  const permanent = enchantments.find(
+    (enchantment) => enchantment.enchantment_slot?.type === 'PERMANENT',
+  );
+  const shown = permanent ?? enchantments[0];
+  const line = text(shown?.display_string).replace(/^Enchanted:\s*/i, '');
+  return { enchant: line || null, permanent: line ? permanent !== undefined : false };
 }
 
 /** Every equipped item the armory names, in its order. Items without an id or a name are left out. */
@@ -223,6 +236,7 @@ export function parseEquipment(body: EquipmentResponse): EquippedItemDto[] {
     const slot = item.slot?.type;
     if (typeof id !== 'number' || !name || !slot) return [];
     const quality = (item.quality?.type ?? '').toLowerCase();
+    const { enchant, permanent } = enchantOf(item);
     return [
       {
         slot,
@@ -231,7 +245,8 @@ export function parseEquipment(body: EquipmentResponse): EquippedItemDto[] {
         id,
         name,
         quality: QUALITIES.includes(quality) ? quality : 'common',
-        enchant: enchantOf(item),
+        enchant,
+        enchantPermanent: permanent,
         lines: tooltipLines(item),
       },
     ];

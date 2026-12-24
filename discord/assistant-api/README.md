@@ -40,17 +40,24 @@ authorization), the character and guild rules, token encryption and name parsing
 
 ## Endpoints
 
-| Method | Path                                | Purpose                                                                                                       |
-| ------ | ----------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| GET    | `/api/guilds/:id/players`           | The guild's roster: its players only, any member of the guild                                                 |
-| GET    | `/api/auth/login`                   | Starts "Login with Discord" (OAuth2, scopes `identify guilds`)                                                |
-| GET    | `/api/auth/callback`                | OAuth2 redirect target; creates the session cookie                                                            |
-| GET    | `/api/auth/me`                      | Current user, or 401                                                                                          |
-| POST   | `/api/auth/logout`                  | Destroys the session                                                                                          |
-| POST   | `/api/discord/interactions`         | Discord's HTTP Interactions Endpoint — see below                                                              |
-| GET    | `/api/recipe-sources`               | How recipes are obtained, as players' addons found it (no login) — see Professions                            |
-| GET    | `/api/guilds/:id/live-tags`         | What a post's tags can use: the roster's labels, roles and shape, and the sample reactions (Officers)         |
-| POST   | `/api/guilds/:id/live-tags/preview` | `{ content }` with its tags filled in, for the post form's "Try the tags" (Officers; saves and posts nothing) |
+| Method | Path                                   | Purpose                                                                                                       |
+| ------ | -------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| GET    | `/api/guilds/:id/players`              | The guild's roster: its players only, any member of the guild                                                 |
+| GET    | `/api/auth/login`                      | Starts "Login with Discord" (OAuth2, scopes `identify guilds`)                                                |
+| GET    | `/api/auth/callback`                   | OAuth2 redirect target; creates the session cookie                                                            |
+| GET    | `/api/auth/me`                         | Current user, or 401                                                                                          |
+| POST   | `/api/auth/logout`                     | Destroys the session                                                                                          |
+| POST   | `/api/discord/interactions`            | Discord's HTTP Interactions Endpoint — see below                                                              |
+| GET    | `/api/recipe-sources`                  | How recipes are obtained, as players' addons found it (no login) — see Professions                            |
+| GET    | `/api/guilds/:id/live-tags`            | What a post's tags can use: the roster's labels, roles and shape, and the sample reactions (Officers)         |
+| POST   | `/api/guilds/:id/live-tags/preview`    | `{ content }` with its tags filled in, for the post form's "Try the tags" (Officers; saves and posts nothing) |
+| GET    | `/api/guilds/:id/audit/enchants`       | Every character on the roster scored on the enchants its version expects (Officers) — see Raid kit audit      |
+| POST   | `/api/guilds/:id/audit/enchants/post`  | `{ serverId, channelId }`: puts that report in the channel (Officers) — see Raid kit audit                    |
+| GET    | `/api/guilds/:id/audit/raids`          | The raid nights whose combat log has been read, most recent first (Officers) — see Raid kit audit             |
+| POST   | `/api/guilds/:id/audit/raids`          | `{ fileName, gzip }`: reads a night's combat log and keeps the audit (Officers) — see Raid kit audit          |
+| GET    | `/api/guilds/:id/audit/raids/trends`   | The last 20 nights per raider, worst average first (Officers) — see Raid kit audit                            |
+| GET    | `/api/guilds/:id/audit/raids/:auditId` | One night in full: every raider, every pull (Officers) — see Raid kit audit                                   |
+| DELETE | `/api/guilds/:id/audit/raids/:auditId` | Forgets one night's audit (Officers) — see Raid kit audit                                                     |
 
 Backoffice auth: Discord OAuth2 login using the **same Discord application** as the bot (add the
 redirect URI under OAuth2 → Redirects; set `DISCORD_CLIENT_SECRET` and
@@ -208,6 +215,8 @@ case and punctuation, and renaming a guild moves its address (the settings page 
 | `<guild>/roster/create`, `/edit/:id`                 | Add / edit a character                                   | members: their own; Officers: any |
 | `<guild>/posts?q=&page=`                             | Posts (search and page in the address)                   | Officers                          |
 | `<guild>/posts/create`, `/edit/:id`                  | New / edit post                                          | Officers                          |
+| `<guild>/audit`                                      | Raid audit: a night's combat log, read                   | Officers                          |
+| `<guild>/audit/enchants`                             | Enchant audit: the roster scored on its enchants         | Officers                          |
 | `<guild>/plugins`, `/create/:kind`, `/edit/:id`      | Plugins: add one, the guild's plugins and honeypots      | Officers                          |
 | `<guild>/officer-requests`, `/:id`                   | Members' messages to officers; officers reply            | Officers                          |
 | `<guild>/settings`                                   | Guild settings, incl. the welcome post                   | Guild-Assistants and Officers     |
@@ -456,8 +465,11 @@ its endpoints are `/api/guilds/:id/roster-simulations` and `/api/roster-simulati
 
 - **Channel Clean Up** (`CHANNEL_CLEANUP`): deletes a channel's messages daily, weekly (a weekday) or
   monthly (a day 1-31; a shorter month runs on its last day), at a time in the guild's timezone.
-  Pinned messages are always kept, and by default the messages of bots and webhooks too (sign-up
-  posts, Raid-Helper). It deletes the way `/clear-channel` does (`src/moderation/channel-cleaner.ts`).
+  Two switches on its form say what survives, both on by default: **Keep pinned messages**
+  (`keepPinned`) and **Keep messages from bots** (`keepBotMessages`: sign-up posts, Raid-Helper).
+  With both off it empties the channel, pins and all, the way a Recurring Event does; a plugin
+  saved before `keepPinned` existed keeps its pins, as it always did. It deletes the way
+  `/clear-channel` does (`src/moderation/channel-cleaner.ts`).
   A run stops after 3 minutes (within the worker's 5-minute lease) and the next carries on a minute
   later from where it stopped, until the channel is done. Creating one asks for confirmation.
 - **Recurring Event** (`RECURRING_EVENT`, event sign-ups' kind: `src/signup/recurring-event.plugin.ts`):
@@ -466,8 +478,12 @@ its endpoints are `/api/guilds/:id/roster-simulations` and `/api/roster-simulati
   `keepPinned: false`; a big channel carries on a minute later, and the event is posted once it is
   empty), and posts the
   next one from its saved event form (type, name, location, description, timezone, who can sign
-  up) for
-  the next chosen weekday and time (e.g. next Wednesday at 20:00). The events belong to the Officer
+  up, how many it is for, and when invites start) for
+  the next chosen weekday and time (e.g. next Wednesday at 20:00). Its **invite time** (`inviteTime`,
+  "HH:mm", empty for none) is put on each event it posts, worked out for that event's own day like a
+  single event's (`parseInviteTime`: the evening before when it is later than the event's time), so
+  the posts say "📨 Invites from …" and RaidSort can invite from then without anyone editing the
+  event. A week whose clocks change at that hour is posted without one, and the run says so. The events belong to the Officer
   who added the plugin. When it is added, its first event is posted right away or at a date and
   time picked in the form (`firstRun` on create: `now` or `yyyy-MM-ddTHH:mm`, any plugin kind);
   that first post archives and deletes nothing, then the weekly schedule takes over. Editing it changes the
@@ -1722,6 +1738,158 @@ crafter`, `DEFAULT_PHRASES` in `crafter-question.ts`), **Send a DM** (on by defa
   1.5.0 exports them apart (`specializations`, not read yet), and its older versions pass a
   guildmate's on among the recipes, so `parseProfessionExport` leaves them out of `spells`
   (`SPECIALIZATION_SPELLS`).
+
+## Raid kit audit (`src/audit/`)
+
+Who turned up to a raid properly kitted. Two halves, and they answer different questions:
+
+- **The raid audit** (`src/audit/combat-log/`) reads one night's **combat log**: what everybody
+  actually wore and drank when each boss was pulled. This is the backoffice's **Audit** tab.
+- **The enchant audit** scores the whole roster from the **armory**, which is wherever someone last
+  logged out. It needs no log, so it answers "who is unenchanted right now" at any time. It is the
+  **Enchants (armory)** tab beside it.
+
+### Reading a raid's combat log
+
+An officer types `/combatlog` in game before the first pull and again at the end, then uploads
+`World of Warcraft/<version>/Logs/WoWCombatLog-*.txt` on the Audit tab.
+
+- **The file never leaves their computer whole.** A night of Hyjal is **160 MB** and half a million
+  lines, nearly all of it damage. The backoffice reads it in slices and keeps only the lines the
+  audit needs (`filterCombatLog.ts`, and `LOG_EVENTS` in `parse-combat-log.ts` — the two lists must
+  match): the header, the pulls, the `COMBATANT_INFO` that carries everyone's gear and buffs, and
+  the spells a raider cast on themselves, which is what drinking a potion looks like. That is about
+  17,000 lines: 4 MB, **300 KB gzipped**, which is what `POST /audit/raids` receives as
+  `{ fileName, gzip }`. The request body is capped at 4 MB, so the gzip is not optional.
+- **`parse-combat-log.ts` reads it.** Verified against the real thing — Relic Hunters' Hyjal clear
+  of 2026-12-23, `COMBAT_LOG_VERSION,22,ADVANCED_LOG_ENABLED,1,BUILD_VERSION,1.60.1,PROJECT_ID,18`,
+  492,309 lines, nothing unparsed. Three things in the format bite, and each has a test:
+  **a boss's name can hold a comma** (`"Bandalar, Summit Guardian"`), so everything splits with a
+  quote-aware splitter or reads the kill flag off the wrong field; the game writes **CRLF**, and
+  JavaScript's `.` never matches a `\r`, so splitting on `"\n"` alone reads nothing at all; and a
+  `COMBATANT_INFO` carries **no name**, only a GUID, so names come off the events around it.
+- **Advanced combat logging is what carries the gear.** Forever has it on (the log's own first line
+  says so). Without it the consumables still read, and the report says the gear is missing.
+- **`score-raid.ts` scores it**, and takes no database: a parsed log, the version's game data and a
+  list of roster characters in, the report out. What a pull is worth is `CONSUMABLE_POINTS`, and
+  that constant is the only place to change it: a flask earns both elixir points on its own (so
+  bringing one never scores worse than two elixirs), food is one, a weapon oil or stone is one.
+  **A potion drunk during a fight is counted and listed, never scored** — a potion is situational,
+  and scoring it would mark down whoever did not need one. Enchants are scored on the gear of the
+  **first pull a raider was logged at**: what they turned up with.
+- **Names tie back to the roster** on first and last name. A log writes
+  `Shivan-Darkwhisp-Roleplay-EU`, and the first two parts are the roster's own key. All 20 raiders
+  of the verified night matched. Anyone the roster does not know is still in the report, marked and
+  sorted last, because the guild cannot ask a PuG for anything; a hidden attribute ("PuG", "Alt")
+  keeps a row out of the raid's totals but not out of the report, exactly as on the roster.
+- **The log is not stored.** `raid_audits` keeps the report (`RaidAuditReport`) and the handful of
+  columns the list needs. `(guild_id, raided_at)` is unique on the first pull's time, so uploading
+  the same night again replaces its report rather than adding a second one.
+- **Every night is kept, and that is what Trends reads.** `GET /audit/raids/trends` loads the last
+  `MAX_TREND_NIGHTS` (20) reports and turns them inside out: a series per raider rather than per
+  night, worst average first, with the latest night's change against the one before it. A raider's
+  nights are tied together by their **roster character** where the name matched one, so a rename
+  does not split them in two, and by the log's own name where it did not. Nothing is ever deleted to
+  make room: the cap is on what one request reads.
+- **A raid's report has its own address.** `RaidAuditPage` is the list of nights and the upload;
+  one night's report is `RaidReportPage` at `…/audit/raids/<auditId>`, which an upload lands on and
+  Trends links to, so nothing on it can read as the guild's standing state. A `?night=<id>` on the
+  list, which is where a report used to live, still redirects to it.
+- **Three ways through one report.** The backoffice cuts the stored report three ways: by raider
+  (`RaidReportPage`), by consumable with the fights each was missing at
+  (`consumableBreakdown.ts` — and a slot that was _present but short_, one elixir where two score,
+  is told apart from one that was absent), and by night (`RaidTrendsPage`). None of that needs the
+  API: it is all derivation over `RaiderAudit.perPull`, which is why the report carries every pull
+  rather than a summary.
+
+### The game's own data, generated (`scripts/forever-game-data.mjs`)
+
+A log names nothing: it gives item ids, enchantment ids and spell ids. Three generated files turn
+them back into things people recognise, all from the tables `addons/scripts/database` already
+downloads from wago.tools for product `wowf`:
+
+- `enchant-names.ts` — every enchantment id and the text the armory shows for it, so `enchants.ts`
+  can stay written in names. 2,197 of them.
+- `consumables.ts` — the spell each consumable item puts on you, and what kind it is, so a buff at
+  the pull can be told from a class buff. A class buff resolves to no item and falls out by itself;
+  a class ability that _shares_ an id with an item's effect (Forever's "Magic Candle" carries the
+  mage's Fireball) is dropped by checking `SkillLineAbility`. Food is the exception — eating applies
+  a **"Well Fed"** aura that nothing joins back to the dish, so the audit asks whether a raider was
+  fed, not what on.
+- `held-in-off-hand.ts` — the items that take no off-hand enchant, so a caster's held book or orb is
+  not counted as a bare slot. Named or not: plenty of real items are in `Item` without being in
+  `ItemSparse`, and requiring a name here marked their owners down.
+
+Run `node scripts/forever-game-data.mjs` after a patch; a build's tables never change, so a second
+run downloads nothing.
+
+### The enchant audit, from the armory
+
+`GET /api/guilds/:id/audit/enchants` (Officers) scores every character on the roster on the slots
+its game version expects enchanted, worst first, for the backoffice's **Enchants (armory)** tab.
+
+- **What is expected is one file per version**, `src/game/<version>/enchants.ts`
+  (`defineEnchants`), listed as the version's `enchants`. Forever's is the guild's own policy and
+  **Sérgio's to edit**: a slot listed there is audited, a slot left out is not looked at.
+- **The `good` lists come from Forever's own game data**, not from what Classic allows. Every
+  Enchanting recipe is `SkillLineAbility` with `SkillLine` 333, joined through `SpellEffect`
+  (`Effect` 53) to `SpellItemEnchantment`; the text the armory shows is that row's `Name_lang` with
+  the game's `$k1`/`$k2` filled in from `EffectPointsMin_*`, which reproduces the armory's own
+  answers exactly. The tier is `TrivialSkillLineRankLow`, because Forever flattened
+  `MinSkillLineRank` to 1 for every recipe. `good` is everything within 15 skill of the slot's best,
+  plus the armor kits the guild's post asks for, and within one stat family anything at least as big
+  as a good one (Forever puts "Strength +25" below "Strength +15", so the better enchant would
+  otherwise score worse). The tables are the ones `addons/scripts/database` already downloads from
+  wago.tools for product `wowf`.
+- **Shoulder and the ranged slot are deliberately left out.** There is no `Enchant Shoulder` recipe
+  in Forever's data at all — of the 41 level-60 characters on the roster in December 2026 only 4 had
+  anything there, and all four were resistance, which comes off an item. A scope is Engineering's,
+  not an enchant, and the guild's post never asks for one.
+- **Head, neck and legs are audited but ungraded**, since their enchants are Librams, Arcanums and
+  armor kits rather than Enchanting recipes: the join cannot rank those, and grading them on a
+  partial list would mark down people who did what the post asks.
+- **The scale** is one point for an enchanted slot and two for one carrying an enchant the file's
+  `good` list names. A slot with no `good` list is worth **one** point, not two, so enchanting
+  everything is 100% and nobody is marked down for a bar that has not been set; adding a `good`
+  list raises that slot to two.
+- **A slot with nothing to enchant is not counted** at all — an empty slot, or a caster's
+  held-in-off-hand (`inventoryTypes` says which kinds of item take one). So an empty slot never
+  costs anyone a point.
+- **Only permanent enchantments count.** The armory reports a temporary one a consumable put there
+  (a sharpening stone, a warlock's spellstone) in the same list, and `EquippedItemDto.enchant`
+  shows either — `enchantPermanent` tells them apart, and the audit reads that. Forever's armory
+  really does answer `Spellstone 3` for a warlock's weapon.
+- **The gear is the armory's latest**, which is where a character last logged out, not the raid.
+  Judging the gear as it was on a given night needs dated gear snapshots, which are not here yet.
+- **A hidden attribute keeps a character out**, as it does on the roster: "PuG", "Alt", "Social"
+  and the like are left out of the figures and out of the Discord report, so people the guild does
+  not kit do not drag the numbers down. They stay in `characters` with their `attributes` and a
+  `hidden` flag, so picking that attribute in the page's filter brings them back, and `hiddenCount`
+  says how many are out.
+- **The page filters like the roster**: a search box, the four main specs and the guild's
+  attributes as pills, all kept in the address (`?q=&role=&attr=`) so a filtered audit can be
+  linked to. The filter is the page's own — the Discord report always covers the whole roster bar
+  the hidden ones, whatever is on screen, and the drawer says so.
+- A character the armory does not know (new, renamed, not played since) is still listed, without a
+  score, so nobody quietly disappears from the report. The report is cached ten minutes per guild
+  and asks the armory for at most six characters at once.
+- **The report also comes back as Discord messages** (`message`, `audit/enchant-message.ts`):
+  grouped into bands worst first (nothing enchanted, under half, over half, well kitted), each
+  message within Discord's 2000 characters and split at line ends so nobody's line is cut in half,
+  the way the professions post splits its list, ending with a link to the Audit tab. The Audit tab
+  shows them under **Preview for Discord**, drawn with `DiscordMarkdown` and with a Copy button.
+- Unlike the professions post, the report uses **no `-#` small text and no `<t:…>` timestamp**, and
+  writes the date out instead. `DiscordMarkdown` knows neither, so they would show as a literal
+  `-#` and `<t:…:R>` in the very preview that is meant to be what Discord will show. Teaching the
+  preview those two would let the report use them.
+- **Posting is a deliberate act, never automatic.** `POST /api/guilds/:id/audit/enchants/post`
+  (Officers, `{ serverId, channelId }`) puts the report in a channel of one of the guild's servers
+  and answers with a link per message. It is only ever called by someone pressing **Post to
+  Discord** in the drawer and confirming a dialog that names the channel and how many messages it
+  will send; reading the report sends nothing, and nothing posts it on a schedule. The channel is
+  checked the way a plugin's is (a text channel of a server of this guild), link previews are
+  suppressed so the report's own link to the Audit tab is not buried, and a refusal part way says
+  how many messages already landed, since Discord cannot be made to take them back.
 
 ## MCP server for AI agents (`src/mcp/`)
 

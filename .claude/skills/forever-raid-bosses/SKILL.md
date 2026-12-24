@@ -46,7 +46,10 @@ the scripts (`raid-scripts/scripts.ts`), so a change here is a change there.
    a healer > ranged DPS > melee DPS > tanks"): by role first, then within a role by the class
    order below. A tank only when nobody else can.
 3. **Curses: Boomkins and Resto druids first**, then mages, then other druids (within a role, rule
-   2: a Resto druid comes before a Boomkin).
+   2: a Resto druid comes before a Boomkin). **A boss can override this**, and two now do
+   (Sérgio, 2026-12-21): Sylvestris Dusksong and Elder Minderel both want **mages first**, then
+   balance druids, then healing druids. An order written in a boss's section beats rules 2 to 5
+   for that boss only; the raid-wide order here is still the default.
 4. **Poisons: Poison Cleansing Totem**, which is why Autosort wants a shaman in each group: each
    group's shaman drops it. Someone from the poison list (druids, paladins, shamans) is named only
    when a group has no shaman, and the note after Autosort says which group.
@@ -80,6 +83,25 @@ How and when ("once they've moved left") is the strategy, said in the posts, not
 - **In Discord** (2026-12-16: "add the user tag instead of character name"): `### Kathris the
   Haunted`, then `**Interrupt (Shriek):** @Wwolf @Effe`, no markers or icons (no emojis). The tags
   ping only when the assignment's Ping switch is on.
+
+  **Since 2026-12-21** a boss's post is `## <boss>`, and a line that carries a **category** goes
+  under a `###` heading and reads as a sentence, the raid marker in front of it as the guild's own
+  emoji (the bot uploads the marker icons itself, `ClassEmojiService.markersFor`) —
+
+  ```
+  ## Council of Thorns
+  ### Tank assignments:
+  - <:m_diamond:1234> **Baelin** tanked by <@1> healed by <@2>.
+  ```
+
+  Lines next to each other with the same category and subject are one sentence, so each job keeps
+  its own line, players and place on the map. This reverses "no emojis" above for Discord posts.
+  A line with no category reads as it always did.
+
+- **In game, a sentence is its own raid warning** (2026-12-21): `{diamond} Baelin tanked by
+  Shivan Darkwhisp healed by Cassian Sanctiel`, the markers as chat codes, character names, and
+  no boss in brackets — the member is named already. The plain lines still pack into the
+  `[Boss] {marker} Job: who / …` message, after them.
 
 **Markers**: each assigned boss has its own raid marker after its name in game, written in its
 section here ("Marker: Diamond"). Sérgio chose Old Gloomlurker Triangle and Kathris Diamond, and
@@ -121,25 +143,42 @@ its README has the options):
 | ------------------------------------------------- | -------------------------------------------------------------------------- |
 | Decurse / Dispel magic / Cure poison / disease: X | `cures`, `type` and `debuff: 'X'` (rules 1 to 5)                           |
 | … (n dispellers): X                               | the same, `count: n` (1 to 3; 2 when not said)                             |
+| … in this boss's own order (mages first)          | the same, `who: ['Mage', { class: 'Druid', role: 'RANGED_DPS' }, …]`: replaces the raid-wide order for this boss, not sorted by role, and no totem |
+| Resistance reminder: Armor & Shadow Aura          | `reminder`, `says: 'Armor Aura and Shadow Resistance Aura'`; Discord only unless `inGame` |
 | n interrupters (on X)                             | `interrupts`, `count: n`, `target`: X, else the boss                       |
 | n hunters (any class): Job                        | `task`, `classes: ['Hunter']`, `count: n`, `task: 'Job'`                   |
 | n ranged (or melee, healers): Job                 | `task`, `roles`, `count`, `task`                                           |
 | Tanks: X, Y                                       | `tanks`, `targets: ['X', 'Y']`; the first is the main tank, no markers     |
-| n tanks on the map `m.png`: X {Diamond}, Y …      | `map`, `image: 'm.png'`, `spots: [{ target: 'X', x, y, marker: 'DIAMOND' }, …]`, the first the main tank; Discord only unless `inGame` |
+| n tanks on the map `m.png`: X {Diamond}, Y …      | `map`, `image: 'm.png'`, `spots: [{ target: 'X', x, y, align, marker: 'DIAMOND' }, …]`, the tank spots filled in the order written; Discord only unless `inGame` |
+| A job on a map spot: "healed by a paladin healer" | the same, a spot with `want: [{ class: 'Paladin', role: 'HEALER' }, …]` (best first), `count`, `verb` and `category` |
+| n of them on one spot (three ranged on Star)      | the same, `count: n`; `shared: true` where it is a place, not a job |
+| …split between two spots (Star and Circle)        | the same, `split: 'ranged'` on both: one pool, divided as evenly as it allows |
+| Whoever carries an attribute ("Tranq Shot")       | `want: [{ class: 'Hunter', attribute: 'Tranq Shot' }, { class: 'Hunter' }]` |
 | Sides: odd groups X on Star, even Y on Square     | `sides`, `odd: { side: 'X', marker: 'STAR' }`, `even` the same             |
 | n (class): Job on the main tank                   | `task`, `classes`, `count`, `task`, `on: 'main tank'`                      |
 | Tank swap on X                                    | `tank-swap`, `on: 'X'`                                                     |
 | Marker: Diamond (the boss's, under its name)      | the boss's `marker: 'DIAMOND'`                                             |
 | Assigned for now: A, B (the raid's)               | the raid's `assign: ['A', 'B']`, in that order                             |
+| Fought two ways ("Council 3 tanks")               | the boss's `strategies: [{ name, assignments }, …]`, **the first the default**; what every way has in common stays in the boss's own `assignments`, which run after |
+| This spot wants a warrior tank                    | that tank spot's `prefer: [{ class: 'Warrior', role: 'TANK' }]` — the first free tank that matches; write it after the spot that wants the raid's first tank |
+| Mark the boss in game as well                     | that spot's `marks: [{ name: 'Baelin Ashleaf', marker: 'DIAMOND' }]` — the name the **game** gives the mob; Raid Sort puts the marker on when the message is posted |
 
 Anything else: ask, then add a script if it needs one (README: "Adding a script").
 
 A **map** is a picture of the fight in `discord/assistant-api/src/game/forever/maps/`, and the
-spots' `x` and `y` are that picture's own pixels, from its top left. Autosort draws each tank's
-name on their spot and puts the picture under the boss's post in Discord. It is drawn once and
-then left as it is; **Redraw map** on the assignment draws it again from that assignment's own
-lines, so switching who is on a line changes who is on the picture. A marker the version has no
-icon for in `raid-markers/` is left off the picture; the line still names it.
+spots' `x` and `y` are that picture's own pixels, from its top left — `y` being the **baseline**
+of the spot's first name. Autosort writes each name on its spot and puts the picture under the
+boss's post in Discord. It is drawn once and then left as it is; **Redraw map** on the assignment
+draws it again from that assignment's own lines, so switching who is on a line changes who is on
+the picture.
+
+Since 2026-12-21 the picture carries its own raid markers, role icons and boss names (Sérgio's
+PowerPoint), so the API writes **nothing but the names**, in Liberation Sans Bold. A spot says
+whether its point is the name's left edge, its right edge or its middle (`align`), so the name
+always grows away from the art beside it, and `room` how many pixels it has before it would run
+into something — a longer name is written smaller rather than over the icons (Sérgio, 2026-12-21:
+"avoid overlap of the names with the icons, make the font smaller if you have to"). `ink` is the
+colour: `light` on a dark picture, `dark` on a light one.
 
 ## Applying it
 

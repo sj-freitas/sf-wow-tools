@@ -8,7 +8,7 @@ import type { Prisma, SignupStatus } from '@prisma/client';
 import { DateTime } from 'luxon';
 import { formatCharacterName } from '../characters/character-name';
 import { getGame } from '../game/games';
-import { bossHasMap, raidOf } from '../game/raid-scripts/raid-assignments';
+import { bossHasMap, strategiesOf, raidOf } from '../game/raid-scripts/raid-assignments';
 import { timezoneOfRegion } from '../config/regions';
 import { PrismaService } from '../database/prisma.service';
 import { RealtimeService } from '../realtime/realtime.service';
@@ -353,7 +353,17 @@ export class SignupUserEventsService {
         imageIds: assignment.images.map((image) => image.id),
         // Whether the fight's map can be drawn again from this assignment's own lines.
         canRedrawMap:
-          raid !== null && assignment.scope === 'BOSS' && bossHasMap(raid, assignment.scopeLabel),
+          raid !== null &&
+          assignment.scope === 'BOSS' &&
+          bossHasMap(raid, assignment.scopeLabel, assignment.strategy),
+        // The ways its boss can be fought and the one it is written for, when there is a choice
+        // (the Council of Thorns with four tanks or with three); empty for every other
+        // assignment.
+        strategies:
+          raid !== null && assignment.scope === 'BOSS'
+            ? strategiesOf(raid, assignment.scopeLabel)
+            : [],
+        strategy: assignment.strategy,
         postUrl: assignment.messageId
           ? messageUrl(event.serverId, event.channelId, assignment.messageId)
           : null,

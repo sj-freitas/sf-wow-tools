@@ -79,15 +79,90 @@ export interface BossConfig {
   name: string;
   /**
    * What the setup's Autosort assigns for it, from the base scripts: written as one assignment
-   * "for the boss", its lines in this order. Left out: nothing (yet).
+   * "for the boss", its lines in this order. Left out: nothing (yet). With `strategies`, these
+   * are what every way of fighting it has in common, and they come after the strategy's own.
    */
   assignments?: readonly ScriptUse[];
+  /**
+   * The ways the guild fights it, when there is more than one — the Council of Thorns with four
+   * tanks or with three (Sérgio, 2026-12-21). **The first is the default**: Autosort uses it, and
+   * the backoffice offers the others on the assignment, which remembers the one it was made with.
+   */
+  strategies?: readonly BossStrategy[];
   /** Its raid marker, after its name in the raid warning ("[Kathris the Haunted] {diamond}"). */
   marker?: Marker;
 }
 
+/** One way of fighting a boss: its name, and what Autosort assigns when it is chosen. */
+export interface BossStrategy {
+  /** Short, and its own among the boss's: "4 tanks", "3 tanks". */
+  name: string;
+  /** Run before the boss's own `assignments`. */
+  assignments: readonly ScriptUse[];
+}
+
 /** For a raid's file: checks its type, nothing else (`gameConfigProblems` checks the rest). */
 export const defineRaid = (raid: RaidConfig): RaidConfig => raid;
+
+/**
+ * One slot a raider is expected to have enchanted, for the enchant audit
+ * (`src/audit/enchant-audit.service.ts`). A slot listed here is audited; a slot left out is not
+ * looked at, which is how a slot whose enchants don't exist in a version stays out of the score.
+ */
+export interface EnchantSlotConfig {
+  /** The slot, as the armory types it: `HEAD`, `WRIST`, `MAIN_HAND`, `OFF_HAND`. */
+  slot: string;
+  /**
+   * Only audited when the item worn there is one of these inventory types, as the armory types
+   * them — an off hand takes an enchant as a `SHIELD` or a `WEAPONOFFHAND` but not as a
+   * `HOLDABLE`, and a ranged slot takes a scope as a bow but not as a `RELIC`. Left out: whatever
+   * is worn there counts.
+   */
+  inventoryTypes?: readonly string[];
+  /**
+   * The enchants worth the second point, written exactly as the armory writes them on the item
+   * ("Crusader", "Agility +10", "+16 Spell Power"). Blizzard is not consistent about the order of
+   * the stat and the number, so these are compared as whole strings, whatever the case and spacing.
+   * Left out or empty: every enchant in this slot is worth one point, and nothing scores two.
+   */
+  good?: readonly string[];
+}
+
+/** For a version's enchant file: checks its type, nothing else. */
+export const defineEnchants = (slots: readonly EnchantSlotConfig[]): readonly EnchantSlotConfig[] =>
+  slots;
+
+/** What kind of consumable an item is, as the game's own subclasses group them. */
+export type ConsumableKind = 'potion' | 'elixir' | 'flask' | 'food' | 'weapon' | 'other';
+
+/** One consumable: what it is, and the item a raider brought. */
+export interface ConsumableConfig {
+  kind: ConsumableKind;
+  item: string;
+}
+
+/** For a version's consumables file: checks its type, nothing else. */
+export const defineConsumables = (
+  spells: Readonly<Record<number, ConsumableConfig>>,
+): Readonly<Record<number, ConsumableConfig>> => spells;
+
+/**
+ * What the version's own game data says, for reading a combat log. Every field here is
+ * **generated** from the game's data tables (`scripts/forever-game-data.mjs`), not written by
+ * hand: a log names nothing, it gives ids, and these turn the ids back into enchants and
+ * consumables. A version without this can still be audited from the armory; it just cannot have a
+ * raid log read for it.
+ */
+export interface GameDataConfig {
+  /** Enchantment id to the text the armory shows, so `enchants.ts` can stay written in names. */
+  enchantNames: Readonly<Record<number, string>>;
+  /** The spell a consumable item puts on you, to what it is. A class buff is simply not in here. */
+  consumables: Readonly<Record<number, ConsumableConfig>>;
+  /** Every "Well Fed" aura: eating applies one of these, never the food's own spell. */
+  wellFed: ReadonlySet<number>;
+  /** Off-hand items that take no enchant, so a caster's held item is not counted as bare. */
+  heldInOffHand: ReadonlySet<number>;
+}
 
 /** How a raid's name or alias is compared: "Onyxia's Lair" and "onyxias-lair" are the same. */
 export const raidKey = (text: string): string =>
@@ -198,6 +273,17 @@ export interface GameConfig<C extends string = string> {
    * raid setup's buff plan picks the resistance auras by it. Left out: no raid is known.
    */
   raids?: readonly RaidConfig[];
+  /**
+   * The slots a raider is expected to have enchanted, and which enchants count as good, for the
+   * enchant audit. One file each in `src/game/<version>/enchants.ts` (`defineEnchants`). Left out:
+   * the version has no enchant audit.
+   */
+  enchants?: readonly EnchantSlotConfig[];
+  /**
+   * The version's own game data, generated from its data tables, for reading a raid's combat log.
+   * Left out: the version's logs cannot be audited, only its armory.
+   */
+  gameData?: GameDataConfig;
   /**
    * Who removes each kind of debuff (curse, poison, disease, magic), best first, for the raids'
    * `cures` scripts: classes, or a class as a role ("Druid" as RANGED_DPS for a Boomkin). Left
@@ -457,6 +543,7 @@ function raidProblems(raids: unknown): string[] {
         problems.push(`${name}, ${boss.name}: marker must be one of ${MARKERS.join(', ')}`);
       }
       problems.push(...assignmentProblems(boss.assignments, `${name}, ${boss.name}`));
+      problems.push(...strategyProblems(boss.strategies, `${name}, ${boss.name}`));
     });
     const { assign } = raid;
     if (assign !== undefined) {
@@ -472,6 +559,32 @@ function raidProblems(raids: unknown): string[] {
         }
       }
     }
+  });
+  return problems;
+}
+
+/** What is wrong with a boss's ways of being fought: each wants its own name and assignments. */
+function strategyProblems(strategies: unknown, where: string): string[] {
+  if (strategies === undefined) return [];
+  if (!Array.isArray(strategies) || strategies.length === 0) {
+    return [`${where}: strategies must be a list of ways to fight it`];
+  }
+  const problems: string[] = [];
+  const named = new Set<string>();
+  (strategies as (Partial<BossStrategy> | null)[]).forEach((strategy, i) => {
+    if (!strategy || typeof strategy !== 'object' || typeof strategy.name !== 'string') {
+      problems.push(`${where}: strategy ${i + 1} must have a name`);
+      return;
+    }
+    const key = strategy.name.trim().toLowerCase();
+    if (key === '') problems.push(`${where}: strategy ${i + 1} must have a name`);
+    else if (named.has(key)) problems.push(`${where}: strategy "${strategy.name}" is there twice`);
+    named.add(key);
+    if (!Array.isArray(strategy.assignments) || strategy.assignments.length === 0) {
+      problems.push(`${where}, ${strategy.name}: a strategy must assign something`);
+      return;
+    }
+    problems.push(...assignmentProblems(strategy.assignments, `${where}, ${strategy.name}`));
   });
   return problems;
 }
@@ -580,7 +693,10 @@ function taskClassProblems(raids: readonly unknown[], classes: unknown): string[
     const uses = [
       ...listed(raid.assignments),
       ...(Array.isArray(raid.bosses)
-        ? (raid.bosses as (BossConfig | null)[]).flatMap((boss) => listed(boss?.assignments))
+        ? (raid.bosses as (BossConfig | null)[]).flatMap((boss) => [
+            ...listed(boss?.assignments),
+            ...(boss?.strategies ?? []).flatMap((strategy) => listed(strategy.assignments)),
+          ])
         : []),
     ];
     return uses.flatMap((use): string[] =>

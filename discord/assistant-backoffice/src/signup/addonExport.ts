@@ -57,6 +57,12 @@ import type { Role } from '../types';
  *       },
  *     },
  *   },
+ *
+ * A message whose lines mark mobs carries `marks` as well: the mob's name as the game gives it
+ * and the marker to put on it. Raid Sort puts them on when the message's button is pressed, so
+ * the raid sees the same marker on the boss as the fight's map shows (Sérgio, 2026-12-21):
+ *
+ *   marks = { { name = "Baelin Ashleaf", mark = "diamond" }, … },
  */
 export interface AddonExport {
   text: string;
@@ -94,6 +100,20 @@ const messageTitle = (assignment: Assignment): string =>
   assignment.scope !== 'GLOBAL' && assignment.scopeLabel.trim() !== ''
     ? `${assignment.scopeLabel.trim()}: ${assignment.title}`
     : assignment.title;
+
+/**
+ * The mobs an assignment's markers go on in game, each once: the lines of a fight's map say which
+ * boss carries which marker, and Raid Sort puts them on when the message is posted.
+ */
+const marksOf = (assignment: Assignment): { name: string; marker: string }[] => {
+  const seen = new Map<string, { name: string; marker: string }>();
+  for (const line of assignment.lines) {
+    for (const mark of line.marks ?? []) {
+      if (!seen.has(mark.name)) seen.set(mark.name, mark);
+    }
+  }
+  return [...seen.values()];
+};
 
 export function toAddonSetup(input: AddonExportInput): AddonExport {
   const notes: string[] = [];
@@ -218,7 +238,9 @@ export function toAddonSetup(input: AddonExportInput): AddonExport {
   // up (a name needn't be in a group: it is only read out).
   const messages = (input.assignments ?? []).flatMap((assignment) => {
     const texts = raidWarnings(assignment, input.entries);
-    return texts.length === 0 ? [] : [{ title: messageTitle(assignment), texts }];
+    return texts.length === 0
+      ? []
+      : [{ title: messageTitle(assignment), texts, marks: marksOf(assignment) }];
   });
   if (messages.length > 0) {
     lines.push('  messages = {');
@@ -229,6 +251,16 @@ export function toAddonSetup(input: AddonExportInput): AddonExport {
         '      lines = {',
         ...message.texts.map((text) => `        ${luaString(text)},`),
         '      },',
+        ...(message.marks.length > 0
+          ? [
+              '      marks = {',
+              ...message.marks.map(
+                (mark) =>
+                  `        { name = ${luaString(mark.name)}, mark = ${luaString(mark.marker.toLowerCase())} },`,
+              ),
+              '      },',
+            ]
+          : []),
         '    },',
       );
     }

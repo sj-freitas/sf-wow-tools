@@ -192,6 +192,7 @@ describe('RecurringEventPlugin', () => {
       ...CONFIG,
       kind: 'CHARACTERS',
       excludedAttributeIds: [],
+      inviteTime: '',
     });
     await assert.rejects(parse({ channelId: '333333333333333333' }), /not a text channel/);
     await assert.rejects(parse({ title: ' ' }), /Give the event a name/);
@@ -209,11 +210,17 @@ describe('RecurringEventPlugin', () => {
       minLevel: 60,
       allowedAttributeIds: [FLAGS[0].id],
       excludedAttributeIds: [],
+      inviteTime: '',
     });
     // Main but not PuG.
     assert.deepEqual(
       await parse({ allowedAttributeIds: [FLAGS[0].id], excludedAttributeIds: [FLAGS[2].id] }),
-      { ...CONFIG, allowedAttributeIds: [FLAGS[0].id], excludedAttributeIds: [FLAGS[2].id] },
+      {
+        ...CONFIG,
+        allowedAttributeIds: [FLAGS[0].id],
+        excludedAttributeIds: [FLAGS[2].id],
+        inviteTime: '',
+      },
     );
     await assert.rejects(parse({ minLevel: 0 }), /whole number/);
     await assert.rejects(
@@ -272,6 +279,46 @@ describe('RecurringEventPlugin', () => {
       allowedAttributeIds: [FLAGS[0].id],
       excludedAttributeIds: [],
     });
+  });
+
+  it('takes an invite time as HH:mm, or none at all', async () => {
+    const { plugin, context } = setup();
+    const parse = (changes: Record<string, unknown>) =>
+      plugin.def.parseConfig({ ...CONFIG, ...changes }, context);
+    assert.equal((await parse({ inviteTime: '19:45' })).inviteTime, '19:45');
+    // None: the form's field left empty, and a plugin saved before invite times.
+    assert.equal((await parse({ inviteTime: '' })).inviteTime, '');
+    assert.equal((await parse({ inviteTime: undefined })).inviteTime, '');
+    await assert.rejects(parse({ inviteTime: '25:00' }), /HH:mm/);
+    await assert.rejects(parse({ inviteTime: 'at seven' }), /HH:mm/);
+  });
+
+  it('gives every event it posts the invite time from its form, and says so', async () => {
+    const { run, created } = setup([]);
+    const outcome = await run({}, NOW + 60_000, { ...CONFIG, inviteTime: '19:45' });
+    const invitesAt = created[0].input.invitesAt as Date;
+    const local = DateTime.fromJSDate(invitesAt, { zone: 'Europe/Paris' });
+    // Quarter of an hour before the event it just posted (Wednesday 29 October, 20:00).
+    assert.equal(local.toFormat('yyyy-MM-dd HH:mm'), '2025-10-29 19:45');
+    assert.match(outcome.result, /“Naxxramas” for Wed 29 Oct, 20:00, invites from 19:45\.$/);
+  });
+
+  it('puts invites the evening before when they would start after the event', async () => {
+    const { run, created } = setup([]);
+    await run({}, NOW + 60_000, { ...CONFIG, inviteTime: '21:00' });
+    const local = DateTime.fromJSDate(created[0].input.invitesAt as Date, {
+      zone: 'Europe/Paris',
+    });
+    assert.equal(local.toFormat('yyyy-MM-dd HH:mm'), '2025-10-28 21:00');
+  });
+
+  it('posts without an invite time when its form has none', async () => {
+    const { run, created } = setup([]);
+    await run({}, NOW + 60_000, { ...CONFIG, inviteTime: '' });
+    assert.equal(created[0].input.invitesAt, null);
+    const older = setup([]);
+    await older.run({}, NOW + 60_000, { ...CONFIG, inviteTime: undefined });
+    assert.equal(older.created[0].input.invitesAt, null);
   });
 
   it('gives every event it posts the Loot System that covers it, and none when none does', async () => {

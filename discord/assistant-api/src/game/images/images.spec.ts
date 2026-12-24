@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { deflateSync } from 'node:zlib';
-import { drawImage, fillRoundedRect, newMask, paint, strokePolyline } from './draw';
+import { drawImage, newMask, paint } from './draw';
 import { drawFightMap } from './fight-map';
 import { blankBitmap, decodePng, encodePng, isPng, type Bitmap } from './png';
-import { layOut, plainCapitals, textWidth } from './stroke-font';
+import { fillText, textWidth } from './text';
+import { boldFont } from './truetype';
 
 /** A picture of `width` × `height` filled with one colour. */
 const filled = (
@@ -84,78 +85,65 @@ describe('PNG files', () => {
   });
 });
 
-describe('the stroke font', () => {
-  it('folds a name to capitals without its accents', () => {
-    assert.equal(plainCapitals('Mírel Dawnsong'), 'MIREL DAWNSONG');
-    assert.equal(plainCapitals('  wwolf   grimm '), 'WWOLF GRIMM');
-    assert.equal(plainCapitals('O’Shea—Bright'), "O'SHEA-BRIGHT");
+describe('the font', () => {
+  it('reads outlines out of the font file', () => {
+    const font = boldFont();
+    assert.ok(font.unitsPerEm > 0);
+    const a = font.glyph('A'.codePointAt(0) ?? 0);
+    assert.ok(a.advance > 0);
+    assert.ok(a.contours.length > 0, 'A should have an outline');
+    // The space has a width but nothing to draw.
+    assert.equal(font.glyph(' '.codePointAt(0) ?? 0).contours.length, 0);
   });
 
-  it('grows with the text and with the size', () => {
-    assert.ok(textWidth('MM', 20) > textWidth('M', 20));
-    assert.equal(Math.round(textWidth('ABC', 40)), Math.round(textWidth('ABC', 20) * 2));
-    assert.equal(textWidth('', 20), 0);
+  it('measures text, and a wider string is wider', () => {
+    assert.ok(textWidth('Shivan Darkwhisp', 28) > textWidth('Shivan', 28));
+    // Twice the size, twice the width.
+    const small = textWidth('Shivan', 20);
+    assert.ok(Math.abs(textWidth('Shivan', 40) - small * 2) < 0.001);
   });
 
-  it('draws between the left edge and the baseline it is given', () => {
-    const { strokes, width } = layOut('AB', 100, 200, 10);
-    const points = strokes.flat();
-    assert.ok(points.length > 0);
-    assert.ok(points.every(([x]) => x >= 100 - 0.01 && x <= 100 + width + 0.01));
-    // The capitals sit on the baseline, nothing above the cap height.
-    assert.ok(points.every(([, y]) => y >= 190 - 0.01 && y <= 200 + 0.01));
+  it('leaves out a character it hasn’t rather than drawing a box', () => {
+    assert.equal(textWidth('A\u{1F600}A', 20), textWidth('AA', 20));
   });
 
-  it('leaves out a letter it hasn’t rather than drawing a box', () => {
-    assert.equal(textWidth('A☃A', 20), textWidth('AA', 20));
+  it('fills letters between the left edge and the baseline it is given', () => {
+    const mask = newMask(120, 60);
+    fillText(mask, 'AB', 10, 40, 30);
+    const covered: [number, number][] = [];
+    for (let y = 0; y < 60; y++) {
+      for (let x = 0; x < 120; x++) if (mask.data[y * 120 + x] > 0.5) covered.push([x, y]);
+    }
+    assert.ok(covered.length > 0, 'something should be drawn');
+    assert.ok(covered.every(([x]) => x >= 9));
+    // Capitals sit on the baseline, nothing below it and nothing above the cap height.
+    assert.ok(covered.every(([, y]) => y <= 40 && y >= 40 - 30));
+  });
+
+  it('writes to the right of x, to the left of it, or around it', () => {
+    const width = textWidth('AB', 30);
+    const middleOf = (align: 'left' | 'right' | 'center'): number => {
+      const mask = newMask(200, 60);
+      fillText(mask, 'AB', 100, 40, 30, align);
+      let first = 200;
+      let last = -1;
+      for (let y = 0; y < 60; y++) {
+        for (let x = 0; x < 200; x++) {
+          if (mask.data[y * 200 + x] > 0.5) {
+            first = Math.min(first, x);
+            last = Math.max(last, x);
+          }
+        }
+      }
+      return (first + last) / 2;
+    };
+    assert.ok(Math.abs(middleOf('left') - (100 + width / 2)) < 3);
+    assert.ok(Math.abs(middleOf('right') - (100 - width / 2)) < 3);
+    assert.ok(Math.abs(middleOf('center') - 100) < 3);
   });
 });
 
 describe('drawing', () => {
-  it('covers the line it is given and nothing far from it', () => {
-    const mask = newMask(20, 20);
-    strokePolyline(
-      mask,
-      [
-        [2, 10],
-        [18, 10],
-      ],
-      4,
-    );
-    assert.equal(mask.data[10 * 20 + 10], 1);
-    assert.equal(mask.data[2 * 20 + 10], 0);
-  });
-
-  it('covers a stroke once, however many times it crosses itself', () => {
-    const mask = newMask(20, 20);
-    strokePolyline(
-      mask,
-      [
-        [2, 10],
-        [18, 10],
-      ],
-      4,
-    );
-    strokePolyline(
-      mask,
-      [
-        [10, 2],
-        [10, 18],
-      ],
-      4,
-    );
-    assert.equal(mask.data[10 * 20 + 10], 1);
-  });
-
-  it('fills a rounded box, corners and all', () => {
-    const mask = newMask(40, 20);
-    fillRoundedRect(mask, 4, 4, 32, 12, 6);
-    assert.equal(mask.data[10 * 40 + 20], 1);
-    // The corner is rounded off, the edge outside is empty.
-    assert.equal(mask.data[4 * 40 + 4], 0);
-    assert.equal(mask.data[10 * 40 + 1], 0);
-  });
-
   it('paints a colour through the mask, over what is there', () => {
     const image = filled(4, 1, [0, 0, 0]);
     const mask = newMask(4, 1);
@@ -180,54 +168,77 @@ describe('drawing', () => {
 
 describe('a fight map', () => {
   const base = filled(300, 120, [40, 80, 40]);
-  const marker = encodePng(filled(8, 8, [255, 0, 0]));
+  /** How many pixels of the drawn map are pale: the names and nothing else. */
+  const paleIn = (drawn: Buffer): number => {
+    const image = decodePng(drawn);
+    let pale = 0;
+    for (let i = 0; i < image.data.length; i += 4) if (image.data[i] > 200) pale++;
+    return pale;
+  };
 
   it('writes a name on its spot and leaves the rest of the map alone', () => {
     const drawn = decodePng(
-      drawFightMap({ base, labels: [{ x: 150, y: 60, name: 'Shivan' }], size: 20 }),
+      drawFightMap({ base, spots: [{ x: 40, y: 60, names: ['Shivan'] }], size: 20 }),
     );
     assert.equal(drawn.width, 300);
     assert.equal(drawn.height, 120);
-    // The corner is the map as it was; the middle is the plate, and the name on it is pale.
     assert.deepEqual(pixel(drawn, 2, 2), [40, 80, 40, 255]);
-    // Just inside the plate's top edge, above the letters.
-    const plateOnly = pixel(drawn, 150, 41);
-    assert.ok(plateOnly[1] < 60, `the plate should darken the map, got ${plateOnly.join()}`);
-    const plate = [];
-    for (let x = 60; x < 240; x++) plate.push(pixel(drawn, x, 60)[0]);
-    assert.ok(Math.max(...plate) > 200, 'the name should be drawn pale on the plate');
+    // The name is pale, and it is written above its baseline and to the right of its spot.
+    const row = [];
+    for (let x = 40; x < 200; x++) row.push(pixel(drawn, x, 52)[0]);
+    assert.ok(Math.max(...row) > 200, 'the name should be written pale');
+    assert.deepEqual(pixel(drawn, 20, 52), [40, 80, 40, 255]);
   });
 
-  it('puts the marker’s icon before the name', () => {
-    const withIcon = drawFightMap({
+  it('stacks several names on one spot, one under the other', () => {
+    const one = drawFightMap({ base, spots: [{ x: 40, y: 40, names: ['Shivan'] }], size: 20 });
+    const three = drawFightMap({
       base,
-      labels: [{ x: 150, y: 60, name: 'Shivan', markerIcon: marker }],
+      spots: [{ x: 40, y: 40, names: ['Shivan', 'Shivan', 'Shivan'] }],
       size: 20,
     });
-    // The icon is red, which nothing else on this map is.
-    const drawn = decodePng(withIcon);
-    let red = 0;
-    for (let i = 0; i < drawn.data.length; i += 4) {
-      if (drawn.data[i] > 200 && drawn.data[i + 1] < 60) red++;
-    }
-    assert.ok(red > 100, `the marker should be drawn, found ${String(red)} of its pixels`);
-    // A marker with no icon leaves the plate as the name alone: no word stands in for it.
-    const plain = drawFightMap({ base, labels: [{ x: 150, y: 60, name: 'Shivan' }], size: 20 });
-    assert.ok(plain.length < withIcon.length);
+    assert.ok(paleIn(three) > paleIn(one) * 2.5, 'three names should be about three times the ink');
   });
 
-  it('keeps a plate inside the picture when its spot is at the edge', () => {
+  it('writes a name that doesn’t fit its room smaller, rather than over the art', () => {
+    const roomy = drawFightMap({
+      base,
+      spots: [{ x: 10, y: 60, names: ['Shivan Darkwhisp'], room: 280 }],
+      size: 20,
+    });
+    const tight = drawFightMap({
+      base,
+      spots: [{ x: 10, y: 60, names: ['Shivan Darkwhisp'], room: 120 }],
+      size: 20,
+    });
+    assert.ok(paleIn(tight) < paleIn(roomy), 'the tight spot should be written smaller');
+    // And it stays inside the room it was given.
+    const drawn = decodePng(tight);
+    for (let y = 0; y < 120; y++) {
+      for (let x = 134; x < 300; x++) {
+        assert.ok(drawn.data[(y * 300 + x) * 4] < 200, `nothing should be written at ${String(x)}`);
+      }
+    }
+  });
+
+  it('writes dark names when the picture is light', () => {
+    const light = filled(300, 120, [240, 240, 240]);
     const drawn = decodePng(
-      drawFightMap({ base, labels: [{ x: 0, y: 0, name: 'Edge' }], size: 20 }),
+      drawFightMap({
+        base: light,
+        spots: [{ x: 40, y: 60, names: ['Shivan'] }],
+        size: 20,
+        ink: 'dark',
+      }),
     );
-    // Nudged in: the top left corner is the plate, and the far corner is untouched.
-    assert.ok(pixel(drawn, 10, 10)[1] < 80);
-    assert.deepEqual(pixel(drawn, 299, 119), [40, 80, 40, 255]);
+    let dark = 0;
+    for (let i = 0; i < drawn.data.length; i += 4) if (drawn.data[i] < 60) dark++;
+    assert.ok(dark > 20, 'the name should be written dark');
   });
 
   it('draws the same picture every time', () => {
-    const once = drawFightMap({ base, labels: [{ x: 150, y: 60, name: 'Shivan' }] });
-    const twice = drawFightMap({ base, labels: [{ x: 150, y: 60, name: 'Shivan' }] });
+    const once = drawFightMap({ base, spots: [{ x: 150, y: 60, names: ['Shivan'] }] });
+    const twice = drawFightMap({ base, spots: [{ x: 150, y: 60, names: ['Shivan'] }] });
     assert.ok(once.equals(twice));
   });
 });

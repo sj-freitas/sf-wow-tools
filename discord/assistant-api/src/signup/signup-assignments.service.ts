@@ -8,20 +8,25 @@ import { MAX_IMAGE_BYTES } from '../officer-requests/attachments';
 import { RealtimeService } from '../realtime/realtime.service';
 import {
   isMarker,
+  MARKER_LABELS,
   parseLines,
   readLines,
   remapLines,
-  whoByTask,
+  namesByTask,
   type AssignmentLine,
   type Marker,
 } from './assignment-lines';
+import { emojiText, ClassEmojiService } from '../discord/class-emojis.service';
 import { formatCharacterName } from '../characters/character-name';
 import { getGame } from '../game/games';
+import { raidKey } from '../game/game-config';
 import {
   mapsFromNames,
   planRaidAssignments,
   RAID_ASSIGNMENT_PREFIX,
   raidOf,
+  sameStrategy,
+  strategiesOf,
   type PlannedAssignment,
 } from '../game/raid-scripts/raid-assignments';
 import { drawPlannedMap } from '../game/raid-scripts/map-drawing';
@@ -89,6 +94,11 @@ export interface AssignmentInput {
   /** The raid marker after its name in the raid warning; null for none. */
   marker: Marker | null;
   imageIds: string[];
+  /**
+   * The way its boss is being fought, for a boss the raid's config gives more than one. Left out
+   * entirely — as an edit by hand does — the one stored stays as it is.
+   */
+  strategy?: string | null;
 }
 
 type AssignmentRow = SignupAssignment & { images: { id: string }[] };
@@ -133,6 +143,7 @@ export class SignupAssignmentsService {
     private readonly discord: DiscordBotService,
     private readonly events: SignupEventsService,
     private readonly realtime: RealtimeService,
+    private readonly classEmojis: ClassEmojiService,
   ) {}
 
   list(eventId: string): Promise<AssignmentRow[]> {
@@ -305,39 +316,19 @@ export class SignupAssignmentsService {
   ): Promise<RaidAssignmentsDto> {
     const game = getGame(gameVersion);
     const raid = raidOf(game?.raids, event.location, event.title);
-    const byId = new Map(event.entries.map((entry) => [entry.id, entry]));
-    const groups = layoutOf(event).groupCount;
-    const players: RaidPlayer[] = placements
-      .filter(
-        (place) =>
-          place.group !== null &&
-          place.group <= groups &&
-          (place.team ?? 1) === team &&
-          byId.has(place.entryId),
-      )
-      .sort((a, b) => a.group! - b.group! || (a.slot ?? 0) - (b.slot ?? 0))
-      .map((place) => {
-        const entry = byId.get(place.entryId)!;
-        return {
-          entryId: entry.id,
-          name: entry.character ? formatCharacterName(entry.character) : entry.discordName,
-          characterClass: entry.character?.class ?? null,
-          role: place.role ?? entry.role,
-          characterRoles: characterRolesInGuild(entry.character, event.guildId),
-          group: place.group!,
-          slot: place.slot ?? 0,
-        };
-      });
+    const players = await this.raidPlayers(event, placements, team);
     const totemPlan = game?.raidTotems ? planTotems(players, game.raidTotems) : null;
     const totemsKept = totemPlan
       ? await this.saveTotems(event, totemPlan, replaceEdited, team)
       : [];
     const plan = raid
-      ? planRaidAssignments(raid, players, {
-          cures: game?.cures,
-          cureTotems: game?.cureTotems,
-          interrupts: game?.interrupts,
-        })
+      ? planRaidAssignments(
+          raid,
+          players,
+          { cures: game?.cures, cureTotems: game?.cureTotems, interrupts: game?.interrupts },
+          // A boss fought a way an officer picked on its assignment keeps being fought that way.
+          await this.chosenStrategies(event.id, team),
+        )
       : { assignments: [], notes: [] };
     const saved = await this.saveRaidAssignments(
       event,
@@ -396,6 +387,77 @@ export class SignupAssignmentsService {
   }
 
   /**
+   * Writes a boss's assignment again, fought another way (`strategies` in the raid's config: the
+   * Council of Thorns with four tanks or with three). Autosort's own rules, run on the groups as
+   * they stand, so it is the same as pressing Autosort for that one boss — then the picture is
+   * drawn again, since each way has its own. What the organiser set on it (pinging, the Discord
+   * notes, images they uploaded) stays, and the assignment remembers the way it is now fought, so
+   * a later Autosort run keeps it.
+   */
+  async applyStrategy(
+    event: EventRow,
+    assignmentId: string,
+    strategy: string,
+    gameVersion: string,
+  ): Promise<{ notes: string[] }> {
+    const assignment = await this.prisma.signupAssignment.findFirst({
+      where: { id: assignmentId, eventId: event.id },
+      include: { images: { select: { id: true, generated: true }, orderBy: { createdAt: 'asc' } } },
+    });
+    if (!assignment) throw new NotFoundException('Unknown assignment.');
+    const game = getGame(gameVersion);
+    const raid = raidOf(game?.raids, event.location, event.title);
+    if (!raid || assignment.scope !== 'BOSS' || !assignment.pluginKey) {
+      throw new BadRequestException('This assignment is not a boss of a raid Autosort knows.');
+    }
+    const chosen = strategiesOf(raid, assignment.scopeLabel).find((name) =>
+      sameStrategy(name, strategy),
+    );
+    if (!chosen) throw new BadRequestException('That is not a way this boss is fought.');
+
+    const players = await this.raidPlayers(
+      event,
+      this.placementsOf(event, assignment.team),
+      assignment.team,
+    );
+    const plan = planRaidAssignments(
+      raid,
+      players,
+      { cures: game?.cures, cureTotems: game?.cureTotems, interrupts: game?.interrupts },
+      new Map([[raidKey(assignment.scopeLabel), chosen]]),
+    );
+    const planned = plan.assignments.find((part) => part.key === assignment.pluginKey);
+    if (!planned) throw new BadRequestException('There is nothing to assign for this boss.');
+
+    const uploaded = assignment.images.filter((image) => !image.generated);
+    const drawnBefore = assignment.images.filter((image) => image.generated);
+    const drawn = await this.drawMaps(event.id, planned.maps, planned.scopeLabel, gameVersion);
+    await this.saveOwned(
+      event,
+      assignment.pluginKey as `${typeof RAID_ASSIGNMENT_PREFIX}${string}`,
+      {
+        team: assignment.team,
+        scope: planned.scope,
+        scopeLabel: planned.scopeLabel,
+        title: planned.title,
+        lines: planned.lines,
+        notes: assignment.notes,
+        mentions: assignment.mentions,
+        marker: planned.marker,
+        strategy: planned.strategy,
+        imageIds: [...drawn, ...uploaded.map((image) => image.id)],
+      },
+    );
+    if (drawnBefore.length > 0) {
+      await this.prisma.signupImage.deleteMany({
+        where: { id: { in: drawnBefore.map((image) => image.id) } },
+      });
+    }
+    this.realtime.publish(event.guildId, 'signup');
+    return { notes: plan.notes.filter((note) => note.startsWith(`${planned.scopeLabel}:`)) };
+  }
+
+  /**
    * **Redraw**: draws a boss's picture again from the assignment's **own lines**, so a tank
    * swapped there by hand is the one on the map. Each spot takes whoever the line "Tank
    * <what is tanked>" names first; a spot with no such line, or whose player has gone, is left
@@ -412,8 +474,8 @@ export class SignupAssignmentsService {
     const raid = raidOf(getGame(gameVersion)?.raids, event.location, event.title);
     if (!raid) throw new BadRequestException('This event names no raid, so it has no map.');
     const byId = new Map(event.entries.map((entry) => [entry.id, entry]));
-    // What each line says, by its task: "tank baelin ashleaf" → the first player still signed up.
-    const named = whoByTask(readLines(assignment.lines), (id) => {
+    // What each line says, by its task: "tank baelin ashleaf" → the players still signed up.
+    const named = namesByTask(readLines(assignment.lines), (id) => {
       const entry = byId.get(id);
       if (!entry) return null;
       return entry.character ? formatCharacterName(entry.character) : entry.discordName;
@@ -421,11 +483,13 @@ export class SignupAssignmentsService {
     const maps = mapsFromNames(
       raid,
       assignment.scopeLabel,
-      (target) => named.get(`tank ${target}`.toLowerCase()) ?? null,
+      (task) => named.get(task.toLowerCase()) ?? [],
+      // The picture of the way this boss is being fought, not of the default one.
+      assignment.strategy,
     );
     if (maps.length === 0) {
       throw new BadRequestException(
-        'Nothing to draw: the lines name nobody to tank what the map shows.',
+        'Nothing to draw: the lines name nobody the map has a place for.',
       );
     }
     const drawn = await this.drawMaps(event.id, maps, assignment.scopeLabel, gameVersion);
@@ -482,6 +546,76 @@ export class SignupAssignmentsService {
   }
 
   /**
+   * Who is in a team's groups, as a script sees them: in group and slot order, with their
+   * character's guild attributes so a script can ask for one by name ("Tranq Shot").
+   * `placements` may be what Autosort just arranged and hasn't saved yet.
+   */
+  private async raidPlayers(
+    event: EventRow,
+    placements: readonly (Placement & { role?: Role })[],
+    team: number,
+  ): Promise<RaidPlayer[]> {
+    const byId = new Map(event.entries.map((entry) => [entry.id, entry]));
+    const groups = layoutOf(event).groupCount;
+    const attributeNames = new Map(
+      (
+        await this.prisma.guildAttribute.findMany({
+          where: { guildId: event.guildId },
+          select: { id: true, name: true },
+        })
+      ).map((attribute) => [attribute.id, attribute.name]),
+    );
+    return placements
+      .filter(
+        (place) =>
+          place.group !== null &&
+          place.group <= groups &&
+          (place.team ?? 1) === team &&
+          byId.has(place.entryId),
+      )
+      .sort((a, b) => a.group! - b.group! || (a.slot ?? 0) - (b.slot ?? 0))
+      .map((place) => {
+        const entry = byId.get(place.entryId)!;
+        return {
+          entryId: entry.id,
+          name: entry.character ? formatCharacterName(entry.character) : entry.discordName,
+          characterClass: entry.character?.class ?? null,
+          role: place.role ?? entry.role,
+          characterRoles: characterRolesInGuild(entry.character, event.guildId),
+          group: place.group!,
+          slot: place.slot ?? 0,
+          attributes: (entry.character?.attributes ?? []).flatMap((given) => {
+            const name = attributeNames.get(given.attributeId);
+            return name ? [name] : [];
+          }),
+        };
+      });
+  }
+
+  /** Where everyone in a team's groups stands now, as saved. */
+  private placementsOf(event: EventRow, team: number): Placement[] {
+    return event.entries
+      .filter((entry) => entry.groupNumber !== null && (entry.team ?? 1) === team)
+      .map((entry) => ({
+        entryId: entry.id,
+        group: entry.groupNumber,
+        slot: entry.groupSlot,
+        team: entry.team,
+      }));
+  }
+
+  /** The way each boss is being fought, by the boss's name, from the assignments as they stand. */
+  private async chosenStrategies(eventId: string, team: number): Promise<Map<string, string>> {
+    const rows = await this.prisma.signupAssignment.findMany({
+      where: { eventId, team, pluginKey: { startsWith: RAID_ASSIGNMENT_PREFIX } },
+      select: { scopeLabel: true, strategy: true },
+    });
+    return new Map(
+      rows.flatMap((row) => (row.strategy ? [[raidKey(row.scopeLabel), row.strategy]] : [])),
+    );
+  }
+
+  /**
    * Writes a raid's assignments (the setup's Autosort, `raid-assignments.ts`), each as one it owns
    * under its key: the one written before is replaced, unless it was edited by hand since and
    * `replaceEdited` is false (then it is kept, and its title returned in `kept`). One a raid wrote
@@ -513,8 +647,11 @@ export class SignupAssignmentsService {
       const drawnBefore = (previous?.images ?? []).filter((image) => image.generated);
       // Drawn once and left alone (Sérgio, 2026-12-20): a later run keeps the picture that is
       // there, whoever is in the groups by then. Remove it on the assignment and run Autosort
-      // again for a new one. One for a map the boss no longer asks for goes.
-      const keptMaps = assignment.maps.length > 0 ? drawnBefore.map((image) => image.id) : [];
+      // again for a new one. One for a map the boss no longer asks for goes, and so does one
+      // from another way of fighting the boss: that is a different picture altogether.
+      const sameWay = (previous?.strategy ?? null) === assignment.strategy;
+      const keptMaps =
+        assignment.maps.length > 0 && sameWay ? drawnBefore.map((image) => image.id) : [];
       const drawn =
         keptMaps.length > 0
           ? keptMaps
@@ -529,6 +666,7 @@ export class SignupAssignmentsService {
         notes: previous?.notes ?? '',
         mentions: previous?.mentions ?? false,
         marker: assignment.marker,
+        strategy: assignment.strategy,
         // The picture and whatever the organiser put there; they show in the order they were
         // added, oldest first, which is the order Discord gets them in.
         imageIds: [...drawn, ...uploaded.map((image) => image.id)],
@@ -803,6 +941,9 @@ export class SignupAssignmentsService {
       notes: input.notes,
       mentions: input.mentions,
       marker: input.marker,
+      // Only when it is said, so editing an assignment by hand doesn't forget which way its boss
+      // is being fought.
+      ...(input.strategy === undefined ? {} : { strategy: input.strategy }),
     };
   }
 
@@ -866,6 +1007,21 @@ export class SignupAssignmentsService {
     }
   }
 
+  /**
+   * Writes a raid marker as the guild's own emoji (`<:m_diamond:123>`), for the sentences a
+   * boss's assignment reads as. Nothing when Discord hasn't the emojis (it is uploading them, or
+   * refused): a marker is the sentence's decoration, not what it says.
+   */
+  private async markerText(guildId: string): Promise<(marker: Marker) => string> {
+    const guild = await this.prisma.guild.findUnique({
+      where: { id: guildId },
+      select: { gameVersion: true },
+    });
+    if (!guild) return () => '';
+    const markers = await this.classEmojis.markersFor(guild.gameVersion);
+    return (marker) => emojiText(markers(MARKER_LABELS[marker]));
+  }
+
   /** Posts the assignment's message, or replaces it (text and images) when it is posted. */
   private async post(event: EventRow, assignmentId: string): Promise<void> {
     const [assignment, now] = await Promise.all([
@@ -878,8 +1034,10 @@ export class SignupAssignmentsService {
     const message = renderAssignmentMessage(
       { ...assignment, lines: readLines(assignment.lines) },
       (now?.entries ?? []).map(toEntryView),
-      // Its team, in a split event ("### Totems · Team 2").
+      // Its team, in a split event ("## Totems · Team 2").
       { number: assignment.team, count: teamCount(now ?? event) },
+      // The raid markers as the guild's own emojis, in front of a sentence's subject.
+      await this.markerText(event.guildId),
     );
     const files: BotFile[] = assignment.images.map((image, index) => ({
       name: `assignment-${index + 1}.${image.contentType.split('/')[1] ?? 'png'}`,

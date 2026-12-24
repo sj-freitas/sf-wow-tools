@@ -13,7 +13,7 @@ import { DEFAULT_RAID_SIZE, parseRaidSize, type RaidSize } from './raid-size';
 import { parseCriteria } from './signup-criteria';
 import { SignupEventsService } from './signup-events.service';
 import { MAX_DESCRIPTION_LENGTH, MAX_LOCATION_LENGTH, MAX_TITLE_LENGTH } from './signup-rules';
-import { parseTimeOfDay, resolveTimezone, SERVER_TIME } from './signup-time';
+import { parseInviteTime, parseTimeOfDay, resolveTimezone, SERVER_TIME } from './signup-time';
 
 /** The event a Recurring Event plugin posts each time, and where. */
 export interface RecurringEventConfig {
@@ -26,6 +26,12 @@ export interface RecurringEventConfig {
   /** When the event itself starts: the next one of this ISO weekday (1-7) and "HH:mm". */
   weekday: number;
   time: string;
+  /**
+   * When raid invites start, "HH:mm" in the same timezone as the event — the day before it when
+   * that would be later than its time (invites at 23:45 for a raid at 00:30), exactly as a single
+   * event's invite time works. '' (or missing, on a plugin saved before this) = no invite time.
+   */
+  inviteTime?: string;
   /** `ST` (the guild's server time, following its region) or an IANA zone / offset. */
   timezone: string;
   /**
@@ -108,6 +114,10 @@ export class RecurringEventPlugin implements OnModuleInit {
       if (!parseTimeOfDay(time)) {
         throw new BadRequestException('Write the event’s time as HH:mm, for example 20:00.');
       }
+      const inviteTime = text(config.inviteTime);
+      if (inviteTime && !parseTimeOfDay(inviteTime)) {
+        throw new BadRequestException('Write the invite time as HH:mm, for example 19:45.');
+      }
       const timezone = text(config.timezone) || SERVER_TIME;
       if (!resolveTimezone(timezone, 'UTC')) throw new BadRequestException('Unknown timezone.');
       // The events it posts carry these; a flag deleted later just drops out when they are read.
@@ -123,6 +133,7 @@ export class RecurringEventPlugin implements OnModuleInit {
         location,
         weekday,
         time,
+        inviteTime,
         timezone,
         minLevel: criteria.minLevel,
         allowedAttributeIds: [...criteria.allowedAttributeIds],
@@ -179,6 +190,11 @@ export class RecurringEventPlugin implements OnModuleInit {
         zone,
         now,
       )!;
+      // When invites start this week, from the time in the form: on the event's day, or the day
+      // before when that would be after it starts. A time that does not exist that day (the clocks
+      // change that night) leaves this event without one rather than stopping the post.
+      const invites = config.inviteTime ? parseInviteTime(startsAt, config.inviteTime, zone) : null;
+      const invitesAt = typeof invites === 'string' ? null : invites;
       const event = await this.events.create(
         guild,
         await this.ownerOf(plugin.createdById, plugin.name),
@@ -188,6 +204,7 @@ export class RecurringEventPlugin implements OnModuleInit {
           description: config.description,
           location: config.location,
           startsAt,
+          invitesAt,
           timezone: zone,
           criteria: {
             minLevel: config.minLevel ?? null,
@@ -204,12 +221,16 @@ export class RecurringEventPlugin implements OnModuleInit {
         archivedSoFar > 0 ? `archived ${plural(archivedSoFar)}` : '',
         deleted > 0 ? `deleted ${deleted} message${deleted === 1 ? '' : 's'}` : '',
       ].filter(Boolean);
-      const posted = `“${event.title}” for ${when}.`;
+      const invitesFrom = invitesAt
+        ? `, invites from ${DateTime.fromJSDate(invitesAt, { zone }).toFormat('HH:mm')}`
+        : '';
+      const posted = `“${event.title}” for ${when}${invitesFrom}.`;
+      const said =
+        cleared.length > 0
+          ? `${capitalize(cleared.join(', '))}; posted ${posted}`
+          : `Posted ${posted}`;
       return {
-        result:
-          cleared.length > 0
-            ? `${capitalize(cleared.join(', '))}; posted ${posted}`
-            : `Posted ${posted}`,
+        result: typeof invites === 'string' ? `${said} No invite time: ${invites}` : said,
         state: { lastEventId: event.id },
       };
     },

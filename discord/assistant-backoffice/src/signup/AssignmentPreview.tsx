@@ -1,5 +1,7 @@
-import { Fragment } from 'react';
-import { AssignmentLineView } from './AssignmentLineView';
+import { Fragment, useState } from 'react';
+import { Lightbox } from '../Lightbox';
+import { AssignmentLineView, AssignmentSentence } from './AssignmentLineView';
+import { groupLines } from './assignmentLines';
 import { DiscordMarkdown } from './DiscordMarkdown';
 import { MARKERS } from './labels';
 import { MarkerMark } from './MarkerMark';
@@ -42,6 +44,8 @@ export function AssignmentBody({
   view: PreviewView;
   imageUrls?: string[];
 }) {
+  // The picture being shown large, if any. A hook, so it is declared before the game view returns.
+  const [shown, setShown] = useState<string | null>(null);
   if (view === 'game') {
     const warnings = raidWarnings(assignment, entries);
     // Lines Autosort marked for Discord alone: say so, or they look as though they went missing.
@@ -79,6 +83,8 @@ export function AssignmentBody({
     (line) => line.entryIds.some((id) => entries.some((e) => e.id === id)) || line.task.trim(),
   );
   const notes = assignment.notes.trim();
+  // The same grouping the API posts: categories as headings, sentences under them.
+  const groups = groupLines(lines);
   return (
     <>
       {lines.length === 0 && notes === '' ? (
@@ -86,11 +92,21 @@ export function AssignmentBody({
       ) : (
         lines.length > 0 && (
           <ul className="assignment-lines">
-            {lines.map((line, i) => (
-              <li key={i}>
-                <AssignmentLineView line={line} entries={entries} />
-              </li>
-            ))}
+            {groups.map((group, i) =>
+              group.kind === 'heading' ? (
+                <li key={i} className="assignment-lines-heading">
+                  {group.text}
+                </li>
+              ) : (
+                <li key={i}>
+                  {group.kind === 'sentence' ? (
+                    <AssignmentSentence group={group} entries={entries} gameVersion={gameVersion} />
+                  ) : (
+                    <AssignmentLineView line={group.line} entries={entries} />
+                  )}
+                </li>
+              ),
+            )}
           </ul>
         )
       )}
@@ -98,12 +114,20 @@ export function AssignmentBody({
       {imageUrls.length > 0 && (
         <div className="assignment-images">
           {imageUrls.map((url) => (
-            <a key={url} href={url} target="_blank" rel="noreferrer">
+            <button
+              key={url}
+              type="button"
+              className="assignment-image"
+              title="Show it larger"
+              aria-label="Show the picture larger"
+              onClick={() => setShown(url)}
+            >
               <img src={url} alt="" />
-            </a>
+            </button>
           ))}
         </div>
       )}
+      {shown !== null && <Lightbox src={shown} onClose={() => setShown(null)} />}
     </>
   );
 }

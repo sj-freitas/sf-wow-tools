@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { ArrowDownIcon, ArrowUpIcon } from '../Icons';
 import { InlineSpinner } from '../Loading';
 import { showToast } from '../toast';
+import { Select } from '../Select';
 import type { Guild } from '../types';
 import { useConfirm } from '../useConfirm';
 import { AssignmentEditor } from './AssignmentEditor';
@@ -16,6 +17,7 @@ import {
   redrawAssignmentMap,
   removeAssignmentPosts,
   reorderAssignments,
+  setAssignmentStrategy,
   type Assignment,
   type SignupEvent,
 } from './signupApi';
@@ -257,6 +259,32 @@ export function AssignmentsTab({
                     >
                       Edit
                     </button>
+                    {assignment.strategies.length > 1 && (
+                      <span className="assignment-strategy">
+                        <Select
+                          value={assignment.strategy ?? assignment.strategies[0]}
+                          disabled={busy || editing !== null}
+                          aria-label={`How ${assignment.scopeLabel} is fought`}
+                          title="Write this boss’s assignment again, fought another way"
+                          onChange={(way) => {
+                            if (way === (assignment.strategy ?? assignment.strategies[0])) return;
+                            run(() =>
+                              setAssignmentStrategy(guild.id, event.id, assignment.id, way).then(
+                                ({ notes }) => {
+                                  if (notes.length > 0) showToast(notes.join(' '), 8000);
+                                },
+                              ),
+                            );
+                          }}
+                        >
+                          {assignment.strategies.map((way) => (
+                            <option key={way} value={way}>
+                              {way}
+                            </option>
+                          ))}
+                        </Select>
+                      </span>
+                    )}
                     {assignment.canRedrawMap && (
                       <button
                         type="button"

@@ -27,6 +27,81 @@ Core.BLESSINGS = {
 }
 Core.BLESSING_NAMES = "wisdom, might, kings, salvation, light or sanctuary"
 
+--- The number SetRaidTarget takes for a raid marker written in a setup ("diamond", "DIAMOND"),
+--- or nil when it names none of the eight.
+function Core.markNumber(name)
+    if type(name) ~= "string" then return nil end
+    return Core.MARKS[name:upper()]
+end
+
+--- A message's `marks` as the addon keeps them: `{ { name = "Baelin Ashleaf", mark = 3 }, … }`,
+--- the mob's name and the number SetRaidTarget takes. Nil `value` is no marks at all (most
+--- messages). Gives back the list, or nil and what is wrong with it.
+function Core.readMarks(value, title)
+    if value == nil then return nil, nil end
+    local usage = 'marks = { { name = "Baelin Ashleaf", mark = "diamond" } }'
+    local where = title and ("messages: " .. title) or "marks"
+    if type(value) ~= "table" then
+        return nil, ("%s: marks must be a list: %s."):format(where, usage)
+    end
+    local list, seen = {}, {}
+    for _, mark in ipairs(value) do
+        if type(mark) ~= "table" then
+            return nil, ("%s: each mark is %s."):format(where, usage)
+        end
+        for k in pairs(mark) do
+            if k ~= "name" and k ~= "mark" then
+                return nil, ("%s: a mark has no setting %q (name or mark)."):format(where, tostring(k))
+            end
+        end
+        if type(mark.name) ~= "string" or not mark.name:find("%S") then
+            return nil, ("%s: a mark has no name: %s."):format(where, usage)
+        end
+        local number = Core.markNumber(mark.mark)
+        if not number then
+            return nil, ("%s: %s has no raid marker: %s."):format(where, mark.name, usage)
+        end
+        local name = mark.name:match("^%s*(.-)%s*$")
+        -- The same mob twice: the first marker it was given stands.
+        if not seen[name:lower()] then
+            seen[name:lower()] = true
+            list[#list + 1] = { name = name, mark = number }
+        end
+    end
+    if #list == 0 then return nil, nil end
+    return list, nil
+end
+
+--- What to put a raid marker on, out of the units the client can see right now. `marks` is a
+--- message's (`Core.readMarks`), `seen` the units looked at: `{ { unit, name, mark } }`, `mark`
+--- being the marker already on it (nil for none). Gives `{ actions, missing }`: the units to mark
+--- and which number, one unit per marker, and the names nothing in sight answers to.
+---
+--- A mob that already carries the marker it should is left alone, so pressing a boss's button
+--- twice doesn't flicker the icons.
+function Core.markPlan(marks, seen)
+    local actions, missing, done = {}, {}, {}
+    for _, mark in ipairs(marks or {}) do
+        local found
+        for _, unit in ipairs(seen or {}) do
+            if not done[unit.unit] and type(unit.name) == "string"
+                and unit.name:lower() == mark.name:lower() then
+                found = unit
+                break
+            end
+        end
+        if not found then
+            missing[#missing + 1] = mark.name
+        else
+            done[found.unit] = true
+            if found.mark ~= mark.mark then
+                actions[#actions + 1] = { unit = found.unit, mark = mark.mark, name = mark.name }
+            end
+        end
+    end
+    return { actions = actions, missing = missing }
+end
+
 --- The number PallyPower stores for a blessing written in a setup ("Might", "might"), or nil.
 function Core.blessing(value)
     if type(value) ~= "string" then return nil end
@@ -327,7 +402,8 @@ function Core.read(text)
         if #configs > 0 then setup.blessings = configs end
     end
 
-    -- `messages`: what /ga-rs offers to post as raid warnings, each a title and its lines. Text
+    -- `messages`: what /ga-rs offers to post as raid warnings, each a title, its lines and, where
+    -- the fight's map puts markers on bosses, the `marks` to place when it is posted. Text
     -- only, about anyone (a name in them needn't be in a group). Lines with nothing are dropped,
     -- and so is a message left with none.
     if value.messages ~= nil then
@@ -341,8 +417,8 @@ function Core.read(text)
                 return nil, ("messages: message %d must be a table: %s."):format(i, usage)
             end
             for k in pairs(message) do
-                if k ~= "title" and k ~= "lines" then
-                    return nil, ("messages: message %d: unknown setting %q (title or lines)."):format(i, tostring(k))
+                if k ~= "title" and k ~= "lines" and k ~= "marks" then
+                    return nil, ("messages: message %d: unknown setting %q (title, lines or marks)."):format(i, tostring(k))
                 end
             end
             if type(message.title) ~= "string" or not message.title:find("%S") then
@@ -359,7 +435,11 @@ function Core.read(text)
                 end
                 if line:find("%S") then lines[#lines + 1] = line end
             end
-            if #lines > 0 then list[#list + 1] = { title = title, lines = lines } end
+            local marks, markError = Core.readMarks(message.marks, title)
+            if markError then return nil, markError end
+            if #lines > 0 then
+                list[#list + 1] = { title = title, lines = lines, marks = marks }
+            end
         end
         if #list > 0 then setup.messages = list end
     end

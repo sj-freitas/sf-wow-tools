@@ -1,4 +1,8 @@
 import { defineGame } from '../game-config';
+import consumables, { WELL_FED } from './consumables';
+import { ENCHANT_NAMES } from './enchant-names';
+import enchants from './enchants';
+import { HELD_IN_OFF_HAND } from './held-in-off-hand';
 import barrowDeeps from './raids/barrow-deeps';
 import hyjalSummit from './raids/hyjal-summit';
 import onyxiasLair from './raids/onyxias-lair';
@@ -33,6 +37,17 @@ export default defineGame({
   // resisted, their bosses and what the setup's Autosort assigns for each. A raid that opens: add
   // its file and list it here.
   raids: [barrowDeeps, hyjalSummit, onyxiasLair],
+  // What a raider is expected to have enchanted, for the enchant audit: enchants.ts next to this.
+  enchants,
+  // What Forever's own data tables say, so a raid's combat log can be read: the text for each
+  // enchantment id, which spell each consumable puts on you, every "Well Fed" aura, and the off-hand
+  // items that take no enchant. All four files are generated — scripts/forever-game-data.mjs.
+  gameData: {
+    enchantNames: ENCHANT_NAMES,
+    consumables,
+    wellFed: WELL_FED,
+    heldInOffHand: HELD_IN_OFF_HAND,
+  },
   // Who removes what, best first within a role, for the raids' `cures` scripts: 2 each by
   // default, healers first, then ranged DPS, melee DPS and tanks (`pickCurers`). The
   // forever-raid-bosses skill is the source: change it there.
@@ -40,14 +55,26 @@ export default defineGame({
   // not checked in Forever.
   cures: {
     // Boomkins and Resto druids first (Sérgio, 2026-12-14), then mages and other druids. With
-    // healers first, a Resto druid comes before a Boomkin.
+    // healers first, a Resto druid comes before a Boomkin. The bare 'Druid' last is what keeps a
+    // feral or bear druid behind everyone else who can decurse (2026-12-24, below): the role order
+    // already puts them behind the healers and the ranged, and nothing else here reaches melee.
     curse: [
       { class: 'Druid', role: 'RANGED_DPS' },
       { class: 'Druid', role: 'HEALER' },
       'Mage',
       'Druid',
     ],
-    poison: ['Druid', 'Paladin', 'Shaman'],
+    // Sérgio, 2026-12-24: "give melee DPS and Tank Druids the least amount of priority" for what
+    // druids can remove. A Resto druid and a Boomkin keep their place, so the druid entries are
+    // written out by role; the bare 'Druid' at the end is where a feral or bear one lands, behind
+    // the paladins and shamans of their own role.
+    poison: [
+      { class: 'Druid', role: 'HEALER' },
+      { class: 'Druid', role: 'RANGED_DPS' },
+      'Paladin',
+      'Shaman',
+      'Druid',
+    ],
     disease: ['Priest', 'Paladin', 'Shaman'],
     magic: ['Priest', 'Paladin'],
   },

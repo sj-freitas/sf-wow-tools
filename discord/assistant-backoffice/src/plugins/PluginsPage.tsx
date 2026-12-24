@@ -24,6 +24,7 @@ import {
 } from './pluginsApi';
 import { WEEKDAYS } from './scheduleValue';
 import { HoneypotLog, HoneypotStatus } from './HoneypotPlugin';
+import { cleanupKeeps, cleanupKeepsPhrase } from './channelCleanupWords';
 import { HONEYPOT_KIND, honeypotSummary } from './honeypotKind';
 import { SIMULATOR_KIND, simulatorSummary } from './simulatorKind';
 import {
@@ -119,8 +120,10 @@ export function PluginsPage({ guild, timezone }: Props) {
   const describe = (plugin: Plugin) =>
     plugin.kind === 'CHANNEL_CLEANUP'
       ? {
-          summary: `keeps pinned${plugin.config.keepBotMessages ? ' and bot messages' : ' messages'}`,
-          runNow: `Delete the messages in ${channelOf(plugin)} now, keeping pinned${plugin.config.keepBotMessages ? ' and bot' : ''} messages? This can’t be undone. Its schedule carries on as before.`,
+          summary: cleanupKeeps(plugin.config)
+            ? `keeps ${cleanupKeeps(plugin.config)}`
+            : 'deletes every message, pinned ones too',
+          runNow: `Delete the messages in ${channelOf(plugin)} now, ${cleanupKeepsPhrase(plugin.config)}? This can’t be undone. Its schedule carries on as before.`,
           runNowDanger: true,
           remove: 'messages it already deleted stay deleted',
         }
