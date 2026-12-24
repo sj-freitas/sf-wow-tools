@@ -9,7 +9,8 @@ export type EnchantVerdict = 'good' | 'enchanted' | 'bare' | 'none';
 export interface EnchantSlotResult {
   slot: string;
   slotName: string;
-  item: { id: number; name: string; quality: string } | null;
+  /** The armory gives a name and a quality; a combat log gives an id and nothing else. */
+  item: { id: number; name: string | null; quality: string | null } | null;
   enchant: string | null;
   verdict: EnchantVerdict;
   points: number;
@@ -198,3 +199,55 @@ export const uploadRaidLog = (
 
 export const deleteRaidAudit = (guildId: string, auditId: string): Promise<void> =>
   request('DELETE', `/api/guilds/${guildId}/audit/raids/${auditId}`);
+
+/** One night, as a trend lists it. */
+export interface RaidTrendNight {
+  id: string;
+  raidName: string | null;
+  raidedAt: string;
+  bosses: number;
+  kills: number;
+  percent: number;
+  raiderCount: number;
+}
+
+/** How one raider did on one of those nights. */
+export interface RaidTrendPoint {
+  /** The night, by its id. */
+  night: string;
+  percent: number;
+  consumables: number;
+  /** Null when that night's log carried no gear. */
+  enchants: number | null;
+  pulls: number;
+  grade: 'A' | 'B' | 'C' | 'D' | 'F';
+}
+
+/** One raider across the nights. */
+export interface RaidTrendRaider {
+  /** The roster character where the name matched one, else the name the log gave them. */
+  key: string;
+  characterId: string | null;
+  firstName: string | null;
+  lastName: string | null;
+  className: string | null;
+  mainSpec: Role | null;
+  attributes: string[];
+  hidden: boolean;
+  unknown: boolean;
+  /** The nights they were logged at, oldest first. */
+  points: RaidTrendPoint[];
+  average: number;
+  /** The latest night less the one before it; null until they have two. */
+  change: number | null;
+}
+
+export interface RaidTrends {
+  /** Oldest first, so a series reads the way time runs. */
+  nights: RaidTrendNight[];
+  /** Worst average first; anyone the roster does not know is last. */
+  raiders: RaidTrendRaider[];
+}
+
+export const fetchRaidTrends = (guildId: string): Promise<RaidTrends> =>
+  request('GET', `/api/guilds/${guildId}/audit/raids/trends`);

@@ -87,6 +87,9 @@ const EnchantAuditPage = lazy(() =>
 const RaidAuditPage = lazy(() =>
   import('./audit/RaidAuditPage').then((m) => ({ default: m.RaidAuditPage })),
 );
+const RaidTrendsPage = lazy(() =>
+  import('./audit/RaidTrendsPage').then((m) => ({ default: m.RaidTrendsPage })),
+);
 const SettingsPage = lazy(() =>
   import('./SettingsPage').then((m) => ({ default: m.SettingsPage })),
 );
@@ -293,6 +296,7 @@ function GuildRoutes({ guilds, setup, currentUser, onGuildsChanged }: Props) {
           {/* The raid audit is what "Audit" opens: it reads a night's log, which is the real
               question. The enchant audit, which scores the roster from the armory, is beside it. */}
           <Route path="audit" element={officersOnly(<RaidAuditPage guild={guild} />)} />
+          <Route path="audit/trends" element={officersOnly(<RaidTrendsPage guild={guild} />)} />
           <Route path="audit/enchants" element={officersOnly(<EnchantAuditPage guild={guild} />)} />
           <Route
             path="roster/create"

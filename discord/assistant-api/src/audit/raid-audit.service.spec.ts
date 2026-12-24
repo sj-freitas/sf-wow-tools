@@ -224,4 +224,144 @@ describe('RaidAuditService', () => {
     await service.remove('u1', 'g1', 'audit-1');
     assert.deepEqual(rows, []);
   });
+
+  describe('trends', () => {
+    /** One raider on one night, as a stored report holds them. */
+    const scored = (overrides: Record<string, unknown> = {}): Record<string, unknown> => ({
+      guid: 'Player-1',
+      logName: 'Shivan-Darkwhisp-Roleplay-EU',
+      firstName: 'Shivan',
+      lastName: 'Darkwhisp',
+      characterId: 'c1',
+      playerName: null,
+      className: 'Mage',
+      mainSpec: 'ranged',
+      roles: ['ranged'],
+      attributes: [],
+      unknown: false,
+      hidden: false,
+      pulls: 14,
+      perPull: [],
+      consumables: { points: 50, max: 56, percent: 89 },
+      enchants: { points: 20, max: 24, percent: 83 },
+      percent: 86,
+      grade: 'A',
+      ...overrides,
+    });
+
+    /** The rows come back newest first, as the query asks for them. */
+    const nights = (...reports: Record<string, unknown>[]) =>
+      reports.map((report, index) =>
+        row({
+          id: `audit-${reports.length - index}`,
+          raidedAt: new Date(Date.UTC(2026, 11, 23 - index)),
+          report,
+        }),
+      );
+
+    it('refuses anyone who is not an Officer', async () => {
+      access = { isAdmin: false, isOfficer: false };
+      await assert.rejects(() => service.trends('u1', 'g1'), ForbiddenException);
+    });
+
+    it('is empty before any night has been audited', async () => {
+      const trends = await service.trends('u1', 'g1');
+      assert.deepEqual(trends, { nights: [], raiders: [] });
+    });
+
+    it('puts the nights oldest first, so a series reads the way time runs', async () => {
+      rows = nights({ raiders: [scored({ percent: 90 })] }, { raiders: [scored({ percent: 70 })] });
+      const trends = await service.trends('u1', 'g1');
+      assert.deepEqual(
+        trends.nights.map((night) => night.id),
+        ['audit-1', 'audit-2'],
+      );
+      assert.deepEqual(
+        trends.raiders[0].points.map((point) => point.percent),
+        [70, 90],
+      );
+    });
+
+    it('averages a raider over the nights they were there for, and says which way they moved', async () => {
+      rows = nights({ raiders: [scored({ percent: 90 })] }, { raiders: [scored({ percent: 70 })] });
+      const [raider] = await service.trends('u1', 'g1').then((one) => one.raiders);
+      assert.equal(raider.average, 80);
+      // Oldest first means the latest night is the last point: 90 after 70 is twenty up.
+      assert.equal(raider.change, 20);
+      assert.equal(raider.points.length, 2);
+    });
+
+    it('leaves the change unsaid until a raider has two nights', async () => {
+      rows = nights({ raiders: [scored()] });
+      const [raider] = await service.trends('u1', 'g1').then((one) => one.raiders);
+      assert.equal(raider.change, null);
+      assert.equal(raider.average, 86);
+    });
+
+    it('ties a raider together by their roster character, through a rename', async () => {
+      rows = nights(
+        { raiders: [scored({ logName: 'Shivan-Darkwhisp-Roleplay-EU', percent: 90 })] },
+        { raiders: [scored({ logName: 'Shivan-Oldname-Roleplay-EU', percent: 70 })] },
+      );
+      const trends = await service.trends('u1', 'g1');
+      assert.equal(trends.raiders.length, 1);
+      assert.equal(trends.raiders[0].points.length, 2);
+    });
+
+    it('keeps a raider the roster does not know apart, by the name the log gave them', async () => {
+      rows = nights({
+        raiders: [
+          scored(),
+          scored({
+            guid: 'Player-9',
+            characterId: null,
+            logName: 'Pug-One-Roleplay-EU',
+            unknown: true,
+          }),
+        ],
+      });
+      const trends = await service.trends('u1', 'g1');
+      assert.equal(trends.raiders.length, 2);
+      assert.deepEqual(
+        trends.raiders.map((one) => one.key),
+        ['c1', 'Pug-One-Roleplay-EU'],
+      );
+    });
+
+    it('sorts worst average first and leaves anyone off the roster last', async () => {
+      rows = nights({
+        raiders: [
+          scored({ guid: 'a', characterId: 'c1', firstName: 'Good', percent: 95 }),
+          scored({ guid: 'b', characterId: 'c2', firstName: 'Poor', percent: 30 }),
+          scored({
+            guid: 'c',
+            characterId: null,
+            logName: 'Pug-One-Roleplay-EU',
+            firstName: 'Pug',
+            percent: 10,
+            unknown: true,
+          }),
+        ],
+      });
+      const trends = await service.trends('u1', 'g1');
+      assert.deepEqual(
+        trends.raiders.map((one) => one.firstName),
+        ['Poor', 'Good', 'Pug'],
+      );
+    });
+
+    it('takes a night whose report holds no raiders without falling over', async () => {
+      rows = nights({ raid: 'Hyjal Summit' }, { raiders: [scored()] });
+      const trends = await service.trends('u1', 'g1');
+      assert.equal(trends.nights.length, 2);
+      assert.equal(trends.raiders.length, 1);
+      assert.equal(trends.raiders[0].points.length, 1);
+    });
+
+    it('carries the enchant score through, and says when a night had no gear', async () => {
+      rows = nights({ raiders: [scored({ enchants: null })] });
+      const [raider] = await service.trends('u1', 'g1').then((one) => one.raiders);
+      assert.equal(raider.points[0].enchants, null);
+    });
+  });
 });

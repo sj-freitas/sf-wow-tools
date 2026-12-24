@@ -20,9 +20,17 @@ import {
   type RaidAuditDto,
   RaidAuditService,
   type RaidAuditSummaryDto,
+  type RaidTrendsDto,
 } from './raid-audit.service';
 
-export type { RaidAuditDto, RaidAuditSummaryDto } from './raid-audit.service';
+export type {
+  RaidAuditDto,
+  RaidAuditSummaryDto,
+  RaidTrendNightDto,
+  RaidTrendPointDto,
+  RaidTrendRaiderDto,
+  RaidTrendsDto,
+} from './raid-audit.service';
 export type {
   PullSummary,
   RaidAuditReport,
@@ -77,6 +85,19 @@ export class AuditController {
     @Param('guildId') guildId: string,
   ): Promise<RaidAuditSummaryDto[]> {
     return this.raids.list(req.user.id, guildId);
+  }
+
+  /**
+   * The last nights side by side, per raider (Officers).
+   *
+   * Declared before `raids/:auditId`, or Nest matches this path as an audit id.
+   */
+  @Get('raids/trends')
+  raidTrends(
+    @Req() req: AuthenticatedRequest,
+    @Param('guildId') guildId: string,
+  ): Promise<RaidTrendsDto> {
+    return this.raids.trends(req.user.id, guildId);
   }
 
   /** One night in full, with every raider and every pull (Officers). */

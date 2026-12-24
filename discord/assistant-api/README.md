@@ -55,6 +55,7 @@ authorization), the character and guild rules, token encryption and name parsing
 | POST   | `/api/guilds/:id/audit/enchants/post`  | `{ serverId, channelId }`: puts that report in the channel (Officers) — see Raid kit audit                    |
 | GET    | `/api/guilds/:id/audit/raids`          | The raid nights whose combat log has been read, most recent first (Officers) — see Raid kit audit             |
 | POST   | `/api/guilds/:id/audit/raids`          | `{ fileName, gzip }`: reads a night's combat log and keeps the audit (Officers) — see Raid kit audit          |
+| GET    | `/api/guilds/:id/audit/raids/trends`   | The last 20 nights per raider, worst average first (Officers) — see Raid kit audit                            |
 | GET    | `/api/guilds/:id/audit/raids/:auditId` | One night in full: every raider, every pull (Officers) — see Raid kit audit                                   |
 | DELETE | `/api/guilds/:id/audit/raids/:auditId` | Forgets one night's audit (Officers) — see Raid kit audit                                                     |
 
@@ -1756,6 +1757,18 @@ An officer types `/combatlog` in game before the first pull and again at the end
 - **The log is not stored.** `raid_audits` keeps the report (`RaidAuditReport`) and the handful of
   columns the list needs. `(guild_id, raided_at)` is unique on the first pull's time, so uploading
   the same night again replaces its report rather than adding a second one.
+- **Every night is kept, and that is what Trends reads.** `GET /audit/raids/trends` loads the last
+  `MAX_TREND_NIGHTS` (20) reports and turns them inside out: a series per raider rather than per
+  night, worst average first, with the latest night's change against the one before it. A raider's
+  nights are tied together by their **roster character** where the name matched one, so a rename
+  does not split them in two, and by the log's own name where it did not. Nothing is ever deleted to
+  make room: the cap is on what one request reads.
+- **Three pages, one report.** The backoffice cuts the stored report three ways: by raider
+  (`RaidAuditPage`), by consumable with the fights each was missing at
+  (`consumableBreakdown.ts` — and a slot that was _present but short_, one elixir where two score,
+  is told apart from one that was absent), and by night (`RaidTrendsPage`). None of that needs the
+  API: it is all derivation over `RaiderAudit.perPull`, which is why the report carries every pull
+  rather than a summary.
 
 ### The game's own data, generated (`scripts/forever-game-data.mjs`)
 

@@ -426,3 +426,214 @@
     display: flex;
   }
 }
+
+/* ---------------------------------------------------------------------------
+   Folds.
+
+   Opening one changes the height of the page, which is the single exception to
+   the rule that nothing which appears moves the layout: the person reading
+   asked for it by pressing the head. Everything that appears without being
+   asked for — tooltips, search results, errors, spinners — still goes over the
+   page or into space that was already reserved.
+   ------------------------------------------------------------------------- */
+.audit-fold {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  margin-bottom: 0.6rem;
+}
+.audit-fold-head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  width: 100%;
+  padding: 0.55rem 0.8rem;
+  background: none;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.audit-fold-head:hover {
+  color: var(--accent);
+}
+/* ChevronIcon points right; a quarter turn makes it point at what it opened. */
+.audit-fold-chevron svg {
+  transform: none;
+}
+.audit-fold-head[aria-expanded='true'] .audit-fold-chevron svg {
+  transform: rotate(90deg);
+}
+.audit-fold-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
+  font-weight: 600;
+}
+.audit-fold-warn {
+  color: var(--gold);
+}
+.audit-fold-detail {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+  margin-left: auto;
+}
+.audit-fold-body {
+  padding: 0 0.8rem 0.7rem;
+}
+/* A fold inside a fold is quieter, so the nesting reads as nesting. */
+.audit-fold .audit-fold {
+  background: none;
+  margin: 0.45rem 0 0;
+}
+
+/* The three scored slots over a night, and the fights each was missing at. */
+.audit-slots {
+  display: grid;
+  gap: 0.15rem;
+}
+.audit-slot-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin: 0;
+  padding: 0.3rem 0;
+}
+.audit-slot-label {
+  font-weight: 600;
+}
+.audit-missing-head {
+  margin: 0 0 0.3rem;
+}
+.audit-missing {
+  margin: 0;
+  padding-left: 1.1rem;
+  display: grid;
+  gap: 0.2rem;
+}
+.audit-missing li,
+.audit-tally-item {
+  overflow-wrap: anywhere;
+}
+.audit-tally {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.3rem;
+}
+.audit-tally li {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+
+/* A score that drills in. The underline is always there, so hovering moves nothing. */
+.audit-cell-button {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  border-bottom: 1px dotted var(--border);
+}
+.audit-cell-button:hover {
+  color: var(--accent);
+}
+.audit-item-id {
+  display: block;
+  font-size: 0.85em;
+  overflow-wrap: anywhere;
+}
+
+/* What the log said about the night, in full. */
+.audit-facts {
+  display: grid;
+  grid-template-columns: minmax(0, 10rem) minmax(0, 1fr);
+  gap: 0.3rem 0.8rem;
+  margin: 0 0 0.6rem;
+}
+.audit-facts dt {
+  color: var(--muted);
+}
+.audit-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Trends: one fold per raider, never a column per night. */
+.audit-trends {
+  display: grid;
+  gap: 0.5rem;
+}
+.audit-trend-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
+}
+.audit-trend-figures {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+.audit-trend-nights {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.4rem;
+}
+.audit-trend-nights li {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+}
+.audit-trend-night-link {
+  font-weight: 600;
+}
+.audit-change {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+}
+.audit-change svg {
+  width: 1em;
+  height: 1em;
+}
+.audit-change-up {
+  color: var(--success);
+}
+.audit-change-down {
+  color: var(--danger);
+}
+
+@media (max-width: 720px) {
+  /* The detail drops under the title rather than squeezing beside it. */
+  .audit-fold-detail {
+    margin-left: 1.4rem;
+  }
+  .audit-facts {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+  .audit-facts dd {
+    margin-bottom: 0.45rem;
+  }
+  .audit-trend-nights li,
+  .audit-tally li {
+    justify-content: flex-start;
+  }
+}

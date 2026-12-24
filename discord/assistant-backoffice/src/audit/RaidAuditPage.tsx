@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { fetchAttributes } from '../api';
-import { AttributeChip } from '../AttributeChip';
 import { ClassMark } from '../ClassMark';
 
 import {
@@ -13,12 +12,15 @@ import {
   XCircleIcon,
 } from '../Icons';
 import { InlineSpinner, SkeletonRows } from '../Loading';
-import { RoleMark } from '../RoleMark';
 import { useConfirm } from '../useConfirm';
 import { showToast } from '../toast';
-import { ROLE_LABELS, type Guild, type GuildAttribute, type Role } from '../types';
+import { ROLE_LABELS, type Guild, type GuildAttribute } from '../types';
+import { AuditFilters } from './AuditFilters';
+import { isFiltering, keepRow } from './filterRows';
+import { useAuditFilters } from './useAuditFilters';
 import { AuditTabs } from './AuditTabs';
-import { RaiderDrawer } from './RaiderDrawer';
+import { Disclosure } from './Disclosure';
+import { RaiderDrawer, type RaiderFocus } from './RaiderDrawer';
 import {
   deleteRaidAudit,
   fetchRaidAudit,
@@ -72,6 +74,21 @@ const whenOf = (iso: string): string =>
 
 const megabytes = (bytes: number): string => `${(bytes / 1024 / 1024).toFixed(0)} MB`;
 
+/** A fight's length as minutes and seconds. */
+const minutes = (ms: number | null): string => {
+  if (ms === null) return '—';
+  const seconds = Math.round(ms / 1000);
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+};
+
+/** A pull's own clock reading, without the date the table already gives. */
+const clockOf = (iso: string): string =>
+  new Date(iso).toLocaleTimeString('en-GB', {
+    timeZone: 'UTC',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+
 /** What the page is doing with a file right now. One line, always the same height. */
 type Upload =
   | { state: 'idle' }
@@ -97,23 +114,15 @@ export function RaidAuditPage({ guild }: { guild: Guild }) {
   const [error, setError] = useState<string | null>(null);
   const [upload, setUpload] = useState<Upload>({ state: 'idle' });
   const [attributes, setAttributes] = useState<GuildAttribute[]>([]);
-  const [showing, setShowing] = useState<RaiderAudit | null>(null);
+  const [showing, setShowing] = useState<{ raider: RaiderAudit; focus: RaiderFocus } | null>(null);
   const file = useRef<HTMLInputElement>(null);
   const { confirm, dialog } = useConfirm();
 
-  // The filters live in the address, as the roster's and the enchant audit's do.
+  // The filters live in the address, as the roster's and the enchant audit's do. `night` is
+  // there too, so the Trends tab can link straight at one night's report.
   const [params, setParams] = useSearchParams();
-  const query = params.get('q') ?? '';
-  const attributeKey = params.getAll('attr').join('\u0000');
-  const roleKey = params.getAll('role').join('\u0000');
-  const pickedAttributes = useMemo(
-    () => (attributeKey === '' ? [] : attributeKey.split('\u0000')),
-    [attributeKey],
-  );
-  const pickedRoles = useMemo(
-    () => (roleKey === '' ? [] : (roleKey.split('\u0000') as Role[])),
-    [roleKey],
-  );
+  const filters = useAuditFilters();
+  const wanted = params.get('night');
 
   const loadNights = useCallback(() => {
     setError(null);
@@ -133,19 +142,24 @@ export function RaidAuditPage({ guild }: { guild: Guild }) {
     };
   }, [guild.id]);
 
-  // The most recent night opens by itself, so the page lands on a report rather than a list.
-  const firstId = nights?.[0]?.id;
+  // A night opens by itself, so the page lands on a report rather than a list: the one `?night`
+  // asks for, which is how the Trends tab links in, and otherwise the most recent.
+  const landOn = nights?.find((night) => night.id === wanted)?.id ?? nights?.[0]?.id;
   useEffect(() => {
-    if (!firstId || open) return;
+    if (!landOn || open) return;
     setLoadingReport(true);
-    fetchRaidAudit(guild.id, firstId)
+    fetchRaidAudit(guild.id, landOn)
       .then(setOpen)
       .catch((err: unknown) => setError(err instanceof Error ? err.message : String(err)))
       .finally(() => setLoadingReport(false));
-  }, [firstId, guild.id, open]);
+  }, [landOn, guild.id, open]);
 
   const show = (id: string) => {
     if (open?.id === id) return;
+    // In the address, so a reload or a shared link lands on the same night.
+    const next = new URLSearchParams(params);
+    next.set('night', id);
+    setParams(next, { replace: true });
     setLoadingReport(true);
     setShowing(null);
     fetchRaidAudit(guild.id, id)
@@ -211,52 +225,30 @@ export function RaidAuditPage({ guild }: { guild: Guild }) {
     }
   };
 
-  const setQuery = (value: string) => {
-    const next = new URLSearchParams(params);
-    if (value) next.set('q', value);
-    else next.delete('q');
-    setParams(next, { replace: true });
-  };
-  const toggle = (key: 'attr' | 'role', value: string) => {
-    const current = params.getAll(key);
-    const next = new URLSearchParams(params);
-    next.delete(key);
-    for (const kept of current.filter((one) => one !== value)) next.append(key, kept);
-    if (!current.includes(value)) next.append(key, value);
-    setParams(next, { replace: true });
-  };
-
   // Memoised so the empty-list fallback is not a new array on every render, which would redo the
   // filtering below each time.
   const raiders = useMemo(() => open?.report.raiders ?? [], [open]);
-  const shown = useMemo(() => {
-    const words = query.trim().toLowerCase();
-    return raiders.filter((raider) => {
-      if (pickedRoles.length > 0 && !pickedRoles.includes(raider.mainSpec as Role)) return false;
-      // A hidden attribute (PuG, Alt) is off until it is picked, exactly as on the roster.
-      const hiddenNames = raider.attributes.filter((name) =>
-        attributes.some((attribute) => attribute.name === name && attribute.hidden),
-      );
-      if (pickedAttributes.length > 0) {
-        if (!raider.attributes.some((name) => pickedAttributes.includes(name))) return false;
-      } else if (hiddenNames.length > 0) return false;
-      if (words === '') return true;
-      return [
-        raider.logName,
-        raider.firstName,
-        raider.lastName,
-        raider.className,
-        raider.playerName,
-        raider.mainSpec ? ROLE_LABELS[raider.mainSpec] : null,
-        ...raider.attributes,
-      ]
-        .filter(Boolean)
-        .some((field) => String(field).toLowerCase().includes(words));
-    });
-  }, [raiders, attributes, query, pickedAttributes, pickedRoles]);
+  const shown = useMemo(
+    () =>
+      raiders.filter((raider) =>
+        keepRow(filters, attributes, {
+          mainSpec: raider.mainSpec,
+          attributes: raider.attributes,
+          searchable: [
+            raider.logName,
+            raider.firstName,
+            raider.lastName,
+            raider.className,
+            raider.playerName,
+            raider.mainSpec ? ROLE_LABELS[raider.mainSpec] : null,
+            ...raider.attributes,
+          ],
+        }),
+      ),
+    [raiders, attributes, filters],
+  );
 
-  const filtering =
-    query.trim().length > 0 || pickedAttributes.length > 0 || pickedRoles.length > 0;
+  const filtering = isFiltering(filters);
   const report = open?.report;
   const busy = upload.state === 'reading' || upload.state === 'sending';
 
@@ -406,64 +398,13 @@ export function RaidAuditPage({ guild }: { guild: Guild }) {
         </p>
       ) : null}
 
-      {/* The roster's own filter row, so every audit page reads the same. */}
-      <div className="roster-filters">
-        <div className="search-field">
-          <input
-            className="post-search"
-            type="search"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder="Search name, class, main spec, attribute or Discord name…"
-            aria-label="Search the raiders"
-          />
-        </div>
-        <div className="roster-attribute-filter">
-          <span className="roster-pill-group" role="group" aria-label="Filter by main spec">
-            {(Object.keys(ROLE_LABELS) as Role[]).map((role) => (
-              <button
-                key={role}
-                type="button"
-                aria-pressed={pickedRoles.includes(role)}
-                className={
-                  pickedRoles.includes(role)
-                    ? 'attribute-toggle attribute-toggle-on'
-                    : 'attribute-toggle'
-                }
-                onClick={() => toggle('role', role)}
-              >
-                <span className="role-chip">
-                  <RoleMark gameVersion={guild.gameVersion} role={role} label="" />
-                  {ROLE_LABELS[role]}
-                </span>
-              </button>
-            ))}
-          </span>
-          {attributes.length > 0 && (
-            <span className="roster-pill-group" role="group" aria-label="Filter by attribute">
-              {attributes.map((attribute) => (
-                <button
-                  key={attribute.id}
-                  type="button"
-                  aria-pressed={pickedAttributes.includes(attribute.name)}
-                  className={
-                    pickedAttributes.includes(attribute.name)
-                      ? 'attribute-toggle attribute-toggle-on'
-                      : 'attribute-toggle'
-                  }
-                  onClick={() => toggle('attr', attribute.name)}
-                >
-                  <AttributeChip
-                    name={attribute.name}
-                    color={attribute.color}
-                    hidden={attribute.hidden}
-                  />
-                </button>
-              ))}
-            </span>
-          )}
-        </div>
-      </div>
+      <AuditFilters
+        guild={guild}
+        attributes={attributes}
+        state={filters}
+        placeholder="Search name, class, main spec, attribute or Discord name…"
+        label="Search the raiders"
+      />
 
       {/* Always rendered, so figures arriving never push the table down. */}
       <div className="audit-summary">
@@ -490,6 +431,108 @@ export function RaidAuditPage({ guild }: { guild: Guild }) {
           )}
         </p>
       </div>
+
+      {report && open ? (
+        <>
+          <Disclosure
+            title="Every pull"
+            detail={
+              <>
+                {report.pulls.length} pull{report.pulls.length === 1 ? '' : 's'} &middot;{' '}
+                {report.kills} killed
+                {report.wipes > 0 ? `, ${report.wipes} wiped` : ''}
+              </>
+            }
+          >
+            <div className="table-wrap audit-drill-table">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Boss</th>
+                    <th>Try</th>
+                    <th>Outcome</th>
+                    <th>Started</th>
+                    <th>Length</th>
+                    <th>Raiders</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {report.pulls.length === 0 ? (
+                    <tr>
+                      <td colSpan={6} className="audit-empty">
+                        The log held no boss pull.
+                      </td>
+                    </tr>
+                  ) : (
+                    report.pulls.map((pull, index) => (
+                      <tr key={`${pull.encounterId}-${pull.attempt}-${index}`}>
+                        <td data-label="Boss" className="cell-name">
+                          {pull.name}
+                        </td>
+                        <td data-label="Try" className="cell-compact">
+                          {pull.attempt}
+                        </td>
+                        <td data-label="Outcome" className="cell-compact">
+                          {pull.kill === null ? (
+                            <span className="audit-dim">unfinished</span>
+                          ) : pull.kill ? (
+                            'Killed'
+                          ) : (
+                            <span className="audit-fold-warn">Wiped</span>
+                          )}
+                        </td>
+                        <td data-label="Started" className="cell-compact">
+                          {clockOf(pull.startedAt)}
+                        </td>
+                        <td data-label="Length" className="cell-compact">
+                          {minutes(pull.durationMs)}
+                        </td>
+                        <td data-label="Raiders" className="cell-compact">
+                          {pull.raiders}
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </Disclosure>
+
+          <Disclosure title="This night in full" detail="what the log said">
+            <dl className="audit-facts">
+              <dt>Raid</dt>
+              <dd>{report.raid ?? 'none the version knows'}</dd>
+              <dt>Raid size</dt>
+              <dd>{report.size}</dd>
+              <dt>Bosses</dt>
+              <dd>
+                {report.bosses} &middot; {report.kills} killed, {report.wipes} wiped
+              </dd>
+              <dt>Log starts</dt>
+              <dd>{report.startedAt ? whenOf(report.startedAt) : 'unknown'}</dd>
+              <dt>Log ends</dt>
+              <dd>{report.endedAt ? whenOf(report.endedAt) : 'unknown'}</dd>
+              <dt>Consumables</dt>
+              <dd>
+                {report.totals.points}/{report.totals.max} &middot; {report.totals.percent}% over{' '}
+                {report.totals.counted} raider{report.totals.counted === 1 ? '' : 's'}
+              </dd>
+              <dt>Left out</dt>
+              <dd>
+                {report.totals.hiddenCount} with a hidden attribute (PuG, Alt, Social, Missing Info)
+              </dd>
+              <dt>File</dt>
+              <dd>{open.fileName ?? 'not recorded'}</dd>
+              <dt>Uploaded</dt>
+              <dd>{whenOf(open.uploadedAt)}</dd>
+            </dl>
+            <p className="audit-dim">
+              Times are the clock of whoever was logging: a combat log carries no timezone, so they
+              are shown exactly as the file wrote them.
+            </p>
+          </Disclosure>
+        </>
+      ) : null}
 
       <div className="table-wrap audit-raiders-table">
         <table>
@@ -533,7 +576,7 @@ export function RaidAuditPage({ guild }: { guild: Guild }) {
                     <button
                       type="button"
                       className="audit-raider-name"
-                      onClick={() => setShowing(raider)}
+                      onClick={() => setShowing({ raider, focus: 'pulls' })}
                     >
                       {raider.className ? (
                         <ClassMark gameVersion={guild.gameVersion} className={raider.className} />
@@ -555,21 +598,33 @@ export function RaidAuditPage({ guild }: { guild: Guild }) {
                     )}
                   </td>
                   <td data-label="Consumables" className="cell-compact">
-                    {raider.consumables.percent}%
-                    <span className="audit-dim">
-                      {' '}
-                      &middot; {raider.pulls} pull{raider.pulls === 1 ? '' : 's'}
-                    </span>
+                    <button
+                      type="button"
+                      className="audit-cell-button"
+                      title={`What ${raider.firstName ?? 'they'} was missing, and at which fights`}
+                      onClick={() => setShowing({ raider, focus: 'consumables' })}
+                    >
+                      {raider.consumables.percent}%
+                      <span className="audit-dim">
+                        {' '}
+                        &middot; {raider.pulls} pull{raider.pulls === 1 ? '' : 's'}
+                      </span>
+                    </button>
                   </td>
                   <td data-label="Enchants" className="cell-compact">
                     {raider.enchants ? (
-                      <>
+                      <button
+                        type="button"
+                        className="audit-cell-button"
+                        title="The enchants they turned up with, slot by slot"
+                        onClick={() => setShowing({ raider, focus: 'enchants' })}
+                      >
                         {raider.enchants.percent}%
                         <span className="audit-dim">
                           {' '}
                           &middot; {raider.enchants.enchanted}/{raider.enchants.counted}
                         </span>
-                      </>
+                      </button>
                     ) : (
                       <span className="audit-dim">No gear in the log</span>
                     )}
@@ -589,7 +644,12 @@ export function RaidAuditPage({ guild }: { guild: Guild }) {
       </div>
 
       {showing && report ? (
-        <RaiderDrawer raider={showing} pulls={report.pulls} onClose={() => setShowing(null)} />
+        <RaiderDrawer
+          raider={showing.raider}
+          pulls={report.pulls}
+          focus={showing.focus}
+          onClose={() => setShowing(null)}
+        />
       ) : null}
       {dialog}
     </div>
