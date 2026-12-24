@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { fetchAttributes } from '../api';
 import { ClassMark } from '../ClassMark';
@@ -7,6 +7,7 @@ import {
   AlertTriangleIcon,
   BinIcon,
   CheckCircleIcon,
+  ChevronIcon,
   EyeOffIcon,
   HelpCircleIcon,
   XCircleIcon,
@@ -20,7 +21,7 @@ import { isFiltering, keepRow } from './filterRows';
 import { useAuditFilters } from './useAuditFilters';
 import { AuditTabs } from './AuditTabs';
 import { Disclosure } from './Disclosure';
-import { RaiderDrawer, type RaiderFocus } from './RaiderDrawer';
+import { RaiderReport } from './RaiderReport';
 import {
   deleteRaidAudit,
   fetchRaidAudit,
@@ -114,7 +115,9 @@ export function RaidAuditPage({ guild }: { guild: Guild }) {
   const [error, setError] = useState<string | null>(null);
   const [upload, setUpload] = useState<Upload>({ state: 'idle' });
   const [attributes, setAttributes] = useState<GuildAttribute[]>([]);
-  const [showing, setShowing] = useState<{ raider: RaiderAudit; focus: RaiderFocus } | null>(null);
+  // Which raider's report is open under their row, by GUID. One at a time: a night's report is
+  // long, and two open at once makes the table impossible to scan.
+  const [openRaider, setOpenRaider] = useState<string | null>(null);
   const file = useRef<HTMLInputElement>(null);
   const { confirm, dialog } = useConfirm();
 
@@ -161,7 +164,7 @@ export function RaidAuditPage({ guild }: { guild: Guild }) {
     next.set('night', id);
     setParams(next, { replace: true });
     setLoadingReport(true);
-    setShowing(null);
+    setOpenRaider(null);
     fetchRaidAudit(guild.id, id)
       .then(setOpen)
       .catch((err: unknown) => setError(err instanceof Error ? err.message : String(err)))
@@ -570,87 +573,105 @@ export function RaidAuditPage({ guild }: { guild: Guild }) {
                 </td>
               </tr>
             ) : (
-              shown.map((raider) => (
-                <tr key={raider.guid}>
-                  <td data-label="Raider" className="cell-name">
-                    <button
-                      type="button"
-                      className="audit-raider-name"
-                      onClick={() => setShowing({ raider, focus: 'pulls' })}
+              shown.map((raider) => {
+                const open = openRaider === raider.guid;
+                const panel = `raider-${raider.guid}`;
+                const toggle = () => setOpenRaider(open ? null : raider.guid);
+                const name = `${raider.firstName ?? raider.guid}${raider.lastName ? ` ${raider.lastName}` : ''}`;
+                return (
+                  <Fragment key={raider.guid}>
+                    <tr
+                      className={open ? 'audit-raider-row audit-raider-open' : 'audit-raider-row'}
                     >
-                      {raider.className ? (
-                        <ClassMark gameVersion={guild.gameVersion} className={raider.className} />
-                      ) : null}
-                      <span className="audit-character-name">
-                        {raider.firstName ?? raider.guid}
-                        {raider.lastName ? ` ${raider.lastName}` : ''}
-                      </span>
-                    </button>
-                    {raider.unknown ? (
-                      <span className="audit-dim audit-unknown"> not on the roster</span>
-                    ) : null}
-                  </td>
-                  <td data-label="Main spec" className="cell-compact">
-                    {raider.mainSpec ? (
-                      ROLE_LABELS[raider.mainSpec]
-                    ) : (
-                      <span className="audit-dim">Not set</span>
-                    )}
-                  </td>
-                  <td data-label="Consumables" className="cell-compact">
-                    <button
-                      type="button"
-                      className="audit-cell-button"
-                      title={`What ${raider.firstName ?? 'they'} was missing, and at which fights`}
-                      onClick={() => setShowing({ raider, focus: 'consumables' })}
-                    >
-                      {raider.consumables.percent}%
-                      <span className="audit-dim">
-                        {' '}
-                        &middot; {raider.pulls} pull{raider.pulls === 1 ? '' : 's'}
-                      </span>
-                    </button>
-                  </td>
-                  <td data-label="Enchants" className="cell-compact">
-                    {raider.enchants ? (
-                      <button
-                        type="button"
-                        className="audit-cell-button"
-                        title="The enchants they turned up with, slot by slot"
-                        onClick={() => setShowing({ raider, focus: 'enchants' })}
-                      >
-                        {raider.enchants.percent}%
-                        <span className="audit-dim">
-                          {' '}
-                          &middot; {raider.enchants.enchanted}/{raider.enchants.counted}
+                      <td data-label="Raider" className="cell-name">
+                        <button
+                          type="button"
+                          className="audit-raider-name"
+                          aria-expanded={open}
+                          aria-controls={panel}
+                          onClick={toggle}
+                        >
+                          <span className="select-chevron audit-fold-chevron" aria-hidden="true">
+                            <ChevronIcon />
+                          </span>
+                          {raider.className ? (
+                            <ClassMark
+                              gameVersion={guild.gameVersion}
+                              className={raider.className}
+                            />
+                          ) : null}
+                          <span className="audit-character-name">{name}</span>
+                        </button>
+                        {raider.unknown ? (
+                          <span className="audit-dim audit-unknown"> not on the roster</span>
+                        ) : null}
+                      </td>
+                      <td data-label="Main spec" className="cell-compact">
+                        {raider.mainSpec ? (
+                          ROLE_LABELS[raider.mainSpec]
+                        ) : (
+                          <span className="audit-dim">Not set</span>
+                        )}
+                      </td>
+                      <td data-label="Consumables" className="cell-compact">
+                        <button
+                          type="button"
+                          className="audit-cell-button"
+                          aria-expanded={open}
+                          aria-controls={panel}
+                          title={`${open ? 'Close' : 'Open'} ${name}'s report`}
+                          onClick={toggle}
+                        >
+                          {raider.consumables.percent}%
+                          <span className="audit-dim">
+                            {' '}
+                            &middot; {raider.pulls} pull{raider.pulls === 1 ? '' : 's'}
+                          </span>
+                        </button>
+                      </td>
+                      <td data-label="Enchants" className="cell-compact">
+                        {raider.enchants ? (
+                          <button
+                            type="button"
+                            className="audit-cell-button"
+                            aria-expanded={open}
+                            aria-controls={panel}
+                            title={`${open ? 'Close' : 'Open'} ${name}'s report`}
+                            onClick={toggle}
+                          >
+                            {raider.enchants.percent}%
+                            <span className="audit-dim">
+                              {' '}
+                              &middot; {raider.enchants.enchanted}/{raider.enchants.counted}
+                            </span>
+                          </button>
+                        ) : (
+                          <span className="audit-dim">No gear in the log</span>
+                        )}
+                      </td>
+                      <td data-label="Grade" className="cell-compact audit-score-cell">
+                        <BandIcon band={bandOf(raider)} />
+                        <span className="audit-score">
+                          {raider.grade}
+                          <span className="audit-dim"> &middot; {raider.percent}%</span>
                         </span>
-                      </button>
-                    ) : (
-                      <span className="audit-dim">No gear in the log</span>
-                    )}
-                  </td>
-                  <td data-label="Grade" className="cell-compact audit-score-cell">
-                    <BandIcon band={bandOf(raider)} />
-                    <span className="audit-score">
-                      {raider.grade}
-                      <span className="audit-dim"> &middot; {raider.percent}%</span>
-                    </span>
-                  </td>
-                </tr>
-              ))
+                      </td>
+                    </tr>
+                    {open && report ? (
+                      <tr className="audit-detail-row">
+                        <td colSpan={5} id={panel}>
+                          <RaiderReport raider={raider} pulls={report.pulls} />
+                        </td>
+                      </tr>
+                    ) : null}
+                  </Fragment>
+                );
+              })
             )}
           </tbody>
         </table>
       </div>
 
-      {showing && report ? (
-        <RaiderDrawer
-          raider={showing.raider}
-          pulls={report.pulls}
-          focus={showing.focus}
-          onClose={() => setShowing(null)}
-        />
-      ) : null}
       {dialog}
     </div>
   );

@@ -350,20 +350,6 @@
   width: 12%;
 }
 
-/* One raider's night, in the drawer. */
-.audit-drawer-head,
-.audit-drawer-score {
-  margin: 0 0 0.5rem;
-}
-.audit-drawer-title {
-  margin: 1.25rem 0 0.5rem;
-  font-size: 0.95rem;
-}
-.audit-drawer-foot {
-  margin: 0.75rem 0 0;
-  color: var(--muted);
-  font-size: 0.9rem;
-}
 .audit-drill-table .col-drill-boss,
 .audit-drill-table .col-ench-slot {
   width: 34%;
@@ -394,26 +380,8 @@
   color: var(--muted);
   font-size: 0.85rem;
 }
-.audit-marks {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.3rem;
-  white-space: nowrap;
-}
 .audit-drill-points {
   margin-left: 0.15rem;
-}
-.audit-mark {
-  display: inline-flex;
-  width: 1em;
-  height: 1em;
-  vertical-align: -0.125em;
-}
-.audit-mark-on {
-  color: var(--success);
-}
-.audit-mark-off {
-  color: var(--danger);
 }
 .audit-slot-bare td {
   color: var(--text);
@@ -492,47 +460,119 @@
   margin: 0.45rem 0 0;
 }
 
-/* The three scored slots over a night, and the fights each was missing at. */
-.audit-slots {
+/* ---------------------------------------------------------------------------
+   One raider's report, open under their row.
+
+   This replaced a side drawer with three nested folds: reading why one number
+   was low took four clicks. Everything is on screen now and the page scrolls.
+   ------------------------------------------------------------------------- */
+.audit-raider-row.audit-raider-open > td {
+  border-bottom-color: transparent;
+}
+.audit-detail-row > td {
+  padding: 0 0 1rem;
+  background: var(--surface);
+}
+.audit-report {
   display: grid;
-  gap: 0.15rem;
+  gap: 0.55rem;
+  padding: 0.85rem 1rem 1rem;
+  border-left: 3px solid var(--accent);
+  border-radius: 0 var(--radius) var(--radius) 0;
+  background: var(--surface-2);
 }
-.audit-slot-row {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  flex-wrap: wrap;
+.audit-report-score {
   margin: 0;
-  padding: 0.3rem 0;
 }
-.audit-slot-label {
-  font-weight: 600;
+.audit-report-title {
+  margin: 0.35rem 0 0;
+  font-size: 0.95rem;
 }
-.audit-missing-head {
-  margin: 0 0 0.3rem;
-}
-.audit-missing {
+.audit-report-line {
   margin: 0;
-  padding-left: 1.1rem;
-  display: grid;
-  gap: 0.2rem;
-}
-.audit-missing li,
-.audit-tally-item {
   overflow-wrap: anywhere;
 }
-.audit-tally {
+
+/* The three scored slots, each with the fights it did not earn its points at. */
+.audit-slots {
   list-style: none;
   margin: 0;
   padding: 0;
   display: grid;
-  gap: 0.3rem;
+  gap: 0.4rem;
 }
-.audit-tally li {
+.audit-slot {
+  display: grid;
+  gap: 0.15rem;
+}
+.audit-slot-head {
   display: flex;
+  align-items: center;
   gap: 0.5rem;
   flex-wrap: wrap;
-  justify-content: space-between;
+}
+.audit-slot-label {
+  font-weight: 600;
+}
+.audit-slot-short .audit-slot-label {
+  color: var(--gold);
+}
+.audit-slot-miss,
+.audit-slot-none {
+  /* Lines up under the label, past the mark, so the fights read as the slot's own. */
+  margin: 0 0 0 1.75rem;
+  overflow-wrap: anywhere;
+}
+
+/* A mark is a button so a tap can say what it means: on a phone there is no hover. */
+.audit-mark {
+  display: inline-flex;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  line-height: 0;
+}
+.audit-marks {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  flex-wrap: wrap;
+}
+.audit-mark svg {
+  width: 1em;
+  height: 1em;
+  vertical-align: -0.125em;
+}
+.audit-mark-yes {
+  color: var(--success);
+}
+/* There, but not for full marks: a warning, not a failure. */
+.audit-mark-part {
+  color: var(--gold);
+}
+.audit-mark-no {
+  color: var(--danger);
+}
+
+/* One chip per fight, because a boss's name can hold a comma. */
+.audit-fights {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  vertical-align: top;
+}
+.audit-fight {
+  padding: 0.05rem 0.4rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  font-size: 0.85em;
+  white-space: nowrap;
+}
+.audit-fights-all {
+  font-style: italic;
 }
 
 /* A score that drills in. The underline is always there, so hovering moves nothing. */
@@ -632,8 +672,51 @@
   .audit-facts dd {
     margin-bottom: 0.45rem;
   }
-  .audit-trend-nights li,
-  .audit-tally li {
+  .audit-trend-nights li {
     justify-content: flex-start;
+  }
+}
+
+.audit-raider-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
+}
+.audit-raider-name .audit-fold-chevron svg {
+  transform: none;
+}
+.audit-raider-name[aria-expanded='true'] .audit-fold-chevron svg {
+  transform: rotate(90deg);
+}
+
+@media (max-width: 720px) {
+  /* In card mode every row is its own card; the report has to read as part of the
+     raider's card above it, not as a stray one below. */
+  .audit-raiders-table .audit-raider-open {
+    margin-bottom: 0;
+    border-bottom-left-radius: 0;
+    border-bottom-right-radius: 0;
+  }
+  .audit-raiders-table .audit-detail-row {
+    margin-top: 0;
+    padding: 0 0 0.6rem;
+    border-top: 0;
+    border-top-left-radius: 0;
+    border-top-right-radius: 0;
+  }
+  /* Card mode turns every cell into a right-aligned flex row. The report is not a cell of
+     values, it is a panel, so it steps out of that — its own tables keep card mode. */
+  .audit-detail-row > td {
+    display: block;
+    padding: 0;
+    text-align: left;
+  }
+  .audit-report {
+    padding: 0.6rem 0.7rem 0.7rem;
+  }
+  .audit-slot-miss,
+  .audit-slot-none {
+    margin-left: 0;
   }
 }
