@@ -85,7 +85,7 @@ function RaiderTrend({
             <li key={point.night}>
               <Link
                 className="audit-trend-night-link"
-                to={`${guildPath(guild, 'audit')}?night=${point.night}`}
+                to={guildPath(guild, `audit/raids/${point.night}`)}
               >
                 {night ? whenOf(night.raidedAt) : 'That night'}
               </Link>
@@ -228,7 +228,7 @@ export function RaidTrendsPage({ guild }: { guild: Guild }) {
                 [...nights].reverse().map((night) => (
                   <tr key={night.id}>
                     <td data-label="Raid" className="cell-name">
-                      <Link to={`${guildPath(guild, 'audit')}?night=${night.id}`}>
+                      <Link to={guildPath(guild, `audit/raids/${night.id}`)}>
                         {night.raidName ?? 'Unknown raid'}
                       </Link>
                     </td>

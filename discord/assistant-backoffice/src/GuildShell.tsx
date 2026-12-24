@@ -87,6 +87,9 @@ const EnchantAuditPage = lazy(() =>
 const RaidAuditPage = lazy(() =>
   import('./audit/RaidAuditPage').then((m) => ({ default: m.RaidAuditPage })),
 );
+const RaidReportPage = lazy(() =>
+  import('./audit/RaidReportPage').then((m) => ({ default: m.RaidReportPage })),
+);
 const RaidTrendsPage = lazy(() =>
   import('./audit/RaidTrendsPage').then((m) => ({ default: m.RaidTrendsPage })),
 );
@@ -296,6 +299,13 @@ function GuildRoutes({ guilds, setup, currentUser, onGuildsChanged }: Props) {
           {/* The raid audit is what "Audit" opens: it reads a night's log, which is the real
               question. The enchant audit, which scores the roster from the armory, is beside it. */}
           <Route path="audit" element={officersOnly(<RaidAuditPage guild={guild} />)} />
+          {/* One raid's report, with its own address: an upload lands on it, Trends links to it,
+              and anyone can keep the link. "raids" rather than "audit/:auditId", which would
+              have to be matched after the tabs below. */}
+          <Route
+            path="audit/raids/:auditId"
+            element={officersOnly(<RaidReportPage guild={guild} />)}
+          />
           <Route path="audit/trends" element={officersOnly(<RaidTrendsPage guild={guild} />)} />
           <Route path="audit/enchants" element={officersOnly(<EnchantAuditPage guild={guild} />)} />
           <Route

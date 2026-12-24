@@ -1763,8 +1763,12 @@ An officer types `/combatlog` in game before the first pull and again at the end
   nights are tied together by their **roster character** where the name matched one, so a rename
   does not split them in two, and by the log's own name where it did not. Nothing is ever deleted to
   make room: the cap is on what one request reads.
-- **Three pages, one report.** The backoffice cuts the stored report three ways: by raider
-  (`RaidAuditPage`), by consumable with the fights each was missing at
+- **A raid's report has its own address.** `RaidAuditPage` is the list of nights and the upload;
+  one night's report is `RaidReportPage` at `…/audit/raids/<auditId>`, which an upload lands on and
+  Trends links to, so nothing on it can read as the guild's standing state. A `?night=<id>` on the
+  list, which is where a report used to live, still redirects to it.
+- **Three ways through one report.** The backoffice cuts the stored report three ways: by raider
+  (`RaidReportPage`), by consumable with the fights each was missing at
   (`consumableBreakdown.ts` — and a slot that was _present but short_, one elixir where two score,
   is told apart from one that was absent), and by night (`RaidTrendsPage`). None of that needs the
   API: it is all derivation over `RaiderAudit.perPull`, which is why the report carries every pull
