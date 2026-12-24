@@ -70,8 +70,24 @@ const LABELS: Record<SlotKey, string> = {
 };
 
 /** How many of the elixir slot's two points a pull earned. A flask fills both. */
-const elixirPoints = (pull: RaiderPullAudit): number =>
+export const elixirPointsOf = (pull: RaiderPullAudit): number =>
   pull.consumables.flask ? 2 : Math.min(pull.consumables.elixirs.length, 2);
+
+/**
+ * What a pull dropped points on, in the fewest words that still say which.
+ *
+ * Without this a row reads "2/4" beside two ticks and a cross, and the arithmetic looks wrong:
+ * the elixir slot is worth two, so one elixir is a tick that only earned half.
+ */
+export function pointsLost(pull: RaiderPullAudit): string[] {
+  const lost: string[] = [];
+  const elixir = elixirPointsOf(pull);
+  if (elixir === 0) lost.push('no flask or elixir');
+  else if (elixir < 2) lost.push('only one elixir');
+  if (!pull.consumables.fed) lost.push('no food');
+  if (pull.consumables.weapon === null) lost.push('no weapon oil');
+  return lost;
+}
 
 const has: Record<SlotKey, (pull: RaiderPullAudit) => boolean> = {
   elixir: (pull) => pull.consumables.flask !== null || pull.consumables.elixirs.length > 0,
@@ -80,7 +96,7 @@ const has: Record<SlotKey, (pull: RaiderPullAudit) => boolean> = {
 };
 
 const points: Record<SlotKey, (pull: RaiderPullAudit) => number> = {
-  elixir: elixirPoints,
+  elixir: elixirPointsOf,
   food: (pull) => (pull.consumables.fed ? 1 : 0),
   weapon: (pull) => (pull.consumables.weapon === null ? 0 : 1),
 };

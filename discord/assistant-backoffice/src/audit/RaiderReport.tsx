@@ -3,7 +3,13 @@ import { AlertTriangleIcon, CheckCircleIcon, XCircleIcon } from '../Icons';
 import { showToast } from '../toast';
 import { ROLE_LABELS } from '../types';
 import type { PullSummary, RaiderAudit, RaiderPullAudit } from './auditApi';
-import { consumableBreakdown, type ConsumableSlot, type PullRef } from './consumableBreakdown';
+import {
+  consumableBreakdown,
+  elixirPointsOf,
+  pointsLost,
+  type ConsumableSlot,
+  type PullRef,
+} from './consumableBreakdown';
 
 /** Green when it was there every pull, gold when it was there but short, red when it was not. */
 type MarkState = 'yes' | 'part' | 'no';
@@ -78,8 +84,11 @@ const pullName = (ref: PullRef): string =>
 
 /** What the elixir slot held at a pull, named, for the mark beside it. */
 function elixirOf(pull: RaiderPullAudit): string {
-  if (pull.consumables.flask) return pull.consumables.flask;
-  if (pull.consumables.elixirs.length > 0) return pull.consumables.elixirs.join(', ');
+  if (pull.consumables.flask) return `${pull.consumables.flask} — the whole slot`;
+  if (pull.consumables.elixirs.length === 1) {
+    return `${pull.consumables.elixirs[0]} — one elixir, so half the slot`;
+  }
+  if (pull.consumables.elixirs.length > 1) return pull.consumables.elixirs.join(', ');
   return 'No flask or elixir';
 }
 
@@ -220,8 +229,8 @@ export function RaiderReport({ raider, pulls }: { raider: RaiderAudit; pulls: Pu
           <tbody>
             {raider.perPull.map((pull) => {
               const boss = pulls[pull.pull];
-              const hasElixirSlot =
-                pull.consumables.flask !== null || pull.consumables.elixirs.length > 0;
+              const elixir = elixirPointsOf(pull);
+              const lost = pointsLost(pull);
               return (
                 <tr key={pull.pull}>
                   <td data-label="Boss" className="cell-name">
@@ -234,7 +243,10 @@ export function RaiderReport({ raider, pulls }: { raider: RaiderAudit; pulls: Pu
                   </td>
                   <td data-label="Flask / elixir, food, oil" className="cell-compact">
                     <span className="audit-marks">
-                      <Mark state={hasElixirSlot ? 'yes' : 'no'} what={elixirOf(pull)} />
+                      <Mark
+                        state={elixir === 2 ? 'yes' : elixir === 0 ? 'no' : 'part'}
+                        what={elixirOf(pull)}
+                      />
                       <Mark
                         state={pull.consumables.fed ? 'yes' : 'no'}
                         what={pull.consumables.fed ? 'Well Fed' : 'No food buff'}
@@ -247,6 +259,10 @@ export function RaiderReport({ raider, pulls }: { raider: RaiderAudit; pulls: Pu
                         {pull.points}/{pull.max}
                       </span>
                     </span>
+                    {/* The number alone never says which point went. */}
+                    {lost.length > 0 ? (
+                      <span className="audit-drill-lost">{lost.join(', ')}</span>
+                    ) : null}
                   </td>
                   <td data-label="What they had, and used" className="audit-drill-what">
                     {describe(pull)}

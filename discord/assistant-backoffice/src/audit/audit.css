@@ -352,15 +352,16 @@
 
 .audit-drill-table .col-drill-boss,
 .audit-drill-table .col-ench-slot {
-  width: 34%;
+  width: 30%;
 }
+/* Wide enough for "only one elixir, no weapon oil" on one line. */
 .audit-drill-table .col-drill-marks,
 .audit-drill-table .col-ench-what {
-  width: 26%;
+  width: 34%;
 }
 .audit-drill-table .col-drill-what,
 .audit-drill-table .col-ench-points {
-  width: 40%;
+  width: 36%;
 }
 .audit-drill-table .col-ench-what {
   width: 48%;
@@ -382,6 +383,14 @@
 }
 .audit-drill-points {
   margin-left: 0.15rem;
+}
+/* What the pull dropped, under the marks: "2/4" never says which point went. */
+.audit-drill-lost {
+  display: block;
+  margin-top: 0.1rem;
+  color: var(--gold);
+  font-size: 0.85em;
+  white-space: normal;
 }
 .audit-slot-bare td {
   color: var(--text);

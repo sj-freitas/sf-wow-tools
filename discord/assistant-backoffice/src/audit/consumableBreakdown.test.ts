@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { PullSummary, RaiderAudit, RaiderPullAudit } from './auditApi.ts';
-import { consumableBreakdown } from './consumableBreakdown.ts';
+import { consumableBreakdown, elixirPointsOf, pointsLost } from './consumableBreakdown.ts';
 
 const boss = (name: string, overrides: Partial<PullSummary> = {}): PullSummary => ({
   encounterId: 1,
@@ -234,5 +234,54 @@ describe('consumableBreakdown', () => {
   it('names a pull the report has no boss for rather than going blank', () => {
     const { slots } = consumableBreakdown(raiderWith([at(7)]), pulls);
     assert.equal(slots[0].missing[0].boss, 'Unknown boss');
+  });
+});
+
+describe('pointsLost', () => {
+  it('says nothing when a pull earned every point', () => {
+    assert.deepEqual(
+      pointsLost(at(0, { flask: 'Flask of Supreme Power', fed: true, weapon: 'Wizard Oil' })),
+      [],
+    );
+  });
+
+  it('names a tick that only earned half, which is the confusing one', () => {
+    // Two ticks and a cross beside "2/4" looks like arithmetic gone wrong until this says why.
+    const pull = at(0, { elixirs: ['Elixir of the Mongoose'], fed: true });
+    assert.equal(pull.consumables.elixirs.length, 1);
+    assert.deepEqual(pointsLost(pull), ['only one elixir', 'no weapon oil']);
+  });
+
+  it('tells an empty elixir slot apart from a half-filled one', () => {
+    assert.deepEqual(pointsLost(at(0, { fed: true, weapon: 'Wizard Oil' })), [
+      'no flask or elixir',
+    ]);
+  });
+
+  it('counts a flask as the whole slot, never as short', () => {
+    assert.deepEqual(
+      pointsLost(at(0, { flask: 'Flask of the Titans', fed: true, weapon: 'Wizard Oil' })),
+      [],
+    );
+  });
+
+  it('counts two elixirs as the whole slot', () => {
+    assert.deepEqual(
+      pointsLost(at(0, { elixirs: ['One', 'Two'], fed: true, weapon: 'Wizard Oil' })),
+      [],
+    );
+  });
+
+  it('lists everything a bare pull lost, in the order the marks sit in', () => {
+    assert.deepEqual(pointsLost(at(0)), ['no flask or elixir', 'no food', 'no weapon oil']);
+  });
+});
+
+describe('elixirPointsOf', () => {
+  it('gives a flask both points and never more than two for elixirs', () => {
+    assert.equal(elixirPointsOf(at(0, { flask: 'Flask of the Titans' })), 2);
+    assert.equal(elixirPointsOf(at(0, { elixirs: ['One'] })), 1);
+    assert.equal(elixirPointsOf(at(0, { elixirs: ['One', 'Two', 'Three'] })), 2);
+    assert.equal(elixirPointsOf(at(0)), 0);
   });
 });
