@@ -126,7 +126,7 @@ describe('ArmorySyncService', () => {
   });
 
   it('looks up the characters checked longest ago and updates the ones that changed', async () => {
-    assert.deepEqual(await service.run(now), { checked: 3, updated: 1 });
+    assert.deepEqual(await service.run(now), { checked: 3, updated: 1, notFound: 1 });
     const [query] = queries;
     assert.deepEqual(query.where.OR[1], {
       armoryCheckedAt: { lt: new Date(now.getTime() - RECHECK_MS) },
@@ -154,13 +154,13 @@ describe('ArmorySyncService', () => {
 
   it('stops the pass when Blizzard is down, leaving the rest for the next one', async () => {
     answer = async () => Promise.reject(new ArmoryError('unavailable', 'down'));
-    assert.deepEqual(await service.run(now), { checked: 0, updated: 0 });
+    assert.deepEqual(await service.run(now), { checked: 0, updated: 0, notFound: 0 });
     assert.equal(lookups.length, 1);
     assert.deepEqual(updates, []);
   });
 
   it('never throws', async () => {
     rows = null as never;
-    assert.deepEqual(await service.run(now), { checked: 0, updated: 0 });
+    assert.deepEqual(await service.run(now), { checked: 0, updated: 0, notFound: 0 });
   });
 });

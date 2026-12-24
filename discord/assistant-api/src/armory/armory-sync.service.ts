@@ -96,9 +96,11 @@ export class ArmorySyncService implements OnApplicationShutdown {
     this.timer = null;
   }
 
-  /** One pass. Returns how many were looked up and how many changed. Never throws. */
-  async run(now: Date = new Date()): Promise<{ checked: number; updated: number }> {
-    const result = { checked: 0, updated: 0 };
+  /** One pass. Returns how many were looked up, changed and not in the armory. Never throws. */
+  async run(
+    now: Date = new Date(),
+  ): Promise<{ checked: number; updated: number; notFound: number }> {
+    const result = { checked: 0, updated: 0, notFound: 0 };
     if (this.running) return result;
     this.running = true;
     try {
@@ -143,6 +145,7 @@ export class ArmorySyncService implements OnApplicationShutdown {
           } catch (error) {
             // Not there (yet): checked, left as it is. Anything else: Blizzard is down, try later.
             if (!(error instanceof ArmoryError) || error.failure !== 'not-found') break;
+            result.notFound++;
           }
         }
         await this.prisma.character.update({
@@ -155,11 +158,9 @@ export class ArmorySyncService implements OnApplicationShutdown {
           for (const { guildId } of character.guilds) this.realtime?.publish(guildId, 'characters');
         }
       }
-      if (result.updated > 0) {
-        this.logger.log(
-          `Armory: ${result.updated} of ${result.checked} characters updated (race, class, level)`,
-        );
-      }
+      this.logger.log(
+        `Armory: ${result.checked} characters checked, ${result.updated} updated, ${result.notFound} not found`,
+      );
     } catch (error) {
       this.logger.error(`Syncing characters with the armory failed: ${String(error)}`);
     } finally {
