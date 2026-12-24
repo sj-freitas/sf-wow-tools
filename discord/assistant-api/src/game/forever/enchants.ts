@@ -25,11 +25,19 @@ import { defineEnchants } from '../game-config';
  *    every recipe, so the skill a recipe needs is only legible from where it stops giving skill-ups
  *    (Minor Strength 115, Superior Strength 315, Crusader 320).
  *
- * `good` is everything within **15 skill of the best recipe for that slot**, plus two corrections:
+ * `good` is everything within **15 skill of the best recipe for that slot**, plus three
+ * corrections:
  *
  *  - Forever's tiers are not always ordered by power — "Strength +25" sits at 295 and
  *    "Strength +15" at 310 — so within one stat family anything at least as big as a good one is
  *    good too, or the better enchant would have scored worse.
+ *  - **hands and feet, where the skill rule read the game wrong** (Sérgio, 2026-12-24: "I see a
+ *    lot of 1/2 on hands and feet ... the current enchants in the game can't allow you to go much
+ *    higher"). Boots top out at Greater Agility, 315, with nothing else within 15 of it, so the
+ *    best stamina and the best run speed there is both scored one; and on gloves, Greater
+ *    Strength (+10) is 315 while Greater Agility (+10) is 290, so the same enchant scored
+ *    differently by stat. Each slot's note says what was added. Chest, bracers and cloak were
+ *    checked the same way and are fine: their second tiers really are a step down.
  *  - the **armor kits the post asks for** are in the lists of every slot that takes one, by the
  *    text the armory shows: Thick and Rugged, plain, Mystic and Forceful ("Spell Power +5 and
  *    Armor +32" is a Mystic Thick Armor Kit), and Wild Leather. The Heavy tier is left out because
@@ -116,8 +124,15 @@ export default defineEnchants([
   },
   {
     slot: 'HANDS',
-    // Top recipe tier 320, plus the armor kits.
+    // Top recipe tier 320, plus the armor kits — and two the skill rule was wrong to leave out
+    // (Sérgio, 2026-12-24: "+10 strength, etc on hands"). Greater Strength (+10) sits at 315 and
+    // Greater Agility (+10) at 290, so the same enchant by another name scored differently
+    // depending on the stat: five raiders wore Agility +10 for one point while three wore
+    // Strength +10 for two. Minor Haste is at 270 but is the only haste there is for the slot,
+    // and a raid reward rather than a cheap stand-in. Strength +7 and Agility +7, two tiers
+    // down, still score one.
     good: [
+      'Agility +10',
       'Agility +15',
       'Arcane Damage +20',
       'Attack Power +10 and Armor +40',
@@ -125,6 +140,7 @@ export default defineEnchants([
       'Defense +4 and Stamina +10',
       'Fire Damage +20',
       'Frost Damage +20',
+      'Haste +1%',
       'Healing Spells +35/Damage Spells +12',
       'Holy Damage +20',
       'Nature Damage +20',
@@ -143,17 +159,26 @@ export default defineEnchants([
   { slot: 'LEGS' },
   {
     slot: 'FEET',
-    // Top recipe tier 315 (Greater Agility), plus the armor kits. "Speed Increase" is
-    // only 280, so it is not good here — add it if the guild would rather have the run speed.
+    // The whole slot is small: the best recipe there is is Greater Agility at 315, and nothing
+    // else comes within 15 of it, so the skill rule alone left six of twenty raiders on one point
+    // for wearing the best of their own kind. Sérgio, 2026-12-24: "the current enchants in the
+    // game can't allow you to go much higher than the +7 stamina or minor speed on boots". So the
+    // top of each kind counts: Agility +7 (315), Spirit +5 (295), Stamina +7 and Speed (280), and
+    // Minor Speed (245) with it, run speed being a choice rather than a tier. The lesser tiers of
+    // those same kinds — Agility +5, Stamina +5 and below — still score one.
     good: [
       'Agility +7',
       'Attack Power +10 and Armor +40',
       'Attack Power +8 and Armor +32',
       'Defense +4 and Stamina +10',
+      'Minor Speed Increase',
+      'Speed Increase',
       'Spell Power +5 and Armor +32',
       'Spell Power +6 and Armor +40',
+      'Spirit +5',
       'Stamina +4 and Armor +32',
       'Stamina +5 and Armor +40',
+      'Stamina +7',
     ],
   },
   {
