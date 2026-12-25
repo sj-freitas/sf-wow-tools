@@ -50,9 +50,19 @@ the scripts (`raid-scripts/scripts.ts`), so a change here is a change there.
    (Sérgio, 2026-12-21): Sylvestris Dusksong and Elder Minderel both want **mages first**, then
    balance druids, then healing druids. An order written in a boss's section beats rules 2 to 5
    for that boss only; the raid-wide order here is still the default.
+
+   **A melee or tank druid is the last choice for what druids remove**, curses and poisons both
+   (Sérgio, 2026-12-24: "when it comes to debuffs that druids can remove (curses and poisons) give
+   melee DPS and Tank Druids the least amount of priority"). Rule 2's role order already did that
+   for **curses** — a feral or bear druid comes after every healer and ranged DPS who can decurse,
+   and mages are the only other class on that list — so the curse order above is unchanged.
+   **Poisons** did change (rule 4): paladins and shamans are on that list too, and a feral or bear
+   druid now comes behind the paladins and shamans **of their own role** as well.
 4. **Poisons: Poison Cleansing Totem**, which is why Autosort wants a shaman in each group: each
-   group's shaman drops it. Someone from the poison list (druids, paladins, shamans) is named only
-   when a group has no shaman, and the note after Autosort says which group.
+   group's shaman drops it. Someone from the poison list is named only when a group has no shaman,
+   and the note after Autosort says which group. That list is **druid, paladin, shaman** within a
+   role (so a Resto druid before a paladin healer), **except a melee or tank druid, who comes after
+   both** (rule 3): it ends with a bare druid, which is where a feral or bear one lands.
 5. **Magic** (priests, then paladins) and **diseases** (priests, paladins, shamans): this class
    order is mine, not Sérgio's; change it here when he gives one.
 6. **Interrupts: Elemental shamans, rogues, warriors, Enhancement shamans**, in that order, and
@@ -161,6 +171,7 @@ its README has the options):
 | Assigned for now: A, B (the raid's)               | the raid's `assign: ['A', 'B']`, in that order                             |
 | Fought two ways ("Council 3 tanks")               | the boss's `strategies: [{ name, assignments }, …]`, **the first the default**; what every way has in common stays in the boss's own `assignments`, which run after |
 | This spot wants a warrior tank                    | that tank spot's `prefer: [{ class: 'Warrior', role: 'TANK' }]` — the first free tank that matches; write it after the spot that wants the raid's first tank |
+| This spot wants the beefiest tank left            | that tank spot's `mostHealth: true` — of the tanks still free, the one with the most health in a stored gear snapshot (the armory's, so unbuffed); where none of them has a snapshot it falls back to `prefer`, then to the first free tank. The spots are filled in the order written, so put the spot where its turn comes |
 | Mark the boss in game as well                     | that spot's `marks: [{ name: 'Baelin Ashleaf', marker: 'DIAMOND' }]` — the name the **game** gives the mob; Raid Sort puts the marker on when the message is posted |
 
 Anything else: ask, then add a script if it needs one (README: "Adding a script").

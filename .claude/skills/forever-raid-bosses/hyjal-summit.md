@@ -51,10 +51,12 @@ changed for the whole raid:
   backoffice offers the others in a dropdown, and picking one generates again — new lines, new
   picture. Only the Council has two so far: **4 tanks** (the default) and **3 tanks**.
 - **~~440 defense = beefy.~~** Dropped (Sérgio, 2026-12-21: "ignore the 440 defense requirement"),
-  and still dropped in round 2, where he writes it again. No armory statistic is kept, so Autosort
-  can't read a tank's defense: the Council's tank order is just the raid's own tank order, the
-  first tank taking Baelin, and the beefy tank goes first in group 1. A separate session is
-  caching characters' gear; once a tank's defense is stored, this check can be made real.
+  and still dropped in round 2, where he writes it again. The Council's tank order is the raid's
+  own tank order, the first tank taking Baelin, and the beefy tank goes first in group 1. Defense
+  **is** stored now — since 2026-12-24 the armory keeps a snapshot of each character's gear, with
+  its defense, health and armor, per spec — but nothing reads the defense: the check stays dropped
+  because he dropped it, not for want of the number. **Health is read**, by one spot: Lady
+  Starsong's tank (below).
 
 Still to settle with him, and marked _(open)_ below where it bites: what `:diamond:` is (a custom
 guild emoji or Unicode), which debuffs Minderel's three cures name, and Nythus' own marker.
@@ -275,13 +277,20 @@ Assignments (the map and its pairs rewritten 2026-12-21):
   | Mave Whisperwind | {Circle} | tank, healer, interrupter |
   | Lady Starsong | {Star} | tank, healer |
 
-- **The tanks, tankiest first** (2026-12-21): **1. Baelin, 2. Sendariel**, **3. Mave**,
-  **4. Starsong** (a DPS who can tank). Baelin takes the raid's **first** tank — the beefy one,
-  since the "beefy" check is dropped (the revamp note above): put them first in group 1. The
-  others say which tank they would rather have, and take the first free one that matches
-  (2026-12-21, round 2): **Mave a warrior**, "because of interrupts" — a warrior tank can
-  interrupt her Tranquility — and **Sendariel a druid**, "because of swipe (aoe)" for the
-  Treants, else a paladin. Starsong takes whoever is left.
+- **The tanks, in this order** (2026-12-21, reordered 2026-12-24): **1. Baelin**,
+  **2. Starsong**, **3. Sendariel**, **4. Mave**. Baelin takes the raid's **first** tank — the
+  beefy one, since the "beefy" check is dropped (the revamp note above): put them first in group 1.
+  **Starsong takes the beefiest of the tanks left** (Sérgio, 2026-12-24: "for tanking in Council
+  make the tank with the most HP that isn't the tankiest handle Starsomething lady boss"), by the
+  health in that tank's stored gear snapshot, unbuffed; with no snapshot for any of them, the next
+  free tank. She was fourth before and is second now because the spots are filled in the order
+  written here, so her turn has to come before the tanks who are picked by class.
+  The last two say which tank they would rather have, and take the first free one that matches
+  (2026-12-21, round 2): **Sendariel a druid**, "because of swipe (aoe)" for the Treants, else a
+  paladin, and **Mave a warrior**, "because of interrupts" — a warrior tank can interrupt her
+  Tranquility. _(open: Mave is last now, so she gets whichever tank the first three leave, and with
+  only three tanks hers is the spot an offspec DPS fills — the warrior she wants is the preference
+  most likely to go unmet. Flagged with him: he may want her third instead.)_
 - **A healer per tank** (2026-12-21):
   - Baelin → a **paladin** healer;
   - Sendariel → a **shaman or druid**;
@@ -323,8 +332,10 @@ tanked by the same tank**. Wants **3 tanks** and **3 or 4 healers**.
   `council-3-tanks-4-healers.png` when the raid has a fourth healer — the only difference is the
   extra healer spot at the top middle. The map's `imageWithout` picks the file: the one without
   that place when nobody fills it.
-- **The tanks, tankiest first**: **1. Baelin**, **2. Mave + Sendariel** (warrior preferred, one
-  tank on both), **3. Starsong** (a DPS who can tank).
+- **The tanks, in this order** (reordered 2026-12-24): **1. Baelin**, **2. Starsong** (the
+  beefiest of the tanks left, as in the four-tank way of fighting it — the same boss wants the same
+  body), **3. Mave + Sendariel** (warrior preferred, one tank on both). So the lines come out
+  Baelin, Starsong, then Sendariel + Mave, whatever order his example below writes them in.
 - **The healers**: Baelin → a **paladin** healer; Starsong → a **shaman or druid**; Mave +
   Sendariel → a **priest** healer, or a paladin healer if there is one, and that healer
   **dispels** too.
