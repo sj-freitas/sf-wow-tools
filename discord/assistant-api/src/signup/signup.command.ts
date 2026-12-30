@@ -305,7 +305,7 @@ export class SignupCommand {
       work: () =>
         this.withEvent(interaction, async (event, guild, invoker, id) => {
           const status = id.status ?? 'AVAILABLE';
-          const problem = await this.joining.setRoles(guild, characterId, roles);
+          const problem = await this.joining.setRoles(guild, characterId, roles, invoker.name);
           if (problem) return { content: problem, components: [] };
           const plays = `You play ${andList(roles.map((role) => ROLE_NAMES[role]))}.`;
           return cleared(await this.characterMenu(event, guild, invoker, status, plays));

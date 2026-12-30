@@ -5,6 +5,7 @@ import type {
   GuildAttribute,
   OfficerNote,
   Character,
+  CharacterLogEntry,
   CharacterEquipment,
   CharacterProfile,
   OwnCharacters,
@@ -349,7 +350,7 @@ export const fetchTasks = (
 /** Something the bot can't do for the guild right now, and how to fix it (Guild-Assistants, Officers). */
 export interface GuildProblem {
   id: string;
-  source: 'POST' | 'PLUGIN' | 'EVENT' | 'HONEYPOT';
+  source: 'POST' | 'PLUGIN' | 'EVENT' | 'HONEYPOT' | 'APPLICATION';
   sourceId: string;
   label: string;
   channelId: string | null;
@@ -366,7 +367,16 @@ export const resolveProblem = (guildId: string, problemId: string): Promise<void
 
 /** What a channel is used for: what the bot needs there (the API's channel-permissions.ts). */
 /** `listen`: see its messages; `answer`: see them and reply to them (a profession listener). */
-export type ChannelUse = 'post' | 'cleanup' | 'recurring' | 'honeypot' | 'listen' | 'answer';
+export type ChannelUse =
+  | 'post'
+  | 'cleanup'
+  | 'recurring'
+  | 'honeypot'
+  | 'listen'
+  | 'answer'
+  /** `application-forum`: public applications' posts; `application`: private ones' threads. */
+  | 'application-forum'
+  | 'application';
 
 /** What the bot lacks in a channel for what it'll do there; `null` when it can't be told. */
 export const checkChannel = (
@@ -379,8 +389,14 @@ export const checkChannel = (
     `/api/guilds/${guildId}/channel-check?channelId=${encodeURIComponent(channelId)}&use=${use}`,
   );
 
-export const fetchChannels = (guildId: string): Promise<ServerChannels[]> =>
-  request('GET', `/api/guilds/${guildId}/channels`);
+/** The guild's text channels, or its forum ones. */
+export type ChannelKind = 'text' | 'forum';
+
+export const fetchChannels = (
+  guildId: string,
+  kind: ChannelKind = 'text',
+): Promise<ServerChannels[]> =>
+  request('GET', `/api/guilds/${guildId}/channels${kind === 'forum' ? '?kind=forum' : ''}`);
 
 export const createTask = (guildId: string, input: PostInput): Promise<ScheduledPost> =>
   request('POST', `/api/guilds/${guildId}/tasks`, input);
@@ -488,6 +504,13 @@ export const fetchCharacterNoteIds = (guildId: string): Promise<{ characterIds: 
 
 export const fetchOfficerNote = (guildId: string, characterId: string): Promise<OfficerNote> =>
   request('GET', `/api/guilds/${guildId}/characters/${characterId}/note`);
+
+/** What people changed about a character in the guild, the latest first (Officers). */
+export const fetchCharacterLog = (
+  guildId: string,
+  characterId: string,
+): Promise<{ entries: CharacterLogEntry[] }> =>
+  request('GET', `/api/guilds/${guildId}/characters/${characterId}/log`);
 
 export const saveOfficerNote = (
   guildId: string,

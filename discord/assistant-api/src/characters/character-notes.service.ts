@@ -1,7 +1,8 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { PrismaService } from '../database/prisma.service';
 import { sniffImageType } from '../guilds/banner';
 import { MAX_IMAGE_BYTES } from '../officer-requests/attachments';
+import { CharacterLogService } from './character-log.service';
 import { formatCharacterName } from './character-name';
 
 export const MAX_NOTE_LENGTH = 20_000;
@@ -28,7 +29,10 @@ export interface OfficerNoteDto {
  */
 @Injectable()
 export class CharacterNotesService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly log?: CharacterLogService,
+  ) {}
 
   /** The characters of the guild that have a note (non-empty or with images), for the roster. */
   async withNotes(guildId: string): Promise<string[]> {
@@ -64,11 +68,20 @@ export class CharacterNotesService {
     if (markdown.length > MAX_NOTE_LENGTH) {
       throw new BadRequestException(`A note can have at most ${MAX_NOTE_LENGTH} characters.`);
     }
+    const where = { guildId_characterId: { guildId, characterId } };
+    const before = await this.prisma.characterOfficerNote.findUnique({
+      where,
+      select: { markdown: true },
+    });
     await this.prisma.characterOfficerNote.upsert({
-      where: { guildId_characterId: { guildId, characterId } },
+      where,
       create: { guildId, characterId, markdown, updatedByName: by },
       update: { markdown, updatedByName: by },
     });
+    if ((before?.markdown ?? '') !== markdown) {
+      const text = markdown.trim() === '' ? 'Officer note cleared' : 'Officer note changed';
+      await this.log?.record(guildId, characterId, { kind: 'NOTE', text }, by);
+    }
   }
 
   /** Stores an image for the note, after checking its bytes really are an image. */

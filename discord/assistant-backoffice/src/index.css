@@ -2630,6 +2630,33 @@ label.btn.disabled {
   margin: 0;
 }
 
+/* Under the Officer note: what was changed about the character, and by whom (CharacterLog.tsx). */
+.character-log {
+  display: grid;
+  gap: 0.75rem;
+  border-top: 1px solid var(--border);
+}
+.character-log h3,
+.character-log p {
+  margin: 0;
+}
+.character-log ol {
+  display: grid;
+  gap: 0.6rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.character-log li {
+  display: grid;
+  gap: 0.1rem;
+  font-size: 0.9rem;
+  overflow-wrap: anywhere;
+}
+.character-log li > .muted {
+  font-size: 0.8rem;
+}
+
 /* ---- drawer: a panel sliding in from the side (Drawer.tsx) ---- */
 /* One picture over the page, as large as the window allows (Lightbox.tsx). */
 .lightbox-backdrop {

@@ -45,6 +45,29 @@ describe('DiscordInteractionsController buttons and modals', () => {
     );
   });
 
+  it('answers a command with text, or with a message that has buttons', async () => {
+    const answers: unknown[] = ['Done.', { content: 'Sure?', components: [{ type: 1 }] }];
+    (registry as any).handlers.set('ask', {
+      instance: { run: async () => answers.shift() },
+      methodName: 'run',
+      options: { ephemeral: true },
+    });
+    const command = { type: 2, data: { name: 'ask' } };
+    assert.deepEqual(await controller.handleCommand(command), {
+      type: 4,
+      data: { content: 'Done.', flags: EPHEMERAL },
+    });
+    assert.deepEqual(await controller.handleCommand(command), {
+      type: 4,
+      data: {
+        content: 'Sure?',
+        components: [{ type: 1 }],
+        allowed_mentions: { parse: [] },
+        flags: EPHEMERAL,
+      },
+    });
+  });
+
   describe('optimistic commands', () => {
     const command = { type: 2, data: { name: 'send' }, application_id: 'app', token: 'tok' };
     let finish: (value: string) => void;

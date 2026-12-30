@@ -1,0 +1,84 @@
+/* Guild applications (src/applications). Uses the site's tokens from index.css. */
+.application-card {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 0.75rem;
+}
+/* What people typed (a name, a referral) wraps wherever it must. */
+.application-card .card-info {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.application-card .settings-actions {
+  flex-shrink: 0;
+}
+/* On a phone the buttons go under the application, so its text keeps the card's width. */
+@media (max-width: 600px) {
+  .application-card {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+
+.application-facts {
+  font-size: 0.9rem;
+}
+
+.application-discord {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  justify-self: start;
+  font-size: 0.9rem;
+}
+
+.application-status {
+  display: inline-flex;
+  vertical-align: -0.125em;
+}
+.application-status-pending {
+  color: var(--gold);
+}
+.application-status-approved {
+  color: var(--success);
+}
+.application-status-rejected {
+  color: var(--danger);
+}
+
+.application-settings summary {
+  cursor: pointer;
+}
+.application-settings[open] summary {
+  margin-bottom: 0.75rem;
+}
+/* Columns wide enough for a channel's name beside its Clear button; a narrower one (a phone) has
+   the button under it. */
+.application-settings .form-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr));
+}
+.application-channel {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.application-channel .dropdown {
+  flex: 1 1 240px;
+  min-width: 0;
+}
+.application-channel .btn {
+  height: var(--control-height);
+}
+
+.application-approve {
+  display: grid;
+  gap: 0.75rem;
+}
+.application-approve .field-toggle > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.application-approve textarea:disabled {
+  opacity: 0.6;
+}

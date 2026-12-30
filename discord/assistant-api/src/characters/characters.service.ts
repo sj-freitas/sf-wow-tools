@@ -437,8 +437,8 @@ export class CharactersService {
    * Makes `fromId` the character `intoId` is: what renaming one to the other's name means, since a
    * name is unique on its server (a character added with a misspelt name, then corrected). Whatever
    * points at `fromId` moves to `intoId` — its places on rosters (with its main spec there, when
-   * `intoId` plays it and has none), its attributes, Officer notes (added to `intoId`'s), sign-ups,
-   * and the professions and attunements `intoId` has no record of — and its name is rewritten where
+   * `intoId` plays it and has none), its attributes, Officer notes (added to `intoId`'s) and log,
+   * sign-ups, applications, and the professions and attunements `intoId` has no record of — and its name is rewritten where
    * people wrote it, as a rename would. `intoId` keeps its own fields (name, class, race, roles,
    * level, verification) and player, taking `fromId`'s player only when it has none, and its bio
    * only when it has none. Then `fromId` is deleted, and its player too when left with no
@@ -541,6 +541,14 @@ export class CharactersService {
           }
         }
         await tx.signupEntry.updateMany({
+          where: { characterId: from.id },
+          data: { characterId: into.id },
+        });
+        await tx.guildApplication.updateMany({
+          where: { characterId: from.id },
+          data: { characterId: into.id },
+        });
+        await tx.characterLogEntry.updateMany({
           where: { characterId: from.id },
           data: { characterId: into.id },
         });
@@ -1032,7 +1040,7 @@ export class CharactersService {
     for (const { guildId } of memberships) this.realtime.publish(guildId, 'characters');
   }
 
-  private findGuildByServer(discordServerId: string) {
+  findGuildByServer(discordServerId: string) {
     return this.prisma.guild.findFirst({
       where: { servers: { some: { discordId: discordServerId } } },
       select: { id: true, gameVersion: true, faction: true, region: true, realm: true },

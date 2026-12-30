@@ -1,6 +1,7 @@
-import { HttpException, Injectable } from '@nestjs/common';
+import { HttpException, Injectable, Optional } from '@nestjs/common';
 import type { Role } from '@prisma/client';
 import { ArmoryLookupService } from '../armory/armory-lookup.service';
+import { CharacterLogService, tracked } from '../characters/character-log.service';
 import { formatCharacterName, parseCharacterName } from '../characters/character-name';
 import { CharactersService } from '../characters/characters.service';
 import { GuildAttributesService } from '../characters/guild-attributes.service';
@@ -56,6 +57,7 @@ export class SignupJoinService {
     private readonly characters: CharactersService,
     private readonly armory: ArmoryLookupService,
     private readonly attributes: GuildAttributesService,
+    @Optional() private readonly log?: CharacterLogService,
   ) {}
 
   /** Whether the guild's game version has an armory at all: without one there is nothing to ask. */
@@ -106,19 +108,22 @@ export class SignupJoinService {
       };
     }
 
-    const result = await this.characters.addToGuild(
-      guild.id,
-      person.discordUserId,
-      {
-        firstName: name.firstName,
-        lastName: name.lastName,
-        class: found.class,
-        race: found.race,
-        // What its talents say it plays, or every role its class can play when they say nothing.
-        roles: found.specs.roles.length > 0 ? found.specs.roles : classRoles(guild, found.class),
-        level: found.level,
-      },
-      { username: person.username, displayName: person.displayName ?? null },
+    const by = person.displayName ?? person.username ?? person.discordUserId;
+    const result = await tracked(this.log, guild.id, name, by, () =>
+      this.characters.addToGuild(
+        guild.id,
+        person.discordUserId,
+        {
+          firstName: name.firstName,
+          lastName: name.lastName,
+          class: found.class,
+          race: found.race,
+          // What its talents say it plays, or every role its class can play when they say nothing.
+          roles: found.specs.roles.length > 0 ? found.specs.roles : classRoles(guild, found.class),
+          level: found.level,
+        },
+        { username: person.username, displayName: person.displayName ?? null },
+      ),
     );
     // Added, claimed (the name was an unclaimed character's) or joined (it already existed on the
     // server): it is on the roster. Listed as strings, so a new outcome of `addToGuild` is a
@@ -137,7 +142,11 @@ export class SignupJoinService {
       },
       select: { id: true, class: true, roles: true },
     });
-    const labels = character ? await this.attributes.giveOnJoin(guild.id, character.id) : [];
+    const labels = character
+      ? await tracked(this.log, guild.id, character.id, by, () =>
+          this.attributes.giveOnJoin(guild.id, character.id),
+        )
+      : [];
     const described = `${found.race} ${found.class}, level ${found.level}`;
     return {
       added: true,
@@ -158,17 +167,25 @@ export class SignupJoinService {
    * membership and to the character itself, which is the same guild-addressed edit the website
    * makes (`CharacterActionsService.update`), so another guild's roster keeps what it said. Only
    * roles the class can play are ever offered, so a refusal means something moved underneath;
-   * it comes back as the sentence to show, null when it was saved.
+   * it comes back as the sentence to show, null when it was saved. `by`: who said it, for the
+   * character's log.
    */
-  async setRoles(guild: SignupGuild, characterId: string, roles: Role[]): Promise<string | null> {
-    try {
-      await this.characters.update(characterId, { roles });
-    } catch (error) {
-      if (error instanceof HttpException) return error.message;
-      throw error;
-    }
-    const result = await this.characters.setGuildRoles(guild.id, characterId, roles);
-    return result === 'not-found' ? `That character is not on ${guild.name}'s roster.` : null;
+  async setRoles(
+    guild: SignupGuild,
+    characterId: string,
+    roles: Role[],
+    by: string | null = null,
+  ): Promise<string | null> {
+    return tracked(this.log, guild.id, characterId, by, async () => {
+      try {
+        await this.characters.update(characterId, { roles });
+      } catch (error) {
+        if (error instanceof HttpException) return error.message;
+        throw error;
+      }
+      const result = await this.characters.setGuildRoles(guild.id, characterId, roles);
+      return result === 'not-found' ? `That character is not on ${guild.name}'s roster.` : null;
+    });
   }
 }
 

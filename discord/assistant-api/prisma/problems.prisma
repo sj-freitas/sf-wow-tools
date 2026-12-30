@@ -7,6 +7,8 @@ enum ProblemSource {
   PLUGIN
   EVENT
   HONEYPOT
+  // A guild's channel for applications (src/applications).
+  APPLICATION
 
   @@map("problem_source")
 }
@@ -16,7 +18,7 @@ model GuildProblem {
   guildId   String        @map("guild_id") @db.Uuid
   guild     Guild         @relation(fields: [guildId], references: [id], onDelete: Cascade)
   source    ProblemSource
-  // The failing task's id (a post, plugin, event or honeypot).
+  // The failing task's id (a post, plugin, event or honeypot; `public` or `private` for applications).
   sourceId  String        @map("source_id")
   // What it is, for people ("Molten Core sign-ups").
   label     String

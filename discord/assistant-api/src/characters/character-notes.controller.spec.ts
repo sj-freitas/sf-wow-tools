@@ -3,6 +3,7 @@ import { beforeEach, describe, it } from 'node:test';
 import { ForbiddenException } from '@nestjs/common';
 import type { AuthenticatedRequest } from '../auth/auth.types';
 import type { GuildAccessService } from '../auth/guild-access.service';
+import type { CharacterLogService } from './character-log.service';
 import { CharacterNotesController } from './character-notes.controller';
 import type { CharacterNotesService } from './character-notes.service';
 
@@ -41,7 +42,13 @@ describe('CharacterNotesController', () => {
           ? Promise.resolve()
           : Promise.reject(new ForbiddenException("Requires the guild's Officer role")),
     } as unknown as GuildAccessService;
-    controller = new CharacterNotesController(notes, guildAccess);
+    const log = {
+      list: () =>
+        Promise.resolve([
+          { id: 'l1', kind: 'TAGS', text: 'Tag added: Applicant', byName: 'Ana', createdAt: '' },
+        ]),
+    } as unknown as CharacterLogService;
+    controller = new CharacterNotesController(notes, guildAccess, log);
   });
 
   it('lets Officers read and write notes, signed with their name', async () => {
@@ -54,6 +61,15 @@ describe('CharacterNotesController', () => {
     );
     await controller.save(req('officer'), GUILD, CHARACTER, { markdown: 'Better tank.' });
     assert.deepEqual(saved, { markdown: 'Better tank.', by: 'Name officer' });
+  });
+
+  it('lets only Officers read the log', async () => {
+    const { entries } = await controller.changes(req('officer'), GUILD, CHARACTER);
+    assert.deepEqual(
+      entries.map(({ text }) => text),
+      ['Tag added: Applicant'],
+    );
+    await assert.rejects(controller.changes(req('player'), GUILD, CHARACTER), ForbiddenException);
   });
 
   it('refuses everyone else, the character’s own player included', async () => {

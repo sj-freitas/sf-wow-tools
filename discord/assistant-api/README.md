@@ -213,15 +213,17 @@ case and punctuation, and renaming a guild moves its address (the settings page 
 | `<guild>/edit`                                       | Write the welcome post                                   | Officers                          |
 | `<guild>/roster`                                     | Roster (a character's name links to its own page, above) | everyone in the guild             |
 | `<guild>/roster/create`, `/edit/:id`                 | Add / edit a character                                   | members: their own; Officers: any |
+| `<guild>/roster/notes/:characterId`                  | The Officer note about a character, and its log          | Officers                          |
 | `<guild>/posts?q=&page=`                             | Posts (search and page in the address)                   | Officers                          |
 | `<guild>/posts/create`, `/edit/:id`                  | New / edit post                                          | Officers                          |
 | `<guild>/audit`, `/audit/raids/:id`, `/audit/trends` | Raid audit: a night's combat log, read                   | everyone in the guild             |
 | `<guild>/audit/enchants`                             | Enchant audit: the roster scored on its enchants         | everyone in the guild             |
+| `<guild>/applications`                               | Applications: who applied with `/apply`                  | everyone in the guild             |
 | `<guild>/plugins`, `/create/:kind`, `/edit/:id`      | Plugins: add one, the guild's plugins and honeypots      | Officers                          |
 | `<guild>/officer-requests`, `/:id`                   | Members' messages to officers; officers reply            | Officers                          |
 | `<guild>/settings`                                   | Guild settings, incl. the welcome post                   | Guild-Assistants and Officers     |
 
-Members see Welcome, Roster, Professions, Events and **My audit** in the navigation; opening any other
+Members see Welcome, Roster, Professions, Events, **My audit** and Applications in the navigation; opening any other
 page sends them to the guild's welcome page. The audit pages are the same pages an Officer opens, with
 only what is theirs on them ("Who sees what", below). An address that isn't one of your guilds says so and links back to the Overview. Save and
 Cancel on a create/edit page return to the list you came from, search included. After logging in
@@ -255,7 +257,7 @@ as slash commands, so nothing extra is configured in the Developer Portal. Handl
 `@Button('prefix')`, `@Select('prefix')` (select menus) or `@Modal('prefix')`
 (`src/bot/decorators/interaction-handler.decorator.ts`); the component's `custom_id` is
 `<prefix>:<state>`. A handler answers with a private message (text, or `{ message }` with embeds and
-components), opens a modal, or (`{ update }`) replaces the user's own private message it was clicked
+components, which a slash command can answer with too), opens a modal, or (`{ update }`) replaces the user's own private message it was clicked
 on — used to step through a flow like the event sign-up's character and role menus. Unknown or failing buttons get a private
 "no longer available" / "something went wrong".
 
@@ -561,6 +563,44 @@ command sees it).
 
 Not built yet: deleting old conversations after a while, and blocking a sender.
 
+### Applying to the guild (`/apply`)
+
+A player applies from a server of the guild; the guild talks about it in Discord, and an Officer
+decides on the website. `src/applications/`, tables `application_settings` and `guild_applications`
+(`prisma/applications.prisma`).
+
+- **`/apply character-name primary-role [optional-role] [referral] [private]`.** What an application
+  shows is the gear and talents the character was last **logged out** in (that is what the armory
+  has), so the command first answers, privately, with a reminder to log out in the raiding gear and
+  spec, and a **Send application** button. The armory is read when the button is pressed. The draft
+  waits an hour (in the cache); a send that failed for a reason that can pass (the armory or Discord
+  not answering) keeps its button.
+- **What it does.** The character is added to the guild's roster as the applicant's, with the roles
+  applied for and the primary one as its main spec, and gets the **Applicant** tag. One that Guild
+  Assistant knows already keeps its roles, and one that is on the roster already can apply too. Refused: a character of
+  someone else's, of the other faction, or missing from the armory; a role its class can't play; and
+  a second application while one is open.
+- **The post.** An embed with the link to the character's page, level, race, class, roles, spec, the
+  referral, and its enchants scored as the enchant audit does (`src/audit/enchant-score.ts`). A
+  public application is a **post in a forum channel**; a private one is a message in a text channel
+  with a thread. If Discord refuses the post, nothing is kept (a character added for it leaves the
+  roster) and the problem is listed on Officer requests.
+- **The Applications tab** (`/applications`). Everyone in the guild sees the public applications;
+  only Officers get the private ones, who decided, the settings (the two channels, the Applicant tag
+  and the Rejected tag: guild attributes, all four optional) and **Approve** and **Reject**. A
+  channel that isn't set takes no applications of its kind.
+- **Deciding.** The post's name gets a check or a cross in front (none while it is open) and its
+  thread is locked; the character loses the Applicant tag, and a rejected one stays on the roster
+  with the Rejected tag. Discord goes first: if the post can't be changed, nothing is decided and the
+  Officer is told why (a post someone deleted is no obstacle). Approving can also **message the
+  applicant**, only when the Officer ticks it, with an optional text of theirs; rejecting never does.
+- **Bot permissions.** In the forum: View Channel, Create Posts, Embed Links, Manage Posts, and the
+  forum must not require tags. In the private channel: View Channel, Send Messages, Embed Links,
+  Create Public Threads, Manage Threads. The tab warns when one is missing
+  (`src/problems/channel-permissions.ts`). A private application is as private as its channel.
+- Routes: `GET /api/guilds/:guildId/applications`, `GET`/`PUT …/applications/settings`,
+  `POST …/applications/:id/approve` (`{ sendMessage, message }`) and `POST …/applications/:id/reject`.
+
 ### Background worker, posts and honeypots
 
 Officers manage these in the backoffice: posts under a guild's **Posts** tab, honeypots among its
@@ -723,6 +763,8 @@ ephemeral (only you see them).
 | `/character-add`    | `name`, `class`, `role`, optional `level` (1-100) | Registers one of your characters |
 | `/character-list`   | —                                                 | Lists your characters            |
 | `/character-remove` | `name`                                            | Removes one of your characters   |
+
+`/apply` also adds one, with the roles applied for ("Applying to the guild", above).
 
 **Name format:** `Name` or `Name-Lastname`, a dash separating first and last name.
 
@@ -1160,6 +1202,14 @@ button on each row for Officers (gold when the character has a note), which open
 checks the Officer role — so the player never sees it, not even about their own character. A note
 belongs to a guild and a character, not to the roster entry: it is kept if the character leaves
 the roster and comes back, and goes when the guild or the character is deleted.
+
+**The log**, under the note, lists what people changed about the character in this guild, latest
+first, with who did it: added to or removed from the roster, its name, class and player, its roles
+and main spec, its tags, the Officer note (that it changed, not what it said), and its applications.
+Officers only, like the note (`GET /api/guilds/:guildId/characters/:characterId/log`, the 200 latest;
+table `character_log_entries`). `CharacterLogService.track` (`src/characters/character-log.service.ts`)
+wraps a change and records the difference it made, so a new way to change a character needs only
+that. What Guild Assistant refreshes by itself (level, class and race from the armory) isn't logged.
 
 ## A character's own page, and its bio
 

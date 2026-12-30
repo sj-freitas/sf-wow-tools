@@ -3,6 +3,7 @@ import { describe, it } from 'node:test';
 import {
   channelPermissions,
   missingFor,
+  permissionLabel,
   PERMISSIONS as P,
   type PermissionInputs,
 } from './channel-permissions';
@@ -61,5 +62,19 @@ describe('channelPermissions', () => {
     });
     assert.deepEqual(missingFor('honeypot', channelPermissions(admin)), []);
     assert.deepEqual(missingFor('post', channelPermissions(admin)), []);
+  });
+});
+
+describe('what applications need', () => {
+  it('is named as the settings of that kind of channel name it', () => {
+    const poster = channelPermissions(inputs());
+    const labels = (use: 'application' | 'application-forum', permissions: bigint) =>
+      missingFor(use, permissions).map((name) => permissionLabel(use, name));
+    assert.deepEqual(labels('application', poster), ['Create Public Threads', 'Manage Threads']);
+    assert.deepEqual(labels('application-forum', poster), ['Manage Posts']);
+    assert.deepEqual(labels('application-forum', P.VIEW_CHANNEL | P.EMBED_LINKS), [
+      'Create Posts',
+      'Manage Posts',
+    ]);
   });
 });

@@ -355,6 +355,6 @@ describe('CharactersMcpTools', () => {
       characterId: 'c1',
       attributeIds: ['a1'],
     });
-    assert.deepEqual(asOfficer.attributesSet, [['g1', 'c1', ['a1']]]);
+    assert.deepEqual(asOfficer.attributesSet, [['g1', 'c1', ['a1'], 'Sam']]);
   });
 });

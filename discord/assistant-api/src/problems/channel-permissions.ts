@@ -14,12 +14,14 @@ export const PERMISSIONS = {
   MANAGE_MESSAGES: 1n << 13n,
   EMBED_LINKS: 1n << 14n,
   READ_MESSAGE_HISTORY: 1n << 16n,
+  MANAGE_THREADS: 1n << 34n,
+  CREATE_PUBLIC_THREADS: 1n << 35n,
 } as const;
 
 export type PermissionName = keyof typeof PERMISSIONS;
 
-/** As Discord's settings name them, for officers. */
-export const PERMISSION_LABELS: Record<PermissionName, string> = {
+/** As Discord's settings name them, for officers (`permissionLabel` for one kind of channel). */
+const PERMISSION_LABELS: Record<PermissionName, string> = {
   BAN_MEMBERS: 'Ban Members',
   ADMINISTRATOR: 'Administrator',
   MANAGE_CHANNELS: 'Manage Channels',
@@ -29,10 +31,26 @@ export const PERMISSION_LABELS: Record<PermissionName, string> = {
   MANAGE_MESSAGES: 'Manage Messages',
   EMBED_LINKS: 'Embed Links',
   READ_MESSAGE_HISTORY: 'Read Message History',
+  MANAGE_THREADS: 'Manage Threads',
+  CREATE_PUBLIC_THREADS: 'Create Public Threads',
+};
+
+/** The same permissions, as a forum channel's settings name them. */
+const FORUM_LABELS: Partial<Record<PermissionName, string>> = {
+  SEND_MESSAGES: 'Create Posts',
+  MANAGE_THREADS: 'Manage Posts',
 };
 
 /** What a channel is used for, and what the bot needs there for it. */
-export type ChannelUse = 'post' | 'cleanup' | 'recurring' | 'honeypot' | 'listen' | 'answer';
+export type ChannelUse =
+  | 'post'
+  | 'cleanup'
+  | 'recurring'
+  | 'honeypot'
+  | 'listen'
+  | 'answer'
+  | 'application-forum'
+  | 'application';
 
 export const REQUIRED: Record<ChannelUse, PermissionName[]> = {
   // Posts and events: send, embed (events are embeds), react (seed reactions), read back.
@@ -54,7 +72,22 @@ export const REQUIRED: Record<ChannelUse, PermissionName[]> = {
   // connecting; answering in the channel replies to them.
   listen: ['VIEW_CHANNEL', 'READ_MESSAGE_HISTORY'],
   answer: ['VIEW_CHANNEL', 'SEND_MESSAGES', 'READ_MESSAGE_HISTORY'],
+  // A public guild application: a post in a forum (its thread comes with it), renamed and locked
+  // once decided.
+  'application-forum': ['VIEW_CHANNEL', 'SEND_MESSAGES', 'EMBED_LINKS', 'MANAGE_THREADS'],
+  // A private one: a message in a text channel with a thread, renamed and locked likewise.
+  application: [
+    'VIEW_CHANNEL',
+    'SEND_MESSAGES',
+    'EMBED_LINKS',
+    'CREATE_PUBLIC_THREADS',
+    'MANAGE_THREADS',
+  ],
 };
+
+/** What the settings of a channel used for `use` call the permission. */
+export const permissionLabel = (use: ChannelUse, name: PermissionName): string =>
+  (use === 'application-forum' ? FORUM_LABELS[name] : undefined) ?? PERMISSION_LABELS[name];
 
 export interface Overwrite {
   id: string;

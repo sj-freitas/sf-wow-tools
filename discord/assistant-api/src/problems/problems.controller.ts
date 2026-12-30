@@ -21,7 +21,7 @@ import { DiscordBotService } from '../discord/discord-bot.service';
 import {
   channelPermissions,
   missingFor,
-  PERMISSION_LABELS,
+  permissionLabel,
   REQUIRED,
   type ChannelUse,
 } from './channel-permissions';
@@ -78,7 +78,7 @@ export class ProblemsController {
     }
     if (!channelId || !/^\d{5,25}$/.test(channelId) || !use || !(use in REQUIRED)) {
       throw new BadRequestException(
-        'channelId and use (post, cleanup, recurring, honeypot, listen or answer) are needed',
+        `channelId and use (${Object.keys(REQUIRED).join(', ')}) are needed`,
       );
     }
     try {
@@ -89,7 +89,7 @@ export class ProblemsController {
       });
       if (!server) return { missing: null };
       const missing = missingFor(use as ChannelUse, channelPermissions(inputs));
-      return { missing: missing.map((name) => PERMISSION_LABELS[name]) };
+      return { missing: missing.map((name) => permissionLabel(use as ChannelUse, name)) };
     } catch {
       return { missing: null };
     }

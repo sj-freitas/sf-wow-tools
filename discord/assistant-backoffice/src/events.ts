@@ -1,8 +1,10 @@
 import { fetchCurrentUser, redirectToLogin } from './api';
 
-export type GuildEventType = 'characters' | 'guild' | 'officer-requests' | 'signup';
+export type GuildEventType =
+  'applications' | 'characters' | 'guild' | 'officer-requests' | 'signup';
 
 const handlers: Record<GuildEventType, Set<() => void>> = {
+  applications: new Set(),
   characters: new Set(),
   guild: new Set(),
   'officer-requests': new Set(),

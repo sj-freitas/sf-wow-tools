@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import type { ComponentReply, DiscordInteraction } from './discord-interaction.types';
+import type { ComponentReply, DiscordInteraction, ReplyMessage } from './discord-interaction.types';
 import type { InteractionHandlerKind } from './decorators/interaction-handler.decorator';
 import type { CommandOptions } from './decorators/command.decorator';
 
@@ -9,7 +9,12 @@ export interface CommandHandlerRef {
   options: CommandOptions;
 }
 
-export type CommandHandlerFn = (interaction: DiscordInteraction) => Promise<string> | string;
+/** What a slash command answers: text, or a message with embeds and buttons. */
+export type CommandReply = string | ReplyMessage;
+
+export type CommandHandlerFn = (
+  interaction: DiscordInteraction,
+) => Promise<CommandReply> | CommandReply;
 
 /**
  * Holds the runtime mapping of command name -> handler, populated by
@@ -83,7 +88,7 @@ export class CommandRegistryService {
     return [...this.handlers.keys()];
   }
 
-  async execute(name: string, interaction: DiscordInteraction): Promise<string> {
+  async execute(name: string, interaction: DiscordInteraction): Promise<CommandReply> {
     const handler = this.handlers.get(name);
     if (!handler) {
       throw new Error(`No handler registered for command "${name}"`);

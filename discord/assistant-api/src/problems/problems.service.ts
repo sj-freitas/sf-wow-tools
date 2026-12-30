@@ -6,7 +6,7 @@ import { DiscordBotService } from '../discord/discord-bot.service';
 import {
   channelPermissions,
   missingFor,
-  PERMISSION_LABELS,
+  permissionLabel,
   type ChannelUse,
 } from './channel-permissions';
 
@@ -14,7 +14,7 @@ import {
 export interface ProblemTask {
   guildId: string;
   source: ProblemSource;
-  /** The post's, plugin's, event's or honeypot's id. */
+  /** The post's, plugin's, event's or honeypot's id; `public` or `private` for applications. */
   id: string;
   /** For people: "Molten Core sign-ups". */
   label: string;
@@ -127,7 +127,7 @@ export class ProblemsService {
   async missingIn(channelId: string, use: ChannelUse): Promise<string[] | null> {
     try {
       const inputs = await this.bot.channelPermissionInputs(channelId);
-      return missingFor(use, channelPermissions(inputs)).map((name) => PERMISSION_LABELS[name]);
+      return missingFor(use, channelPermissions(inputs)).map((name) => permissionLabel(use, name));
     } catch {
       return null;
     }

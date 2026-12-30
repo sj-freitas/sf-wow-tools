@@ -4,6 +4,7 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { Prisma, type Role } from '@prisma/client';
 import type { SessionUser } from '../auth/auth.types';
@@ -14,6 +15,7 @@ import {
 } from '../auth/access-rules';
 import { GuildAccessService } from '../auth/guild-access.service';
 import { isWowClass } from '../game/games';
+import { CharacterLogService, tracked } from './character-log.service';
 import { formatCharacterName, parseCharacterName } from './character-name';
 import {
   CharactersService,
@@ -21,6 +23,12 @@ import {
   type CharacterUpdate,
   type Namesake,
 } from './characters.service';
+
+/** Who a character is moved to (null: no one). */
+interface NewOwner {
+  discordUserId: string | null;
+  names?: { username?: string; displayName?: string | null };
+}
 
 const ROLES: readonly Role[] = ['TANK', 'HEALER', 'MELEE_DPS', 'RANGED_DPS'];
 const DISCORD_ID = /^\d{15,25}$/;
@@ -36,13 +44,15 @@ const GUILD_OWN_FIELDS: ReadonlySet<string> = new Set(['roles', 'mainSpec']);
  * Managing a guild's characters as a user: who may do what (Officers every player's characters,
  * any other member of the guild only their own), the checks on the fields, and the API's errors.
  * The backoffice (`CharactersAdminController`) and the MCP server (`CharactersMcpTools`) both go
- * through here, so the rules are the same whichever way a change comes in.
+ * through here, so the rules are the same whichever way a change comes in, and so is what the
+ * guild's Officers' log of the character says about it (`CharacterLogService`).
  */
 @Injectable()
 export class CharacterActionsService {
   constructor(
     private readonly charactersService: CharactersService,
     private readonly guildAccess: GuildAccessService,
+    @Optional() private readonly log?: CharacterLogService,
   ) {}
 
   /**
@@ -73,18 +83,20 @@ export class CharacterActionsService {
     const fields = parseFields(body, { partial: false });
     const target = unclaimed ? null : await this.resolveTargetUser(user, guildId, access, body);
 
-    const result = await this.charactersService.addToGuild(
-      guildId,
-      target?.id ?? null,
-      {
-        ...name,
-        class: fields.class as string,
-        race: fields.race as string,
-        roles: fields.roles as Role[],
-        level: fields.level,
-      },
-      target?.names,
-      canManageAllCharacters(access),
+    const result = await tracked(this.log, guildId, name, user.displayName, () =>
+      this.charactersService.addToGuild(
+        guildId,
+        target?.id ?? null,
+        {
+          ...name,
+          class: fields.class as string,
+          race: fields.race as string,
+          roles: fields.roles as Role[],
+          level: fields.level,
+        },
+        target?.names,
+        canManageAllCharacters(access),
+      ),
     );
     if (result === 'duplicate') {
       throw new ConflictException(
@@ -146,11 +158,8 @@ export class CharacterActionsService {
     if (!access) {
       throw new ForbiddenException('You are not a member of this guild');
     }
-    const result = await this.charactersService.migrate(
-      guildId,
-      id,
-      user.discordId,
-      canManageAllCharacters(access),
+    const result = await tracked(this.log, guildId, id, user.displayName, () =>
+      this.charactersService.migrate(guildId, id, user.discordId, canManageAllCharacters(access)),
     );
     if (result === 'not-found' || result === 'no-guild') {
       throw new NotFoundException('Character not found');
@@ -210,6 +219,19 @@ export class CharacterActionsService {
     }
     // Read before the roles change, so `mainSpec: null` and "no mainSpec in the body" stay apart.
     const mainSpec = parseMainSpec(body);
+    await tracked(this.log, guildId, id, user.displayName, () =>
+      this.applyUpdate(guildId, id, patch, newOwner, mainSpec),
+    );
+  }
+
+  /** The writes of an edit already checked (`update`). */
+  private async applyUpdate(
+    guildId: string,
+    id: string,
+    patch: CharacterUpdate,
+    newOwner: NewOwner | undefined,
+    mainSpec: Role | null | undefined,
+  ): Promise<void> {
     try {
       await this.charactersService.update(id, patch, newOwner);
     } catch (error) {
@@ -255,7 +277,14 @@ export class CharacterActionsService {
         "That name on this server is someone else's character: only an Officer can make this one that character",
       );
     }
-    const result = await this.charactersService.mergeInto(id, namesake.id);
+    const result = await tracked(
+      this.log,
+      guildId,
+      id,
+      user.displayName,
+      () => this.charactersService.mergeInto(id, namesake.id),
+      { becomes: namesake.id },
+    );
     if (result === 'not-found') throw new NotFoundException('Character not found');
     if (result === 'wrong-server') {
       throw new ConflictException('The character with that name is on another server');
@@ -275,10 +304,12 @@ export class CharacterActionsService {
     if (!(await this.guildAccess.find(user.id, guildId))) {
       throw new ForbiddenException('You are not a member of this guild');
     }
-    const result = await this.charactersService.claim(guildId, id, user.discordId, {
-      username: user.username,
-      displayName: user.displayName === user.username ? null : user.displayName,
-    });
+    const result = await tracked(this.log, guildId, id, user.displayName, () =>
+      this.charactersService.claim(guildId, id, user.discordId, {
+        username: user.username,
+        displayName: user.displayName === user.username ? null : user.displayName,
+      }),
+    );
     if (result === 'not-found') throw new NotFoundException('Character not found');
     if (result === 'already-claimed') {
       throw new ConflictException('Someone already plays this character');
@@ -289,7 +320,9 @@ export class CharacterActionsService {
   async remove(user: SessionUser, guildId: string, id: string): Promise<void> {
     // Taking it off the roster is the guild's business: Officers can, even for a verified one.
     await this.assertCanEdit(user, guildId, id, { evenIfVerified: true });
-    const result = await this.charactersService.removeFromGuild(guildId, id);
+    const result = await tracked(this.log, guildId, id, user.displayName, () =>
+      this.charactersService.removeFromGuild(guildId, id),
+    );
     if (result === 'not-found') throw new NotFoundException('Character not found');
   }
 
@@ -335,10 +368,7 @@ export class CharacterActionsService {
     user: SessionUser,
     guildId: string,
     body: Record<string, unknown>,
-  ): Promise<
-    | { discordUserId: string | null; names?: { username?: string; displayName?: string | null } }
-    | undefined
-  > {
+  ): Promise<NewOwner | undefined> {
     if (body.discordUserId === undefined) return undefined;
     if (body.discordUserId === null) {
       const access = await this.guildAccess.find(user.id, guildId);

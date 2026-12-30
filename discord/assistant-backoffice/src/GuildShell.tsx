@@ -78,6 +78,9 @@ const CharacterEditorPage = lazy(() =>
   import('./RosterPage').then((m) => ({ default: m.CharacterEditorPage })),
 );
 const RosterPage = lazy(() => import('./RosterPage').then((m) => ({ default: m.RosterPage })));
+const ApplicationsPage = lazy(() =>
+  import('./applications/ApplicationsPage').then((m) => ({ default: m.ApplicationsPage })),
+);
 const ProfessionsPage = lazy(() =>
   import('./professions/ProfessionsPage').then((m) => ({ default: m.ProfessionsPage })),
 );
@@ -137,7 +140,8 @@ interface Props {
  *       /roster               roster                       everyone in the guild
  *       /roster/create        add a character              everyone (members: their own)
  *       /roster/edit/:id      edit a character             Officers, or its owner
- *       /roster/notes/:id     Officers' private note about a character   Officers
+ *       /roster/notes/:id     Officers' private note about a character, and the log of what
+ *                             was changed about it     Officers
  *       /roster/armory        import from armory: the guild's members there, added for
  *                             the Discord user picked       Officers
  *       /audit                raid logs: the nights that were audited     everyone in the guild
@@ -146,6 +150,8 @@ interface Props {
  *       /audit/raids/:auditId one night's report                          the same
  *       /audit/trends         those nights side by side, per raider        the same
  *       /audit/enchants       the roster scored from the armory            the same
+ *       /applications         who applied to the guild (`/apply`)         everyone in the guild
+ *                             (Officers: the private ones too, the settings, Approve and Reject)
  *       /professions          what the guild can craft (?q=)              everyone in the guild
  *       /professions/import   the same, its Import professions panel open
  *       /professions/:craftId[/crafters]  the same, at one recipe (its Wowhead spell id), its
@@ -314,6 +320,11 @@ function GuildRoutes({ guilds, setup, currentUser, onGuildsChanged }: Props) {
           <Route path="audit/raids/:auditId" element={<RaidReportPage guild={guild} />} />
           <Route path="audit/trends" element={<RaidTrendsPage guild={guild} />} />
           <Route path="audit/enchants" element={<EnchantAuditPage guild={guild} />} />
+          {/* Everyone sees the public applications; what only Officers get is the API's doing. */}
+          <Route
+            path="applications"
+            element={<ApplicationsPage guild={guild} timezone={timezone} />}
+          />
           <Route
             path="roster/create"
             element={<CharacterEditorPage guild={guild} currentUser={currentUser} />}
@@ -324,7 +335,7 @@ function GuildRoutes({ guilds, setup, currentUser, onGuildsChanged }: Props) {
           />
           <Route
             path="roster/notes/:characterId"
-            element={officersOnly(<OfficerNotePage guild={guild} />)}
+            element={officersOnly(<OfficerNotePage guild={guild} timezone={timezone} />)}
           />
           <Route
             path="roster/armory"
@@ -421,6 +432,7 @@ function GuildFrame({
     { label: 'Events', to: guildPath(guild, 'signup') },
     // Everyone has an audit tab: an Officer's is the guild's, anyone else's is their own characters'.
     { label: guild.isOfficer ? 'Audit' : 'My audit', to: guildPath(guild, 'audit') },
+    { label: 'Applications', to: guildPath(guild, 'applications') },
     ...(guild.isOfficer
       ? [
           { label: 'Posts', to: guildPath(guild, 'posts') },

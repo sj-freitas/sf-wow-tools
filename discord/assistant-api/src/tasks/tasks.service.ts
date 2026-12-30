@@ -253,8 +253,11 @@ export class TasksService {
     return this.toDto(task, await this.timezoneOf(task.guildId));
   }
 
-  /** Text channels of every server of the guild, for the channel pickers. */
-  async listChannels(guildId: string): Promise<ServerChannelsDto[]> {
+  /** Text (or forum) channels of every server of the guild, for the channel pickers. */
+  async listChannels(
+    guildId: string,
+    kind: 'text' | 'forum' = 'text',
+  ): Promise<ServerChannelsDto[]> {
     const servers = await this.prisma.discordServer.findMany({
       where: { guildId },
       orderBy: [{ isMain: 'desc' }, { name: 'asc' }],
@@ -266,7 +269,9 @@ export class TasksService {
           return {
             serverId: server.discordId,
             serverName: server.name || server.discordId,
-            channels: await this.bot.listTextChannels(server.discordId),
+            channels: await (kind === 'forum'
+              ? this.bot.listForumChannels(server.discordId)
+              : this.bot.listTextChannels(server.discordId)),
             error: null,
           };
         } catch (error) {

@@ -17,6 +17,7 @@ import { DatabaseModule } from './database/database.module';
 import { GuildsModule } from './guilds/guilds.module';
 import { RealtimeModule } from './realtime/realtime.module';
 import { ModerationModule } from './moderation/moderation.module';
+import { ApplicationsModule } from './applications/applications.module';
 import { ArmoryModule } from './armory/armory.module';
 import { AuditModule } from './audit/audit.module';
 import { BattleNetModule } from './battlenet/battlenet.module';
@@ -64,6 +65,7 @@ import { ProblemsModule } from './problems/problems.module';
     PluginsModule,
     OfficerRequestsModule,
     ModerationModule,
+    ApplicationsModule,
     ArmoryModule,
     AuditModule,
     BattleNetModule,

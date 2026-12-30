@@ -197,7 +197,7 @@ export function PrivacyPage({ framed = true }: { framed?: boolean }) {
   const article = (
     <article className="prose">
       <h1>Privacy policy</h1>
-      <p className="muted">Last updated 15 October 2026</p>
+      <p className="muted">Last updated 30 December 2026</p>
 
       <p>
         Guild Assistant is a fan-made tool for World of Warcraft guilds that use Discord. This page
@@ -226,7 +226,14 @@ export function PrivacyPage({ framed = true }: { framed?: boolean }) {
         </li>
         <li>
           Notes a guild’s officers keep about the characters on its roster, with any images they
-          add. Only that guild’s officers can see them.
+          add, and a log of what was changed about each character there (its roles, labels, player
+          and note) and by whom. Only that guild’s officers can see them.
+        </li>
+        <li>
+          Applications to a guild, sent with a slash command: the character, the roles, whoever you
+          name as a referral, your Discord id and name, and what the officers decided. They are
+          posted in the guild’s Discord server. The guild’s members can see the public ones; only
+          its officers see the private ones.
         </li>
         <li>
           Messages to the officers and the officers’ replies, with any image attached. If you choose
@@ -253,14 +260,14 @@ export function PrivacyPage({ framed = true }: { framed?: boolean }) {
       <h2>Who processes the data</h2>
       <p>
         The site runs on Render, with its database on Supabase, behind Cloudflare. Discord provides
-        the login and the bot. When an officer uses the armory lookup, public character data is read
-        from Blizzard’s Battle.net API.
+        the login and the bot. When an officer uses the armory lookup, or someone applies to a
+        guild, public character data is read from Blizzard’s Battle.net API.
       </p>
 
       <h2>Removing your data</h2>
       <p>
         You can clear your bio, and take your characters off a guild’s roster, at any time. Removing
-        a guild deletes its posts, messages, settings and spam-protection logs. Characters belong to
+        a guild deletes its posts, messages, applications, settings and logs. Characters belong to
         you rather than to a guild, so they are kept for your other guilds; to have them, or any of
         your data, deleted entirely,
         {info?.contactEmail ? (

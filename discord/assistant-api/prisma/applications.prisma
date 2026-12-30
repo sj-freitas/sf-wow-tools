@@ -1,0 +1,67 @@
+// Guild applications (src/applications): `/apply` in Discord, the Applications tab on the website.
+
+enum ApplicationStatus {
+  PENDING
+  APPROVED
+  REJECTED
+
+  @@map("application_status")
+}
+
+// Where a guild's applications go, and the attributes ("tags") their characters get. One row per
+// guild, made the first time an Officer saves something on the Applications tab.
+model ApplicationSettings {
+  guildId              String          @id @map("guild_id") @db.Uuid
+  guild                Guild           @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  // A forum channel: each public application is a post in it. Null: no public applications yet.
+  publicServerId       String?         @map("public_server_id")
+  publicChannelId      String?         @map("public_channel_id")
+  // A text channel: each private application is a message in it, with a thread. Null: none yet.
+  privateServerId      String?         @map("private_server_id")
+  privateChannelId     String?         @map("private_channel_id")
+  // On a character while its application is open. Optional.
+  applicantAttributeId String?         @map("applicant_attribute_id") @db.Uuid
+  applicantAttribute   GuildAttribute? @relation("ApplicantAttribute", fields: [applicantAttributeId], references: [id], onDelete: SetNull)
+  // On a character once its application is rejected. Optional.
+  rejectedAttributeId  String?         @map("rejected_attribute_id") @db.Uuid
+  rejectedAttribute    GuildAttribute? @relation("RejectedAttribute", fields: [rejectedAttributeId], references: [id], onDelete: SetNull)
+  updatedAt            DateTime        @updatedAt @map("updated_at")
+
+  @@map("application_settings")
+}
+
+// One application. The name, class and level are kept as they were when it was sent, so the list
+// still reads right once the character is renamed or gone.
+model GuildApplication {
+  id                 String            @id @default(uuid()) @db.Uuid
+  guildId            String            @map("guild_id") @db.Uuid
+  guild              Guild             @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  characterId        String?           @map("character_id") @db.Uuid
+  character          Character?        @relation(fields: [characterId], references: [id], onDelete: SetNull)
+  characterName      String            @map("character_name")
+  characterClass     String            @map("character_class")
+  characterLevel     Int               @map("character_level")
+  applicantDiscordId String            @map("applicant_discord_id")
+  applicantName      String            @map("applicant_name")
+  primaryRole        Role              @map("primary_role")
+  optionalRole       Role?             @map("optional_role")
+  // Who they know in the guild, as they typed it.
+  referral           String?
+  isPrivate          Boolean           @map("is_private")
+  // Enchant points of the gear it was logged out in when it was sent; null when the armory had none.
+  enchantPoints      Int?              @map("enchant_points")
+  enchantMax         Int?              @map("enchant_max")
+  status             ApplicationStatus @default(PENDING)
+  // The post in Discord and its thread (the same id for a forum post).
+  serverId           String            @map("server_id")
+  channelId          String            @map("channel_id")
+  messageId          String            @map("message_id")
+  threadId           String            @map("thread_id")
+  decidedAt          DateTime?         @map("decided_at")
+  decidedByName      String?           @map("decided_by_name")
+  createdAt          DateTime          @default(now()) @map("created_at")
+
+  @@index([guildId, createdAt])
+  @@index([characterId])
+  @@map("guild_applications")
+}

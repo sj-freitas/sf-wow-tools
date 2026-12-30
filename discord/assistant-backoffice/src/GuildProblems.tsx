@@ -13,6 +13,7 @@ const PROBLEM_PAGE: Record<GuildProblem['source'], (id: string) => string> = {
   PLUGIN: (id) => `plugins/edit/${id}`,
   EVENT: (id) => `signup/${id}`,
   HONEYPOT: () => 'plugins',
+  APPLICATION: () => 'applications',
 };
 
 /**

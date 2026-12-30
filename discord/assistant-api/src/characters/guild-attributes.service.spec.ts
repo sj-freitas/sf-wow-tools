@@ -3,6 +3,7 @@ import { beforeEach, describe, it } from 'node:test';
 import { BadRequestException } from '@nestjs/common';
 import type { PrismaService } from '../database/prisma.service';
 import type { RealtimeService } from '../realtime/realtime.service';
+import type { CharacterLogService } from './character-log.service';
 import { GuildAttributesService } from './guild-attributes.service';
 
 const GUILD = '0b6f3c2e-5d4a-4f1b-9c8d-7e6f5a4b3c2d';
@@ -142,5 +143,67 @@ describe('GuildAttributesService: labels given on join', () => {
     attributes = [{ id: 'a3', name: 'Switcher', givenOnJoin: false }];
     assert.deepEqual(await service.giveOnJoin(GUILD, 'c1'), []);
     assert.deepEqual([given, published], [[], []]);
+  });
+});
+
+describe('GuildAttributesService: single changes and the log', () => {
+  let did: unknown[];
+  let logged: unknown[];
+  let service: GuildAttributesService;
+
+  beforeEach(() => {
+    did = [];
+    logged = [];
+    const prisma = {
+      guildAttribute: {
+        findFirst: () => Promise.resolve({ id: PUG }),
+        delete: () =>
+          Promise.resolve({
+            name: 'PuG',
+            characters: [{ characterId: 'c1' }, { characterId: 'c2' }],
+          }),
+      },
+      characterAttribute: {
+        deleteMany: ({ where }: { where: { attributeId: { in: string[] } } }) => (
+          did.push(['off', where.attributeId.in]),
+          Promise.resolve()
+        ),
+        createMany: ({ data }: { data: { attributeId: string }[] }) => (
+          did.push(['on', data[0].attributeId]),
+          Promise.resolve()
+        ),
+      },
+    } as unknown as PrismaService;
+    service = new GuildAttributesService(
+      prisma,
+      { publish: () => undefined } as unknown as RealtimeService,
+      {
+        record: (_guild: string, characterId: string, line: { text: string }, by: string) => (
+          logged.push([characterId, line.text, by]),
+          Promise.resolve()
+        ),
+      } as unknown as CharacterLogService,
+    );
+  });
+
+  it('swaps one tag for another, touching no other', async () => {
+    await service.change(GUILD, 'c1', { add: 'rejected', remove: ['applicant'] });
+    assert.deepEqual(did, [
+      ['off', ['applicant']],
+      ['on', 'rejected'],
+    ]);
+  });
+
+  it('does nothing for a tag the guild has not set', async () => {
+    await service.change(GUILD, 'c1', { add: null, remove: [null, undefined] });
+    assert.deepEqual(did, []);
+  });
+
+  it('tells the log of every character a deleted tag was on', async () => {
+    await service.delete(GUILD, PUG, 'Officer Bo');
+    assert.deepEqual(logged, [
+      ['c1', 'Tag removed: PuG (the tag was deleted)', 'Officer Bo'],
+      ['c2', 'Tag removed: PuG (the tag was deleted)', 'Officer Bo'],
+    ]);
   });
 });

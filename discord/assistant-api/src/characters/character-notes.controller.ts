@@ -21,11 +21,13 @@ import { AuthGuard } from '../auth/auth.guard';
 import type { AuthenticatedRequest } from '../auth/auth.types';
 import { GuildAccessService } from '../auth/guild-access.service';
 import { MAX_IMAGE_BYTES } from '../officer-requests/attachments';
+import { CharacterLogService, type CharacterLogEntryDto } from './character-log.service';
 import { CharacterNotesService, type OfficerNoteDto } from './character-notes.service';
 
 /**
- * Officers' private notes about the guild's characters. Every route is for the guild's Officers
- * only — players never see a note, not even about their own characters.
+ * Officers' private notes about the guild's characters, and the log of what changed about them.
+ * Every route is for the guild's Officers only — players never see either, not even about their own
+ * characters.
  */
 @Controller('guilds/:guildId')
 @UseGuards(AuthGuard)
@@ -33,6 +35,7 @@ export class CharacterNotesController {
   constructor(
     private readonly notes: CharacterNotesService,
     private readonly guildAccess: GuildAccessService,
+    private readonly log: CharacterLogService,
   ) {}
 
   /** Which characters have a note, to mark them on the roster. */
@@ -53,6 +56,17 @@ export class CharacterNotesController {
   ): Promise<OfficerNoteDto> {
     await this.guildAccess.assertOfficer(req.user.id, guildId);
     return this.notes.get(guildId, characterId);
+  }
+
+  /** What changed about the character in this guild, newest first. */
+  @Get('characters/:characterId/log')
+  async changes(
+    @Req() req: AuthenticatedRequest,
+    @Param('guildId') guildId: string,
+    @Param('characterId') characterId: string,
+  ): Promise<{ entries: CharacterLogEntryDto[] }> {
+    await this.guildAccess.assertOfficer(req.user.id, guildId);
+    return { entries: await this.log.list(guildId, characterId) };
   }
 
   /** `markdown`: the whole note (empty clears it). */

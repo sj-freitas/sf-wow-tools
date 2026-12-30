@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
 import { Command } from '../bot/decorators/command.decorator';
 import {
   getNumberOption,
@@ -7,7 +7,8 @@ import {
   type DiscordInteraction,
 } from '../bot/discord-interaction.types';
 import { isWowClass, isWowRace } from '../game/games';
-import { formatCharacterName, parseCharacterName } from './character-name';
+import { CharacterLogService, tracked } from './character-log.service';
+import { formatCharacterName, parseCharacterName, type CharacterName } from './character-name';
 import { CharactersService, type CharacterOwner } from './characters.service';
 import type { Role } from '@prisma/client';
 
@@ -26,7 +27,10 @@ const BAD_NAME =
 
 @Injectable()
 export class CharactersCommand {
-  constructor(private readonly charactersService: CharactersService) {}
+  constructor(
+    private readonly charactersService: CharactersService,
+    @Optional() private readonly log?: CharacterLogService,
+  ) {}
 
   @Command('character-add', { ephemeral: true })
   async add(interaction: DiscordInteraction): Promise<string> {
@@ -45,13 +49,15 @@ export class CharactersCommand {
       return 'Unknown class, race or role.';
     }
 
-    const result = await this.charactersService.add(owner, {
-      ...name,
-      class: characterClass,
-      race,
-      roles: [role],
-      level: getNumberOption(interaction, 'level'),
-    });
+    const result = await this.logged(owner, name, () =>
+      this.charactersService.add(owner, {
+        ...name,
+        class: characterClass,
+        race,
+        roles: [role],
+        level: getNumberOption(interaction, 'level'),
+      }),
+    );
     const label = formatCharacterName(name);
     if (result === 'no-guild') return NO_GUILD;
     if (result === 'last-name-required') {
@@ -110,11 +116,29 @@ export class CharactersCommand {
       return BAD_NAME;
     }
 
-    const result = await this.charactersService.remove(owner, name);
+    const result = await this.logged(owner, name, () => this.charactersService.remove(owner, name));
     const label = formatCharacterName(name);
     if (result === 'no-guild') return NO_GUILD;
     if (result === 'not-found') return `You don't have a character named ${label}.`;
     return `Removed ${label} from this server's roster.`;
+  }
+
+  /** `work`, told in the guild's log of the character, when the server is a guild's. */
+  private async logged<T>(
+    owner: CharacterOwner,
+    name: CharacterName,
+    work: () => Promise<T>,
+  ): Promise<T> {
+    const guild =
+      this.log && (await this.charactersService.findGuildByServer(owner.discordServerId));
+    if (!guild) return work();
+    return tracked(
+      this.log,
+      guild.id,
+      name,
+      owner.displayName ?? owner.username ?? owner.discordUserId,
+      work,
+    );
   }
 }
 

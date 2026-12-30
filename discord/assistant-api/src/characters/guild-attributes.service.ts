@@ -3,10 +3,12 @@ import {
   ConflictException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
 import { RealtimeService } from '../realtime/realtime.service';
+import { CharacterLogService, tracked } from './character-log.service';
 
 /** The colours an attribute can have, by name (the backoffice turns them into actual colours). */
 export const ATTRIBUTE_COLORS = [
@@ -60,6 +62,7 @@ export class GuildAttributesService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly realtime: RealtimeService,
+    @Optional() private readonly log?: CharacterLogService,
   ) {}
 
   async list(guildId: string): Promise<AttributeDto[]> {
@@ -114,16 +117,24 @@ export class GuildAttributesService {
     this.changed(guildId);
   }
 
-  /** Deletes the attribute, and takes it off every character. */
-  async delete(guildId: string, attributeId: string): Promise<void> {
+  /** Deletes the attribute, and takes it off every character. `by`: who, for their logs. */
+  async delete(guildId: string, attributeId: string, by: string | null = null): Promise<void> {
     await this.find(guildId, attributeId);
-    await this.prisma.guildAttribute.delete({ where: { id: attributeId } });
+    const { name, characters } = await this.prisma.guildAttribute.delete({
+      where: { id: attributeId },
+      select: { name: true, characters: { select: { characterId: true } } },
+    });
+    for (const { characterId } of characters) {
+      const line = { kind: 'TAGS', text: `Tag removed: ${name} (the tag was deleted)` } as const;
+      await this.log?.record(guildId, characterId, line, by);
+    }
     this.changed(guildId);
   }
 
   /**
    * Gives a character every attribute the guild marked `givenOnJoin` — what a character added from
-   * Discord starts with ("PuG") — keeping any it already has. The names given, for the answer.
+   * Discord starts with ("PuG") — keeping any it already has. The names given, for the answer. The
+   * caller tells the character's log, with the rest of what adding it did.
    */
   async giveOnJoin(guildId: string, characterId: string): Promise<string[]> {
     const attributes = await this.prisma.guildAttribute.findMany({
@@ -140,11 +151,40 @@ export class GuildAttributesService {
     return attributes.map((attribute) => attribute.name);
   }
 
-  /** Sets exactly which of the guild's attributes a character on its roster has. */
+  /**
+   * Gives a character some of the guild's attributes and takes others off, leaving the rest as they
+   * are (an application's tags). Null or undefined stand for "no such attribute is set". The caller
+   * tells the character's log, as for `giveOnJoin`.
+   */
+  async change(
+    guildId: string,
+    characterId: string,
+    changes: { add?: string | null; remove?: readonly (string | null | undefined)[] },
+  ): Promise<void> {
+    const remove = (changes.remove ?? []).filter((id): id is string => !!id && id !== changes.add);
+    if (remove.length > 0) {
+      await this.prisma.characterAttribute.deleteMany({
+        where: { characterId, attributeId: { in: remove }, attribute: { guildId } },
+      });
+    }
+    if (changes.add) {
+      await this.prisma.characterAttribute.createMany({
+        data: [{ attributeId: changes.add, characterId }],
+        skipDuplicates: true,
+      });
+    }
+    this.changed(guildId);
+  }
+
+  /**
+   * Sets exactly which of the guild's attributes a character on its roster has. `by`: who did it,
+   * for the character's log.
+   */
   async setForCharacter(
     guildId: string,
     characterId: string,
     attributeIds: readonly string[],
+    by: string | null = null,
   ): Promise<void> {
     const onRoster = UUID.test(characterId)
       ? await this.prisma.characterGuildMembership.findUnique({
@@ -161,14 +201,16 @@ export class GuildAttributesService {
     if (known.length !== wanted.length) {
       throw new BadRequestException('One of the attributes no longer exists. Reload the page.');
     }
-    await this.prisma.$transaction([
-      this.prisma.characterAttribute.deleteMany({
-        where: { characterId, attribute: { guildId } },
-      }),
-      this.prisma.characterAttribute.createMany({
-        data: wanted.map((attributeId) => ({ attributeId, characterId })),
-      }),
-    ]);
+    await tracked(this.log, guildId, characterId, by, () =>
+      this.prisma.$transaction([
+        this.prisma.characterAttribute.deleteMany({
+          where: { characterId, attribute: { guildId } },
+        }),
+        this.prisma.characterAttribute.createMany({
+          data: wanted.map((attributeId) => ({ attributeId, characterId })),
+        }),
+      ]),
+    );
     this.changed(guildId);
   }
 

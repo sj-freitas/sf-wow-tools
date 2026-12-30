@@ -312,5 +312,79 @@
         "max_length": 100
       }
     ]
+  },
+  {
+    "name": "apply",
+    "description": "Apply to join the guild with one of your characters",
+    "options": [
+      {
+        "name": "character-name",
+        "description": "First and last name, as in the game, e.g. Arthas Menethil",
+        "type": 3,
+        "required": true,
+        "max_length": 40
+      },
+      {
+        "name": "primary-role",
+        "description": "The role you want to raid as",
+        "type": 3,
+        "required": true,
+        "choices": [
+          {
+            "name": "Melee DPS",
+            "value": "MELEE_DPS"
+          },
+          {
+            "name": "Ranged DPS",
+            "value": "RANGED_DPS"
+          },
+          {
+            "name": "Healer",
+            "value": "HEALER"
+          },
+          {
+            "name": "Tank",
+            "value": "TANK"
+          }
+        ]
+      },
+      {
+        "name": "optional-role",
+        "description": "Another role you can also play (optional)",
+        "type": 3,
+        "required": false,
+        "choices": [
+          {
+            "name": "Melee DPS",
+            "value": "MELEE_DPS"
+          },
+          {
+            "name": "Ranged DPS",
+            "value": "RANGED_DPS"
+          },
+          {
+            "name": "Healer",
+            "value": "HEALER"
+          },
+          {
+            "name": "Tank",
+            "value": "TANK"
+          }
+        ]
+      },
+      {
+        "name": "referral",
+        "description": "A character or player you know in the guild (optional)",
+        "type": 3,
+        "required": false,
+        "max_length": 100
+      },
+      {
+        "name": "private",
+        "description": "Only the officers see your application (default: no, the guild sees it)",
+        "type": 5,
+        "required": false
+      }
+    ]
   }
 ]

@@ -1,0 +1,32 @@
+// The Officers' log of a character in a guild (src/characters/character-log.service.ts).
+
+enum CharacterLogKind {
+  ROSTER
+  DETAILS
+  ROLES
+  TAGS
+  NOTE
+  APPLICATION
+
+  @@map("character_log_kind")
+}
+
+// One thing that changed about a character in one guild, and who changed it. Only that guild's
+// Officers read it. Keyed by guild and character, like the Officer note, so it survives the
+// character leaving the roster and coming back. `text` is what the page shows, written when it
+// happened, so it still reads right once a tag is renamed or deleted.
+model CharacterLogEntry {
+  id          String           @id @default(uuid()) @db.Uuid
+  guildId     String           @map("guild_id") @db.Uuid
+  guild       Guild            @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  characterId String           @map("character_id") @db.Uuid
+  character   Character        @relation(fields: [characterId], references: [id], onDelete: Cascade)
+  kind        CharacterLogKind
+  text        String
+  // Who did it, by name; null when Guild Assistant did it by itself.
+  byName      String?          @map("by_name")
+  createdAt   DateTime         @default(now()) @map("created_at")
+
+  @@index([guildId, characterId, createdAt])
+  @@map("character_log_entries")
+}

@@ -59,13 +59,15 @@ export class TasksController {
     return this.tasks.list(guildId, { query, page });
   }
 
+  /** The text channels of the guild's servers, or with `kind=forum` the forum ones. */
   @Get('guilds/:guildId/channels')
   async channels(
     @Req() req: AuthenticatedRequest,
     @Param('guildId') guildId: string,
+    @Query('kind') kind?: string,
   ): Promise<ServerChannelsDto[]> {
     await this.guildAccess.assertCanConfigure(req.user.id, guildId);
-    return this.tasks.listChannels(guildId);
+    return this.tasks.listChannels(guildId, kind === 'forum' ? 'forum' : 'text');
   }
 
   /** What a tag's expression can use: the guild's own roster, and the sample reactions. */

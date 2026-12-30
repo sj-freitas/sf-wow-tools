@@ -489,7 +489,7 @@ export function RosterPage({ guild, currentUser }: Props) {
                 label: (
                   <>
                     <NoteIcon />
-                    {notedIds.has(character.id) ? ' Officer note' : ' Write an officer note'}
+                    {' Officer note and log'}
                     {notedIds.has(character.id) && (
                       <span className="row-menu-dot" aria-label="(written)" />
                     )}

@@ -893,6 +893,8 @@ describe('CharactersService, renaming a character to the name another one has', 
   let notes: { id: string; guildId: string; characterId: string; markdown: string }[];
   let noteImages: { id: string; noteId: string }[];
   let signups: { id: string; characterId: string }[];
+  let applications: { id: string; characterId: string }[];
+  let logEntries: { id: string; characterId: string }[];
   let professions: { characterId: string; name: string }[];
   let images: { id: string; characterId: string }[];
   let removedPlayers: string[];
@@ -924,6 +926,8 @@ describe('CharactersService, renaming a character to the name another one has', 
     notes = [{ id: 'n-a', guildId: 'g', characterId: 'a', markdown: 'Swaps to tank' }];
     noteImages = [{ id: 'i1', noteId: 'n-a' }];
     signups = [{ id: 's1', characterId: 'a' }];
+    applications = [{ id: 'app-1', characterId: 'a' }];
+    logEntries = [{ id: 'log-1', characterId: 'a' }];
     professions = [
       { characterId: 'a', name: 'Tailoring' },
       { characterId: 'a', name: 'Enchanting' },
@@ -1010,6 +1014,8 @@ describe('CharactersService, renaming a character to the name another one has', 
         },
       },
       signupEntry: { ...empty, updateMany: moveRows(() => signups) },
+      guildApplication: { updateMany: moveRows(() => applications) },
+      characterLogEntry: { updateMany: moveRows(() => logEntries) },
       characterProfession: {
         findMany: async (args: any) =>
           professions.filter((p) => p.characterId === args.where.characterId),
@@ -1066,6 +1072,8 @@ describe('CharactersService, renaming a character to the name another one has', 
       { id: 'n-a', guildId: 'g', characterId: 'b', markdown: 'Swaps to tank' },
     ]);
     assert.deepEqual(signups, [{ id: 's1', characterId: 'b' }]);
+    assert.deepEqual(applications, [{ id: 'app-1', characterId: 'b' }]);
+    assert.deepEqual(logEntries, [{ id: 'log-1', characterId: 'b' }]);
     // The professions the other has no record of; its own Enchanting stays as it was.
     assert.deepEqual(professions, [
       { characterId: 'b', name: 'Tailoring' },

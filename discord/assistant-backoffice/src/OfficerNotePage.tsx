@@ -8,6 +8,7 @@ import {
   saveOfficerNote,
   uploadOfficerNoteImage,
 } from './api';
+import { CharacterLog } from './CharacterLog';
 import { ClassMark } from './ClassMark';
 import { guildPath } from './guildPath';
 import { InlineSpinner, SkeletonLines } from './Loading';
@@ -22,9 +23,10 @@ const MAX_NOTE_IMAGES = 8;
 
 /**
  * `/roster/notes/:characterId`: the guild's Officers' private note about a character, like a bio
- * but for Officers only — the player never sees it. Markdown, and up to 8 images.
+ * but for Officers only — the player never sees it. Markdown, and up to 8 images. Under it, the log
+ * of what was changed about the character in the guild.
  */
-export function OfficerNotePage({ guild }: { guild: Guild }) {
+export function OfficerNotePage({ guild, timezone }: { guild: Guild; timezone: string }) {
   const { characterId = '' } = useParams();
   const navigate = useNavigate();
   const back = useReturnTo(guildPath(guild, 'roster'));
@@ -103,138 +105,141 @@ export function OfficerNotePage({ guild }: { guild: Guild }) {
   }
 
   return (
-    <form onSubmit={submit} className="card-body officer-note">
-      <Link className="back-link" to={back}>
-        ← Roster
-      </Link>
-      <div className="tasks-head">
-        <div>
-          <h2>
-            <ClassMark gameVersion={guild.gameVersion} className={note.characterClass} />
-            {note.characterName}
-          </h2>
-          <span className="muted">
-            <LockIcon /> Officer note: only the guild’s Officers can see this, never the player.
-            {note.updatedAt &&
-              ` Last saved ${timeAgo(note.updatedAt)}${note.updatedByName ? ` by ${note.updatedByName}` : ''}.`}
-          </span>
-        </div>
-      </div>
-
-      <div className="field">
-        <div className="write-tabs" role="tablist">
-          {(['write', 'preview'] as const).map((value) => (
-            <button
-              key={value}
-              type="button"
-              role="tab"
-              aria-selected={tab === value}
-              className={tab === value ? 'write-tab write-tab-active' : 'write-tab'}
-              onClick={() => setTab(value)}
-            >
-              {value === 'write' ? 'Write' : 'Preview'}
-            </button>
-          ))}
-          <span
-            className={
-              text.length > MAX_NOTE_LENGTH
-                ? 'status-error write-tabs-count'
-                : 'muted write-tabs-count'
-            }
-          >
-            {text.length.toLocaleString()}/{MAX_NOTE_LENGTH.toLocaleString()}
-          </span>
-        </div>
-        {tab === 'write' ? (
-          <textarea
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            rows={14}
-            placeholder="What the officers should know about this character… (markdown: **bold**, lists, links)"
-            maxLength={MAX_NOTE_LENGTH + 500}
-            autoFocus
-          />
-        ) : (
-          <div className="bio-page-card write-preview">
-            {text.trim() === '' ? (
-              <p className="muted">Nothing written yet.</p>
-            ) : (
-              <MarkdownView text={text} />
-            )}
-          </div>
-        )}
-      </div>
-
-      <div className="field">
-        Images
-        <div
-          className={dragOver ? 'image-dropzone image-dropzone-active' : 'image-dropzone'}
-          onDragOver={(e) => {
-            e.preventDefault();
-            setDragOver(true);
-          }}
-          onDragLeave={() => setDragOver(false)}
-          onDrop={onDrop}
-        >
-          {images.map((image) => (
-            <span key={image.id} className="image-tile">
-              <a href={officerNoteImageUrl(guild.id, image.id)} target="_blank" rel="noreferrer">
-                <img src={officerNoteImageUrl(guild.id, image.id)} alt="" />
-              </a>
-              <button
-                type="button"
-                className="image-tile-remove"
-                title="Remove this image"
-                aria-label="Remove image"
-                onClick={() => removeImage(image.id)}
-              >
-                ✕
-              </button>
+    <>
+      <form onSubmit={submit} className="card-body officer-note">
+        <Link className="back-link" to={back}>
+          ← Roster
+        </Link>
+        <div className="tasks-head">
+          <div>
+            <h2>
+              <ClassMark gameVersion={guild.gameVersion} className={note.characterClass} />
+              {note.characterName}
+            </h2>
+            <span className="muted">
+              <LockIcon /> Officer note: only the guild’s Officers can see this, never the player.
+              {note.updatedAt &&
+                ` Last saved ${timeAgo(note.updatedAt)}${note.updatedByName ? ` by ${note.updatedByName}` : ''}.`}
             </span>
-          ))}
-          {images.length < MAX_NOTE_IMAGES && (
-            <label className="image-tile image-tile-add">
-              {uploading ? (
-                <InlineSpinner label="Uploading…" />
+          </div>
+        </div>
+
+        <div className="field">
+          <div className="write-tabs" role="tablist">
+            {(['write', 'preview'] as const).map((value) => (
+              <button
+                key={value}
+                type="button"
+                role="tab"
+                aria-selected={tab === value}
+                className={tab === value ? 'write-tab write-tab-active' : 'write-tab'}
+                onClick={() => setTab(value)}
+              >
+                {value === 'write' ? 'Write' : 'Preview'}
+              </button>
+            ))}
+            <span
+              className={
+                text.length > MAX_NOTE_LENGTH
+                  ? 'status-error write-tabs-count'
+                  : 'muted write-tabs-count'
+              }
+            >
+              {text.length.toLocaleString()}/{MAX_NOTE_LENGTH.toLocaleString()}
+            </span>
+          </div>
+          {tab === 'write' ? (
+            <textarea
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              rows={14}
+              placeholder="What the officers should know about this character… (markdown: **bold**, lists, links)"
+              maxLength={MAX_NOTE_LENGTH + 500}
+              autoFocus
+            />
+          ) : (
+            <div className="bio-page-card write-preview">
+              {text.trim() === '' ? (
+                <p className="muted">Nothing written yet.</p>
               ) : (
-                <>
-                  <span className="image-tile-add-icon">+</span>
-                  <span>Add image</span>
-                </>
+                <MarkdownView text={text} />
               )}
-              <input
-                type="file"
-                hidden
-                multiple
-                accept="image/png,image/jpeg,image/gif,image/webp"
-                disabled={uploading}
-                onChange={(e) => {
-                  addImages(e.target.files);
-                  e.target.value = '';
-                }}
-              />
-            </label>
+            </div>
           )}
         </div>
-        <span className="muted">
-          Up to {MAX_NOTE_IMAGES} images (screenshots, logs…) — drag and drop, or click to browse.
-          Images are kept as soon as they’re added.
-        </span>
-      </div>
 
-      <div className="form-actions">
-        <button
-          type="submit"
-          className="btn btn-primary"
-          disabled={saving || text.length > MAX_NOTE_LENGTH}
-        >
-          {saving ? <InlineSpinner label="Saving…" /> : 'Save note'}
-        </button>
-        <Link className="btn" to={back}>
-          Cancel
-        </Link>
-      </div>
-      <FormStatus error={error} />
-    </form>
+        <div className="field">
+          Images
+          <div
+            className={dragOver ? 'image-dropzone image-dropzone-active' : 'image-dropzone'}
+            onDragOver={(e) => {
+              e.preventDefault();
+              setDragOver(true);
+            }}
+            onDragLeave={() => setDragOver(false)}
+            onDrop={onDrop}
+          >
+            {images.map((image) => (
+              <span key={image.id} className="image-tile">
+                <a href={officerNoteImageUrl(guild.id, image.id)} target="_blank" rel="noreferrer">
+                  <img src={officerNoteImageUrl(guild.id, image.id)} alt="" />
+                </a>
+                <button
+                  type="button"
+                  className="image-tile-remove"
+                  title="Remove this image"
+                  aria-label="Remove image"
+                  onClick={() => removeImage(image.id)}
+                >
+                  ✕
+                </button>
+              </span>
+            ))}
+            {images.length < MAX_NOTE_IMAGES && (
+              <label className="image-tile image-tile-add">
+                {uploading ? (
+                  <InlineSpinner label="Uploading…" />
+                ) : (
+                  <>
+                    <span className="image-tile-add-icon">+</span>
+                    <span>Add image</span>
+                  </>
+                )}
+                <input
+                  type="file"
+                  hidden
+                  multiple
+                  accept="image/png,image/jpeg,image/gif,image/webp"
+                  disabled={uploading}
+                  onChange={(e) => {
+                    addImages(e.target.files);
+                    e.target.value = '';
+                  }}
+                />
+              </label>
+            )}
+          </div>
+          <span className="muted">
+            Up to {MAX_NOTE_IMAGES} images (screenshots, logs…) — drag and drop, or click to browse.
+            Images are kept as soon as they’re added.
+          </span>
+        </div>
+
+        <div className="form-actions">
+          <button
+            type="submit"
+            className="btn btn-primary"
+            disabled={saving || text.length > MAX_NOTE_LENGTH}
+          >
+            {saving ? <InlineSpinner label="Saving…" /> : 'Save note'}
+          </button>
+          <Link className="btn" to={back}>
+            Cancel
+          </Link>
+        </div>
+        <FormStatus error={error} />
+      </form>
+      <CharacterLog guildId={guild.id} characterId={characterId} timezone={timezone} />
+    </>
   );
 }

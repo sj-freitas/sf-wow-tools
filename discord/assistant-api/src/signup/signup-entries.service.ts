@@ -1,5 +1,6 @@
 import { BadRequestException, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { Prisma, type Role, type SignupStatus } from '@prisma/client';
+import { CharacterLogService } from '../characters/character-log.service';
 import { formatCharacterName } from '../characters/character-name';
 import { playableMainSpec, rolesInGuild } from '../characters/role-labels';
 import { PrismaService } from '../database/prisma.service';
@@ -89,6 +90,7 @@ export class SignupEntriesService {
     private readonly realtime: RealtimeService,
     /** Redoes Autosort's assignments when someone with a job signs off (left out in tests). */
     @Optional() private readonly signOffs?: SignupSignOffService,
+    @Optional() private readonly log?: CharacterLogService,
   ) {}
 
   /**
@@ -202,6 +204,13 @@ export class SignupEntriesService {
         data: [{ characterId: character.id, guildId: guild.id }],
         skipDuplicates: true,
       });
+      // An Officer signing someone up (`override`) isn't named here: only that it happened.
+      await this.log?.record(
+        guild.id,
+        character.id,
+        { kind: 'ROSTER', text: `Added to the roster: signed up to ${event.title}` },
+        override ? null : person.name,
+      );
       this.realtime.publish(guild.id, 'characters');
     }
     this.changed(event);

@@ -20,7 +20,7 @@ import {
 } from 'discord-interactions';
 import type { Request } from 'express';
 import { DiscordBotService } from '../discord/discord-bot.service';
-import { CommandRegistryService } from './command-registry.service';
+import { CommandRegistryService, type CommandReply } from './command-registry.service';
 import type {
   ComponentReply,
   DeferredReply,
@@ -117,12 +117,15 @@ export class DiscordInteractionsController {
       finishLater();
       return { type: InteractionResponseType.DEFERRED_CHANNEL_MESSAGE_WITH_SOURCE, data: flags };
     }
+    const reply = await this.timed(`/${commandName}`, () =>
+      this.runCommand(commandName, interaction),
+    );
     return {
       type: InteractionResponseType.CHANNEL_MESSAGE_WITH_SOURCE,
       data: {
-        content: await this.timed(`/${commandName}`, () =>
-          this.runCommand(commandName, interaction),
-        ),
+        ...(typeof reply === 'string'
+          ? { content: reply }
+          : { ...reply, allowed_mentions: { parse: [] } }),
         ...flags,
       },
     };
@@ -234,7 +237,7 @@ export class DiscordInteractionsController {
     }
   }
 
-  private async runCommand(name: string, interaction: DiscordInteraction): Promise<string> {
+  private async runCommand(name: string, interaction: DiscordInteraction): Promise<CommandReply> {
     try {
       return await this.commandRegistry.execute(name, interaction);
     } catch (error) {

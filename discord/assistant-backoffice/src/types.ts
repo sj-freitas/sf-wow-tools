@@ -725,6 +725,15 @@ export interface OfficerNote {
   images: BioImage[];
 }
 
+/** One line of the Officers' log of a character in the guild. */
+export interface CharacterLogEntry {
+  id: string;
+  text: string;
+  /** Who did it; null when Guild Assistant did it by itself. */
+  byName: string | null;
+  createdAt: string;
+}
+
 /** The colours a guild attribute can have (the API's ATTRIBUTE_COLORS). */
 export const ATTRIBUTE_COLORS = {
   red: '#d64545',

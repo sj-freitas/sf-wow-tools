@@ -74,7 +74,7 @@ export class GuildAttributesController {
     @Param('attributeId') attributeId: string,
   ): Promise<void> {
     await this.guildAccess.assertOfficer(req.user.id, guildId);
-    await this.attributes.delete(guildId, attributeId);
+    await this.attributes.delete(guildId, attributeId, req.user.displayName);
   }
 
   /** `attributeIds`: exactly the attributes the character has from now on. */
@@ -93,6 +93,6 @@ export class GuildAttributesController {
     const ids = (body.attributeIds as unknown[]).filter(
       (id): id is string => typeof id === 'string',
     );
-    await this.attributes.setForCharacter(guildId, characterId, ids);
+    await this.attributes.setForCharacter(guildId, characterId, ids, req.user.displayName);
   }
 }

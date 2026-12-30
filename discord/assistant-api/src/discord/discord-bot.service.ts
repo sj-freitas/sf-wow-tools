@@ -4,6 +4,7 @@ import { ConfigService } from '@nestjs/config';
 import { CacheService } from '../cache/cache.service';
 import type { PermissionInputs } from '../problems/channel-permissions';
 import {
+  ChannelFlags,
   ChannelType,
   Routes,
   type APIChannel,
@@ -68,6 +69,16 @@ export interface ServerChannel {
   name: string;
 }
 
+export interface ForumChannel extends ServerChannel {
+  /** Discord refuses a post without one of the forum's tags. */
+  requiresTag: boolean;
+}
+
+/** How long a thread stays in the channel's list after its last message: the most there is. */
+const THREAD_ARCHIVE_MINUTES = 7 * 24 * 60;
+/** A thread's name can be this long at most. */
+export const MAX_THREAD_NAME = 100;
+
 export interface MessageReaction {
   /** Unicode emoji, or `name:id` for a custom emoji. */
   emoji: string;
@@ -93,6 +104,7 @@ export function humanReactions(reactions: APIReaction[]): MessageReaction[] {
 
 /** Text channels: regular and announcement. */
 const TEXT_CHANNEL_TYPES = new Set<number>([ChannelType.GuildText, ChannelType.GuildAnnouncement]);
+const FORUM_CHANNEL_TYPES = new Set<number>([ChannelType.GuildForum]);
 
 /**
  * What the worker and the tasks API need from Discord, using the bot token over REST.
@@ -101,7 +113,7 @@ const TEXT_CHANNEL_TYPES = new Set<number>([ChannelType.GuildText, ChannelType.G
  */
 /** How long a server's channel list is kept (see listTextChannels). */
 const CHANNELS_CACHE_MS = 60_000;
-const channelsKey = (serverId: string) => `discord:channels:${serverId}`;
+const channelsKey = (serverId: string) => `discord:channels:v2:${serverId}`;
 
 @Injectable()
 export class DiscordBotService {
@@ -190,11 +202,40 @@ export class DiscordBotService {
    * so a channel made or renamed in Discord can take that long to show.
    */
   async listTextChannels(serverId: string): Promise<ServerChannel[]> {
+    return (await this.listChannels(serverId))
+      .filter(({ type }) => TEXT_CHANNEL_TYPES.has(type))
+      .map(({ id, name }) => ({ id, name }));
+  }
+
+  /** A server's forum channels, by name; kept like `listTextChannels`. */
+  async listForumChannels(serverId: string): Promise<ForumChannel[]> {
+    return (await this.listChannels(serverId))
+      .filter(({ type }) => FORUM_CHANNEL_TYPES.has(type))
+      .map(({ id, name, flags }) => ({
+        id,
+        name,
+        requiresTag: (flags & ChannelFlags.RequireTag) !== 0,
+      }));
+  }
+
+  /** A server's text and forum channels, by name, asked once for both lists. */
+  private listChannels(
+    serverId: string,
+  ): Promise<(ServerChannel & { type: number; flags: number })[]> {
     return this.cache.getOrLoad(channelsKey(serverId), CHANNELS_CACHE_MS, async () => {
       const channels = (await this.rest.get(Routes.guildChannels(serverId))) as APIChannel[];
       return channels
-        .filter((channel) => TEXT_CHANNEL_TYPES.has(channel.type) && 'name' in channel)
-        .map((channel) => ({ id: channel.id, name: (channel as { name: string }).name }))
+        .filter(
+          (channel) =>
+            (TEXT_CHANNEL_TYPES.has(channel.type) || FORUM_CHANNEL_TYPES.has(channel.type)) &&
+            'name' in channel,
+        )
+        .map((channel) => ({
+          id: channel.id,
+          name: (channel as { name: string }).name,
+          type: channel.type,
+          flags: Number(channel.flags ?? 0),
+        }))
         .sort((a, b) => a.name.localeCompare(b.name));
     });
   }
@@ -272,6 +313,42 @@ export class DiscordBotService {
       },
     })) as APIMessage;
     return message.id;
+  }
+
+  /** Posts an embed in a forum channel. The post is a thread: its id, also its first message's. */
+  async createForumPost(channelId: string, name: string, embed: APIEmbed): Promise<string> {
+    const thread = (await this.rest.post(Routes.threads(channelId), {
+      body: {
+        name: name.slice(0, MAX_THREAD_NAME),
+        auto_archive_duration: THREAD_ARCHIVE_MINUTES,
+        message: { embeds: [embed], allowed_mentions: { parse: [] } },
+      },
+    })) as APIChannel;
+    return thread.id;
+  }
+
+  /** Starts a thread on a message, for people to talk about it. The thread's id. */
+  async startThread(channelId: string, messageId: string, name: string): Promise<string> {
+    const thread = (await this.rest.post(Routes.threads(channelId, messageId), {
+      body: {
+        name: name.slice(0, MAX_THREAD_NAME),
+        auto_archive_duration: THREAD_ARCHIVE_MINUTES,
+      },
+    })) as APIChannel;
+    return thread.id;
+  }
+
+  /**
+   * Renames a thread (a forum post too) and locks it: it stays readable, and only people who
+   * manage threads can still write in it. `rename` is given its name as it is now.
+   */
+  async lockThread(threadId: string, rename: (name: string) => string): Promise<void> {
+    const thread = (await this.rest.get(Routes.channel(threadId))) as APIChannel;
+    const name = rename('name' in thread ? (thread.name ?? '') : '').slice(0, MAX_THREAD_NAME);
+    // An archived thread can only be changed by opening it again in the same request.
+    await this.rest.patch(Routes.channel(threadId), {
+      body: { name, archived: false, locked: true },
+    });
   }
 
   /** Sends a direct message. Fails (Discord error 50007) when the user does not accept DMs. */

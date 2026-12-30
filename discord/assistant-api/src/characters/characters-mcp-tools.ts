@@ -357,7 +357,12 @@ export class CharactersMcpTools implements OnModuleInit {
       (args) =>
         toolResult(async () => {
           await this.guildAccess.assertOfficer(user.id, args.guildId);
-          await this.attributes.setForCharacter(args.guildId, args.characterId, args.attributeIds);
+          await this.attributes.setForCharacter(
+            args.guildId,
+            args.characterId,
+            args.attributeIds,
+            user.displayName,
+          );
           return { ok: true };
         }),
     );
