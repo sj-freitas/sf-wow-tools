@@ -61,8 +61,9 @@ describe('Applications on the website', () => {
     optionalRole: null,
     referral: null,
     isPrivate: false,
-    enchantPoints: 18,
-    enchantMax: 22,
+    introduction: 'Hello!',
+    equipment: [{ slot: 'HEAD', name: 'Hat' }],
+    renderUrl: 'https://render.example/body.png',
     status: 'PENDING',
     serverId: 's1',
     channelId: 'c1',
@@ -80,8 +81,9 @@ describe('Applications on the website', () => {
         status: 'REJECTED',
         decidedByName: 'Officer Bo',
         decidedAt: new Date(),
-        enchantPoints: null,
-        enchantMax: null,
+        introduction: null,
+        equipment: null,
+        renderUrl: null,
         character: null,
         characterId: null,
       }),
@@ -181,9 +183,11 @@ describe('Applications on the website', () => {
     assert.equal((await seen('officer'))[2].decidedByName, 'Officer Bo');
     assert.equal((await seen('member'))[1].decidedByName, null);
     const [open, decided] = await seen('member');
-    assert.deepEqual(open.enchants, { points: 18, max: 22 });
+    assert.deepEqual(open.equipment, [{ slot: 'HEAD', name: 'Hat' }]);
+    assert.equal(open.introduction, 'Hello!');
+    assert.equal(open.renderUrl, 'https://render.example/body.png');
     assert.equal(open.discordUrl, `https://discord.com/channels/s1/t-${PUBLIC}`);
-    assert.deepEqual([decided.enchants, decided.character], [null, null]);
+    assert.deepEqual([decided.equipment, decided.character], [null, null]);
   });
 
   it('lets only Officers decide or see the settings', async () => {

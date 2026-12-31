@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { beforeEach, describe, it } from 'node:test';
-import { NotFoundException } from '@nestjs/common';
+import { BadGatewayException, NotFoundException } from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
+import type { ArmoryEquipmentService } from '../armory/armory-equipment.service';
 import type { ArmoryLookupService } from '../armory/armory-lookup.service';
-import { ArmoryError, type ArmoryService } from '../armory/armory.service';
 import type { CharacterLogService } from '../characters/character-log.service';
 import type { CharactersService, NewCharacter } from '../characters/characters.service';
 import type { GuildAttributesService } from '../characters/guild-attributes.service';
@@ -31,13 +31,14 @@ const DRAFT: ApplicationDraft = {
   primaryRole: 'HEALER',
   optionalRole: null,
   referral: 'Bo',
+  introduction: null,
   isPrivate: false,
 };
 
 describe('ApplyService', () => {
   let settings: ApplicationSettingsDto;
   let found: any;
-  let equipment: () => Promise<any[]>;
+  let equipment: () => Promise<any>;
   let addResult: string;
   let openApplications: number;
   let postFails: Error | null;
@@ -71,7 +72,7 @@ describe('ApplyService', () => {
         roles: ['HEALER'],
       },
     };
-    equipment = async () => [];
+    equipment = async () => ({ status: 'not-found' });
     addResult = 'created';
     openApplications = 0;
     postFails = null;
@@ -138,7 +139,7 @@ describe('ApplyService', () => {
           return found;
         },
       } as unknown as ArmoryLookupService,
-      { equipment: () => equipment() } as unknown as ArmoryService,
+      { fresh: () => equipment() } as unknown as ArmoryEquipmentService,
       characters,
       {
         change: async (_g: string, _c: string, change: unknown) => void changes.push(change),
@@ -218,30 +219,59 @@ describe('ApplyService', () => {
     assert.ok(did.includes('main HEALER'));
   });
 
-  it('scores the enchants of the gear it was logged out in', async () => {
-    equipment = async () => [
-      {
-        id: 1,
-        slot: 'CHEST',
-        slotName: 'Chest',
-        enchant: 'Nothing we know',
-        enchantPermanent: true,
-      },
-      { id: 2, slot: 'WRIST', slotName: 'Wrist', enchant: null, enchantPermanent: false },
-    ];
-    await service.send(DRAFT);
-    const text = embeds[0].fields.find((field: any) => field.name === 'Enchants').value;
-    assert.match(text, /^\d+% \(1 of \d+ points\)\nNot enchanted: Wrist$/);
-    assert.equal(rows[0].enchantPoints, 1);
-    assert.ok(rows[0].enchantMax >= 2);
+  it('keeps and posts what it was logged out in, its picture and the introduction', async () => {
+    const item = (slot: string, name: string, id: number) => ({
+      slot,
+      slotName: slot,
+      id,
+      name,
+      quality: 'epic',
+      icon: null,
+      link: `https://www.wowhead.com/forever/item=${id}`,
+      enchant: 'Crusader',
+      lines: [{ text: 'Binds when picked up' }],
+    });
+    equipment = async () => ({
+      status: 'ok',
+      specs: [
+        {
+          items: [
+            item('MAIN_HAND', 'Mace', 2),
+            item('TABARD', 'Tabard', 3),
+            item('HEAD', 'Hat', 1),
+          ],
+        },
+        { items: [item('HEAD', 'Old hat', 9)] },
+      ],
+      media: { portrait: null, render: 'https://render.example/body.png' },
+    });
+    await service.send({ ...DRAFT, introduction: 'Hello!' });
+    assert.deepEqual(
+      rows[0].equipment.map(({ name }: any) => name),
+      ['Hat', 'Mace'],
+    );
+    assert.deepEqual(Object.keys(rows[0].equipment[0]).sort(), [
+      'icon',
+      'id',
+      'link',
+      'name',
+      'quality',
+      'slot',
+      'slotName',
+    ]);
+    assert.equal(rows[0].renderUrl, 'https://render.example/body.png');
+    assert.equal(rows[0].introduction, 'Hello!');
+    assert.deepEqual(embeds[0].image, { url: 'https://render.example/body.png' });
+    assert.match(embeds[0].description, /\n\nHello!$/);
   });
 
-  it('still takes an application when the armory has no gear', async () => {
+  it('still takes an application when the armory has no gear, or is down', async () => {
+    assert.ok((await service.send(DRAFT)).sent);
     equipment = async () => {
-      throw new ArmoryError('not-found', 'no gear');
+      throw new BadGatewayException('The armory is down');
     };
     assert.ok((await service.send(DRAFT)).sent);
-    assert.deepEqual([rows[0].enchantPoints, rows[0].enchantMax], [null, null]);
+    for (const row of rows) assert.deepEqual([row.equipment, row.renderUrl], [undefined, null]);
   });
 
   it('puts the roster back when the post fails, and tells the officers', async () => {

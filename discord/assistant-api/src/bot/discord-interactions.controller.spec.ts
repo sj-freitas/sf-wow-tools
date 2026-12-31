@@ -68,6 +68,18 @@ describe('DiscordInteractionsController buttons and modals', () => {
     });
   });
 
+  it('answers a command that opens a form with the form (response type 9)', async () => {
+    (registry as any).handlers.set('form', {
+      instance: { run: async () => ({ modal: { custom_id: 'f:1', title: 'F', components: [] } }) },
+      methodName: 'run',
+      options: { ephemeral: true },
+    });
+    assert.deepEqual(await controller.handleCommand({ type: 2, data: { name: 'form' } }), {
+      type: 9,
+      data: { custom_id: 'f:1', title: 'F', components: [] },
+    });
+  });
+
   describe('optimistic commands', () => {
     const command = { type: 2, data: { name: 'send' }, application_id: 'app', token: 'tok' };
     let finish: (value: string) => void;

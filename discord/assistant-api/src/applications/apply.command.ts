@@ -3,13 +3,15 @@ import { Injectable } from '@nestjs/common';
 import type { Role } from '@prisma/client';
 import type { CommandReply } from '../bot/command-registry.service';
 import { Command } from '../bot/decorators/command.decorator';
-import { Button } from '../bot/decorators/interaction-handler.decorator';
+import { Button, Modal } from '../bot/decorators/interaction-handler.decorator';
 import {
   getBooleanOption,
   getInvokerId,
+  getModalValue,
   getStringOption,
   type ComponentReply,
   type DiscordInteraction,
+  type ModalData,
   type ReplyMessage,
 } from '../bot/discord-interaction.types';
 import { CacheService } from '../cache/cache.service';
@@ -17,10 +19,14 @@ import { formatCharacterName, parseCharacterName } from '../characters/character
 import { ROLE_LABELS } from '../characters/role-labels';
 import { ApplyService, type Applicant, type ApplicationDraft } from './apply.service';
 
+const INTRODUCTION = 'apply-introduction';
 const SEND = 'apply-send';
+/** It goes in the application's post, above everything else. */
+export const MAX_INTRODUCTION = 2000;
 /** How long the application waits for its Send button: time to go and log out in the right gear. */
 const DRAFT_MS = 60 * 60_000;
 const draftKey = (id: string) => `apply:${id}`;
+const EXPIRED = 'This application has expired. Use `/apply` again.';
 
 const sendButton = (id: string) => [
   {
@@ -29,13 +35,35 @@ const sendButton = (id: string) => [
   },
 ];
 
+/** The form the command opens: a few words of their own, or nothing. */
+const introductionForm = (id: string, guildName: string): ModalData => ({
+  custom_id: `${INTRODUCTION}:${id}`,
+  title: `Apply to ${guildName}`.slice(0, 45),
+  components: [
+    {
+      type: 1,
+      components: [
+        {
+          type: 4,
+          custom_id: 'introduction',
+          label: 'Introduce yourself (optional)',
+          style: 2,
+          required: false,
+          max_length: MAX_INTRODUCTION,
+          placeholder: 'A few words about you, or anything the guild should know',
+        },
+      ],
+    },
+  ],
+});
+
 const isRole = (value: string | undefined): value is Role =>
   value !== undefined && value in ROLE_LABELS;
 
 /**
- * `/apply`. The application is read from the gear and talents the character was last logged out in,
- * so the command answers with a reminder of that and a button that sends it: by the time a message
- * after the fact could say so, the gear would have been read already.
+ * `/apply`: a form to introduce themselves in, then a reminder with a button that sends it. The
+ * application is read from the gear and talents the character was last logged out in, hence the
+ * reminder: by the time a message after the fact could say so, the gear would have been read already.
  */
 @Injectable()
 export class ApplyCommand {
@@ -74,6 +102,7 @@ export class ApplyCommand {
       primaryRole,
       optionalRole: optionalRole ?? null,
       referral: getStringOption(interaction, 'referral')?.trim() || null,
+      introduction: null,
       isPrivate: getBooleanOption(interaction, 'private'),
     };
     const problem = await this.applying.check(guild, draft);
@@ -81,20 +110,34 @@ export class ApplyCommand {
 
     const id = randomUUID();
     await this.cache.set(draftKey(id), draft, DRAFT_MS);
-    const written = formatCharacterName(name);
+    return { modal: introductionForm(id, guild.name) };
+  }
+
+  /** What they wrote about themselves, if anything: now the reminder, and the button that sends. */
+  @Modal(INTRODUCTION)
+  async introduce(interaction: DiscordInteraction): Promise<ComponentReply> {
+    const id = interaction.data?.custom_id?.slice(INTRODUCTION.length + 1) ?? '';
+    const draft = await this.cache.get<ApplicationDraft>(draftKey(id));
+    const guild = await this.applying.guildOfServer(interaction.guild_id ?? '');
+    if (!draft || !guild) return EXPIRED;
+    const introduction = getModalValue(interaction, 'introduction')?.trim() || null;
+    await this.cache.set(draftKey(id), { ...draft, introduction }, DRAFT_MS);
+    const { name, primaryRole, optionalRole, isPrivate } = draft;
     return {
-      content: [
-        `**Before you send it:** make sure **${written}** is logged out in the gear and spec you want to raid in. That is what the officers will see, and what its enchants are scored on.`,
-        `You are applying to **${guild.name}** as ${[primaryRole, optionalRole]
-          .filter(isRole)
-          .map((role) => ROLE_LABELS[role])
-          .join(', also ')}. ${
-          draft.isPrivate
-            ? 'Only the officers will see the application.'
-            : 'Everyone in the guild will see the application.'
-        }`,
-      ].join('\n\n'),
-      components: sendButton(id),
+      message: {
+        content: [
+          `**Before you send it:** make sure **${formatCharacterName(name)}** is logged out in the gear and spec you want to raid in. That is what the application will show.`,
+          `You are applying to **${guild.name}** as ${[primaryRole, optionalRole]
+            .filter((role) => role !== null)
+            .map((role) => ROLE_LABELS[role])
+            .join(', also ')}. ${
+            isPrivate
+              ? 'Only the officers will see the application.'
+              : 'Everyone in the guild will see the application.'
+          }`,
+        ].join('\n\n'),
+        components: sendButton(id),
+      },
     };
   }
 
@@ -110,9 +153,7 @@ export class ApplyCommand {
     this.sending.add(id);
     try {
       const draft = await this.cache.get<ApplicationDraft>(draftKey(id));
-      if (!draft) {
-        return { content: 'This application has expired. Use `/apply` again.', components: [] };
-      }
+      if (!draft) return { content: EXPIRED, components: [] };
       const result = await this.applying.send(draft);
       if (!result.sent && result.retry) {
         return { content: result.problem, components: sendButton(id) };

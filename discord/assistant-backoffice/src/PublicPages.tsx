@@ -230,9 +230,10 @@ export function PrivacyPage({ framed = true }: { framed?: boolean }) {
           and note) and by whom. Only that guild’s officers can see them.
         </li>
         <li>
-          Applications to a guild, sent with a slash command: the character, the roles, whoever you
-          name as a referral, your Discord id and name, and what the officers decided. They are
-          posted in the guild’s Discord server. The guild’s members can see the public ones; only
+          Applications to a guild, sent with a slash command: the character and what it was wearing,
+          the roles, whoever you name as a referral, the introduction you write, your Discord id and
+          name, and what the officers decided. They are posted in the guild’s Discord server, and
+          deleted here when that post is deleted. The guild’s members can see the public ones; only
           its officers see the private ones.
         </li>
         <li>

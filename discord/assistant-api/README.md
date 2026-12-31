@@ -571,8 +571,9 @@ decides on the website. `src/applications/`, tables `application_settings` and `
 
 - **`/apply character-name primary-role [optional-role] [referral] [private]`.** What an application
   shows is the gear and talents the character was last **logged out** in (that is what the armory
-  has), so the command first answers, privately, with a reminder to log out in the raiding gear and
-  spec, and a **Send application** button. The armory is read when the button is pressed. The draft
+  has). The command first opens a form for a **written introduction** (up to 2000 characters, can be
+  left empty), then answers, privately, with a reminder to log out in the raiding gear and spec, and
+  a **Send application** button. The armory is read when the button is pressed. The draft
   waits an hour (in the cache); a send that failed for a reason that can pass (the armory or Discord
   not answering) keeps its button.
 - **What it does.** The character is added to the guild's roster as the applicant's, with the roles
@@ -580,11 +581,18 @@ decides on the website. `src/applications/`, tables `application_settings` and `
   Assistant knows already keeps its roles, and one that is on the roster already can apply too. Refused: a character of
   someone else's, of the other faction, or missing from the armory; a role its class can't play; and
   a second application while one is open.
-- **The post.** An embed with the link to the character's page, level, race, class, roles, spec, the
-  referral, and its enchants scored as the enchant audit does (`src/audit/enchant-score.ts`). A
+- **The post.** An embed with the link to the character's page, level, race, class, the introduction,
+  roles, spec, the referral, its **equipment** (armor, jewelry and weapons, each item a link to
+  Wowhead) and its **picture** in the armory. The items are kept as they were when it was sent; the
+  picture is Blizzard's address, which follows the character. A
   public application is a **post in a forum channel**; a private one is a message in a text channel
   with a thread. If Discord refuses the post, nothing is kept (a character added for it leaves the
   roster) and the problem is listed on Officer requests.
+- **Deleting it.** Deleting the post in Discord (the forum post, or the message in the private
+  channel) deletes the application from the database, decided or not, and takes the Applicant tag
+  off if it was still open; the character stays on the roster. Deleting only the thread on a private
+  one leaves it. The background worker hears of it as it happens, and when it starts it asks Discord
+  about the newest 100, for those deleted meanwhile (`ApplicationPostsService`).
 - **The Applications tab** (`/applications`). Everyone in the guild sees the public applications;
   only Officers get the private ones, who decided, the settings (the two channels, the Applicant tag
   and the Rejected tag: guild attributes, all four optional) and **Approve** and **Reject**. A
@@ -592,7 +600,7 @@ decides on the website. `src/applications/`, tables `application_settings` and `
 - **Deciding.** The post's name gets a check or a cross in front (none while it is open) and its
   thread is locked; the character loses the Applicant tag, and a rejected one stays on the roster
   with the Rejected tag. Discord goes first: if the post can't be changed, nothing is decided and the
-  Officer is told why (a post someone deleted is no obstacle). Approving can also **message the
+  Officer is told why. Approving can also **message the
   applicant**, only when the Officer ticks it, with an optional text of theirs; rejecting never does.
 - **Bot permissions.** In the forum: View Channel, Create Posts, Embed Links, Manage Posts, and the
   forum must not require tags. In the private channel: View Channel, Send Messages, Embed Links,

@@ -29,4 +29,6 @@ export function describeDiscordError(error: unknown): string {
 export const isDiscordError = (error: unknown, code: number): boolean =>
   error instanceof DiscordAPIError && error.code === code;
 
+/** Discord's answer for a channel, a thread or a forum post that is gone. */
+export const UNKNOWN_CHANNEL = 10003;
 export const UNKNOWN_MESSAGE = 10008;

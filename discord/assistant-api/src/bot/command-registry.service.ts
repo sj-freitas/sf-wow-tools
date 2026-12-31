@@ -1,5 +1,10 @@
 import { Injectable, Logger } from '@nestjs/common';
-import type { ComponentReply, DiscordInteraction, ReplyMessage } from './discord-interaction.types';
+import type {
+  ComponentReply,
+  DiscordInteraction,
+  ModalData,
+  ReplyMessage,
+} from './discord-interaction.types';
 import type { InteractionHandlerKind } from './decorators/interaction-handler.decorator';
 import type { CommandOptions } from './decorators/command.decorator';
 
@@ -9,8 +14,11 @@ export interface CommandHandlerRef {
   options: CommandOptions;
 }
 
-/** What a slash command answers: text, or a message with embeds and buttons. */
-export type CommandReply = string | ReplyMessage;
+/**
+ * What a slash command answers: text, a message with embeds and buttons, or a pop-up form to open
+ * (Discord takes that only as the first answer, so not from a `defer` or `optimistic` command).
+ */
+export type CommandReply = string | ReplyMessage | { modal: ModalData };
 
 export type CommandHandlerFn = (
   interaction: DiscordInteraction,

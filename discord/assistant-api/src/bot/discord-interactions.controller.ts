@@ -25,6 +25,7 @@ import type {
   ComponentReply,
   DeferredReply,
   DiscordInteraction,
+  ModalData,
   ReplyMessage,
 } from './discord-interaction.types';
 
@@ -35,6 +36,11 @@ interface InteractionResponse {
   type: InteractionResponseType;
   data?: { content: string; flags?: number } | Record<string, unknown>;
 }
+
+const openForm = (modal: ModalData): InteractionResponse => ({
+  type: InteractionResponseType.MODAL,
+  data: { ...modal },
+});
 
 /**
  * Discord's HTTP Interactions Endpoint. Configured as the "Interactions
@@ -102,9 +108,13 @@ export class DiscordInteractionsController {
       ? { flags: InteractionResponseFlags.EPHEMERAL }
       : {};
     const finishLater = () =>
-      this.finishLater(interaction, `/${commandName}`, () =>
-        this.runCommand(commandName, interaction),
-      );
+      this.finishLater(interaction, `/${commandName}`, async () => {
+        const reply = await this.runCommand(commandName, interaction);
+        if (typeof reply === 'object' && 'modal' in reply) {
+          throw new Error('A command answered later cannot open a form');
+        }
+        return reply;
+      });
     const optimistic = this.commandRegistry.optimisticReply(commandName);
     if (optimistic) {
       finishLater();
@@ -120,6 +130,7 @@ export class DiscordInteractionsController {
     const reply = await this.timed(`/${commandName}`, () =>
       this.runCommand(commandName, interaction),
     );
+    if (typeof reply === 'object' && 'modal' in reply) return openForm(reply.modal);
     return {
       type: InteractionResponseType.CHANNEL_MESSAGE_WITH_SOURCE,
       data: {
@@ -169,12 +180,7 @@ export class DiscordInteractionsController {
             data: { flags: InteractionResponseFlags.EPHEMERAL },
           };
     }
-    if ('modal' in reply) {
-      return {
-        type: InteractionResponseType.MODAL,
-        data: reply.modal as unknown as Record<string, unknown>,
-      };
-    }
+    if ('modal' in reply) return openForm(reply.modal);
     if ('update' in reply) {
       return {
         type: InteractionResponseType.UPDATE_MESSAGE,

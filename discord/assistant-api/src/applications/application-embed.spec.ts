@@ -1,31 +1,23 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import type { EnchantScore } from '../audit/enchant-score';
 import {
   applicationEmbed,
   decidedThreadName,
-  enchantsText,
+  itemsText,
   threadName,
   type ApplicationPost,
 } from './application-embed';
+import type { ApplicationItem } from './application-equipment';
 
-const slot = (slotName: string, verdict: 'good' | 'bare' | 'none') => ({
-  slot: slotName.toUpperCase(),
-  slotName,
-  item: null,
-  enchant: null,
-  verdict,
-  points: verdict === 'good' ? 2 : 0,
-  maxPoints: verdict === 'none' ? 0 : 2,
+const item = (slot: string, name: string, id = 1): ApplicationItem => ({
+  slot,
+  slotName: slot,
+  id,
+  name,
+  quality: 'epic',
+  icon: null,
+  link: `https://www.wowhead.com/forever/item=${id}`,
 });
-const SCORE: EnchantScore = {
-  slots: [slot('Chest', 'good'), slot('Back', 'bare'), slot('Feet', 'bare'), slot('Legs', 'none')],
-  points: 2,
-  max: 6,
-  percent: 33,
-  enchanted: 1,
-  counted: 3,
-};
 const POST: ApplicationPost = {
   name: 'Shivan Darkwhisp',
   url: 'https://guildassistant.app/forever/eu/rp/characters/Shivan-Darkwhisp',
@@ -35,7 +27,9 @@ const POST: ApplicationPost = {
   primaryRole: 'HEALER',
   optionalRole: 'RANGED_DPS',
   spec: { talentTree: 'Holy', points: 31 },
-  enchants: SCORE,
+  equipment: [item('HEAD', 'Hat', 1), item('FEET', 'Boots', 2), item('MAIN_HAND', 'Mace', 3)],
+  renderUrl: 'https://render.example/body.png',
+  introduction: 'Hello!\nI heal.',
   applicantDiscordId: '123456789012345678',
   referral: 'Ana',
 };
@@ -45,16 +39,21 @@ describe('the application’s post', () => {
     const embed = applicationEmbed(POST);
     assert.equal(embed.title, 'Shivan Darkwhisp');
     assert.equal(embed.url, POST.url);
-    assert.equal(embed.description, 'Level 60 Night Elf Priest');
+    assert.equal(embed.description, 'Level 60 Night Elf Priest\n\nHello!\nI heal.');
+    assert.deepEqual(embed.image, { url: 'https://render.example/body.png' });
     assert.deepEqual(
       embed.fields?.map(({ name, value }) => [name, value]),
       [
         ['Primary role', 'Healer'],
         ['Optional role', 'Ranged DPS'],
         ['Spec', 'Holy (31 points)'],
-        ['Enchants', '33% (2 of 6 points)\nNot enchanted: Back, Feet'],
         ['Applicant', '<@123456789012345678>'],
         ['Referral', 'Ana'],
+        [
+          'Armor',
+          '[Hat](https://www.wowhead.com/forever/item=1) · [Boots](https://www.wowhead.com/forever/item=2)',
+        ],
+        ['Weapons', '[Mace](https://www.wowhead.com/forever/item=3)'],
       ],
     );
   });
@@ -64,21 +63,24 @@ describe('the application’s post', () => {
       ...POST,
       optionalRole: null,
       spec: null,
-      enchants: null,
+      equipment: [],
+      renderUrl: null,
+      introduction: null,
       referral: null,
     });
+    assert.equal(embed.description, 'Level 60 Night Elf Priest');
+    assert.equal(embed.image, undefined);
     assert.deepEqual(
       embed.fields?.map(({ name }) => name),
-      ['Primary role', 'Enchants', 'Applicant'],
+      ['Primary role', 'Applicant', 'Equipment'],
     );
   });
 
-  it('says so when there is no gear to score', () => {
-    assert.equal(enchantsText(null), 'No gear to score in the armory');
-    assert.equal(enchantsText({ ...SCORE, max: 0 }), 'No gear to score in the armory');
-    // Everything enchanted: no list of what is missing.
-    const all = { ...SCORE, slots: [SCORE.slots[0]], points: 2, max: 2, percent: 100 };
-    assert.equal(enchantsText(all), '100% (2 of 2 points)');
+  it('keeps a long list within what Discord takes in one field, whole items only', () => {
+    const many = Array.from({ length: 30 }, (_, index) => item('HEAD', `Helm of ${index}`, index));
+    const text = itemsText(many);
+    assert.ok(text.length <= 1024 && text.length > 900);
+    assert.ok(text.endsWith(')'));
   });
 
   it('names the thread with no emoji until it is decided, then with a check or a cross', () => {

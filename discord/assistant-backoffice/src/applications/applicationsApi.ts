@@ -3,6 +3,20 @@ import type { Role } from '../types';
 
 export type ApplicationStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
 
+/** An item the character was wearing when it applied. */
+export interface ApplicationItem {
+  /** As the armory types it (`MAIN_HAND`), and in its words ("Main Hand"). */
+  slot: string;
+  slotName: string;
+  id: number;
+  name: string;
+  /** `epic`, `rare`… */
+  quality: string;
+  icon: string | null;
+  /** Its page on Wowhead. */
+  link: string;
+}
+
 /** An application to the guild, sent with `/apply` in Discord. */
 export interface Application {
   id: string;
@@ -19,8 +33,12 @@ export interface Application {
   primaryRole: Role;
   optionalRole: Role | null;
   referral: string | null;
-  /** Null when the armory had no gear to score. */
-  enchants: { points: number; max: number } | null;
+  /** What they wrote about themselves. */
+  introduction: string | null;
+  /** What it was wearing when it was sent; null when the armory had nothing. */
+  equipment: ApplicationItem[] | null;
+  /** Its whole body, as the armory draws it now. */
+  renderUrl: string | null;
   /** Its post or thread in Discord. */
   discordUrl: string;
   createdAt: string;

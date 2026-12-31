@@ -14,12 +14,6 @@ export const rolesText = (
 ): string =>
   optionalRole ? `${labels[primaryRole]}, or ${labels[optionalRole]}` : labels[primaryRole];
 
-/** "Enchants 82% (18 of 22 points)": as the post in Discord says it. */
-export const enchantsText = (enchants: Application['enchants']): string =>
-  enchants && enchants.max > 0
-    ? `Enchants ${Math.round((enchants.points / enchants.max) * 100)}% (${enchants.points} of ${enchants.max} points)`
-    : 'No gear to score in the armory';
-
 /** What the Officer is told after approving: whether the applicant got the message, if any. */
 export function approvedNote(
   { characterName, applicantName }: Pick<Application, 'characterName' | 'applicantName'>,

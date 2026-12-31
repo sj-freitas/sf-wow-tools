@@ -1,13 +1,15 @@
 /* Guild applications (src/applications). Uses the site's tokens from index.css. */
 .application-card {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: flex-start;
   gap: 0.75rem;
 }
-/* What people typed (a name, a referral) wraps wherever it must. */
+/* What people typed (a name, a referral, an introduction) wraps wherever it must. */
 .application-card .card-info {
-  flex: 1;
+  flex: 1 1 0;
+  min-width: 0;
   overflow-wrap: anywhere;
 }
 .application-card .settings-actions {
@@ -16,13 +18,79 @@
 /* On a phone the buttons go under the application, so its text keeps the card's width. */
 @media (max-width: 600px) {
   .application-card {
-    flex-direction: column;
+    flex-flow: column nowrap;
     align-items: stretch;
   }
 }
 
 .application-facts {
   font-size: 0.9rem;
+}
+
+/* Theirs to lay out: the lines and paragraphs stay as they typed them. */
+.application-introduction {
+  max-width: 75ch;
+  margin: 0.25rem 0;
+  padding-left: 0.75rem;
+  border-left: 2px solid var(--border);
+  white-space: pre-line;
+}
+
+/* The equipment under the rest of the card, across its whole width: the character's picture, then
+   its items in as many columns as fit. */
+.application-equipment {
+  flex: 1 1 100%;
+  min-width: 0;
+}
+.application-equipment summary {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  width: fit-content;
+  cursor: pointer;
+}
+.application-gear {
+  margin-top: 0.5rem;
+}
+.application-gear-picture {
+  display: grid;
+  grid-template-columns: 11rem minmax(0, 1fr);
+  gap: 1rem;
+}
+.application-gear .gear-render {
+  height: 15rem;
+}
+.application-gear ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr));
+  align-content: start;
+  gap: 0.25rem 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+/* A long name takes a second line rather than being cut: there is no tooltip here. */
+.application-gear .gear-item {
+  height: auto;
+  min-height: 3rem;
+}
+.application-gear .gear-icon {
+  width: 2.1rem;
+  height: 2.1rem;
+}
+.application-gear .gear-name {
+  font-size: 0.9rem;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 720px) {
+  .application-gear-picture {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .application-gear .gear-render {
+    order: 0;
+    margin-bottom: 0;
+  }
 }
 
 .application-discord {

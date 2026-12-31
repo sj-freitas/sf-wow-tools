@@ -12,10 +12,11 @@ import { CharacterLogService, tracked } from '../characters/character-log.servic
 import { GuildAttributesService } from '../characters/guild-attributes.service';
 import { PrismaService } from '../database/prisma.service';
 import { DiscordBotService } from '../discord/discord-bot.service';
-import { describeDiscordError, isDiscordError } from '../discord/discord-errors';
+import { UNKNOWN_CHANNEL, describeDiscordError, isDiscordError } from '../discord/discord-errors';
 import { ProblemsService } from '../problems/problems.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import { decidedThreadName } from './application-embed';
+import type { ApplicationItem } from './application-equipment';
 import { ApplicationSettingsService } from './application-settings.service';
 import { channelProblem } from './apply.service';
 
@@ -23,9 +24,6 @@ import { channelProblem } from './apply.service';
 export const MAX_APPROVAL_MESSAGE = 1500;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-/** Discord's answer for a channel (or thread) that is gone. */
-const UNKNOWN_CHANNEL = 10003;
 
 export interface ApplicationDto {
   id: string;
@@ -41,8 +39,11 @@ export interface ApplicationDto {
   primaryRole: Role;
   optionalRole: Role | null;
   referral: string | null;
-  /** Null when the armory had no gear to score. */
-  enchants: { points: number; max: number } | null;
+  introduction: string | null;
+  /** What it was wearing when it was sent; null when the armory had nothing. */
+  equipment: ApplicationItem[] | null;
+  /** The character's whole body, on Blizzard's site (it follows the character's gear). */
+  renderUrl: string | null;
   /** Its post or thread in Discord. */
   discordUrl: string;
   createdAt: string;
@@ -112,10 +113,10 @@ export class ApplicationsService {
       primaryRole: row.primaryRole,
       optionalRole: row.optionalRole,
       referral: row.referral,
-      enchants:
-        row.enchantPoints === null || row.enchantMax === null || row.enchantMax === 0
-          ? null
-          : { points: row.enchantPoints, max: row.enchantMax },
+      introduction: row.introduction,
+      // Only ever written by ApplyService.
+      equipment: row.equipment as ApplicationItem[] | null,
+      renderUrl: row.renderUrl,
       discordUrl: `https://discord.com/channels/${row.serverId}/${row.threadId}`,
       createdAt: row.createdAt.toISOString(),
       decidedAt: row.decidedAt?.toISOString() ?? null,

@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { beforeEach, describe, it } from 'node:test';
-import type { DiscordInteraction, ReplyMessage } from '../bot/discord-interaction.types';
+import type { DiscordInteraction, ModalData, ReplyMessage } from '../bot/discord-interaction.types';
 import type { CacheService } from '../cache/cache.service';
-import { ApplyCommand } from './apply.command';
+import { ApplyCommand, MAX_INTRODUCTION } from './apply.command';
 import type { ApplicationDraft, ApplyService, SendResult } from './apply.service';
 
 const options = (values: Record<string, string | boolean>) =>
@@ -53,6 +53,31 @@ describe('/apply', () => {
     assert.ok(typeof reply === 'string');
     return reply;
   };
+  /** The form the command opens. */
+  const formOf = async (interaction: DiscordInteraction): Promise<ModalData> => {
+    const reply = await apply.apply(interaction);
+    assert.ok(typeof reply === 'object' && 'modal' in reply);
+    return reply.modal;
+  };
+  const submit = (customId: string, introduction?: string) =>
+    apply.introduce({
+      type: 5,
+      guild_id: 'server-1',
+      data: {
+        name: '',
+        custom_id: customId,
+        components: [{ components: [{ custom_id: 'introduction', value: introduction }] }],
+      },
+    });
+  /** The reminder with the Send button, which follows the form. */
+  const reminderOf = async (
+    interaction: DiscordInteraction,
+    introduction?: string,
+  ): Promise<ReplyMessage> => {
+    const reply = await submit((await formOf(interaction)).custom_id, introduction);
+    assert.ok(typeof reply === 'object' && 'message' in reply);
+    return reply.message;
+  };
   /** The custom id of the Send button in a reply. */
   const buttonOf = (reply: unknown): string =>
     ((reply as ReplyMessage).components as any)[0].components[0].custom_id;
@@ -62,24 +87,35 @@ describe('/apply', () => {
     return reply.work() as Promise<ReplyMessage>;
   };
 
-  it('first reminds them of the gear and spec, and sends nothing', async () => {
-    const reply = await apply.apply(command(VALID));
-    assert.ok(typeof reply === 'object');
-    assert.match(
-      reply.content ?? '',
-      /\*\*Shivan Darkwhisp\*\* is logged out in the gear and spec/,
-    );
-    assert.match(reply.content ?? '', /Everyone in the guild will see/);
+  it('opens a form for an introduction, which can be left empty', async () => {
+    const form = await formOf(command(VALID));
+    assert.equal(form.title, 'Apply to Relic Hunters');
+    const [field] = (form.components as any)[0].components;
+    assert.equal(field.required, false);
+    assert.equal(field.max_length, MAX_INTRODUCTION);
+    // Discord's limits, over which it opens nothing.
+    assert.ok(field.label.length <= 45 && field.placeholder.length <= 100);
+    assert.ok(form.custom_id.length <= 100);
+    assert.deepEqual(sent, []);
+  });
+
+  it('then reminds them of the gear and spec, and still sends nothing', async () => {
+    const { content = '' } = await reminderOf(command(VALID));
+    assert.match(content, /\*\*Shivan Darkwhisp\*\* is logged out in the gear and spec/);
+    assert.match(content, /applying to \*\*Relic Hunters\*\* as Healer\./);
+    assert.match(content, /Everyone in the guild will see/);
+    assert.doesNotMatch(content, /enchant/);
     assert.deepEqual(sent, []);
   });
 
   it('sends what was typed when they press the button', async () => {
-    const reply = await apply.apply(
+    const reminder = await reminderOf(
       command({ ...VALID, 'optional-role': 'TANK', referral: '  Bo  ', private: true }),
+      '  Hello!\n\nI raid on Sundays.  ',
     );
-    assert.match((reply as ReplyMessage).content ?? '', /as Healer, also Tank/);
-    assert.match((reply as ReplyMessage).content ?? '', /Only the officers will see/);
-    assert.deepEqual(await press(buttonOf(reply)), { content: 'Posted.', components: [] });
+    assert.match(reminder.content ?? '', /as Healer, also Tank/);
+    assert.match(reminder.content ?? '', /Only the officers will see/);
+    assert.deepEqual(await press(buttonOf(reminder)), { content: 'Posted.', components: [] });
     assert.deepEqual(sent, [
       {
         guildId: 'g1',
@@ -88,20 +124,21 @@ describe('/apply', () => {
         primaryRole: 'HEALER',
         optionalRole: 'TANK',
         referral: 'Bo',
+        introduction: 'Hello!\n\nI raid on Sundays.',
         isPrivate: true,
       },
     ]);
   });
 
-  it('leaves the options out as public, with no second role or referral', async () => {
-    await press(buttonOf(await apply.apply(command(VALID))));
-    const [{ optionalRole, referral, isPrivate }] = sent;
-    assert.deepEqual([optionalRole, referral, isPrivate], [null, null, false]);
+  it('leaves the options out as public, with no second role, referral or introduction', async () => {
+    await press(buttonOf(await reminderOf(command(VALID), '   ')));
+    const [{ optionalRole, referral, introduction, isPrivate }] = sent;
+    assert.deepEqual([optionalRole, referral, introduction, isPrivate], [null, null, null, false]);
   });
 
   it('takes the name with a dash too, and refuses one that is no name', async () => {
     await press(
-      buttonOf(await apply.apply(command({ ...VALID, 'character-name': 'Shivan-Darkwhisp' }))),
+      buttonOf(await reminderOf(command({ ...VALID, 'character-name': 'Shivan-Darkwhisp' }))),
     );
     assert.deepEqual(sent[0].name, { firstName: 'Shivan', lastName: 'Darkwhisp' });
     assert.match(
@@ -110,8 +147,16 @@ describe('/apply', () => {
     );
   });
 
+  it('says so when the form is sent after the application has expired', async () => {
+    const { custom_id: id } = await formOf(command(VALID));
+    stored.clear();
+    const reply = await submit(id, 'Hello');
+    assert.ok(typeof reply === 'string');
+    assert.match(reply, /expired/);
+  });
+
   it('sends once, however often the button is pressed', async () => {
-    const id = buttonOf(await apply.apply(command(VALID)));
+    const id = buttonOf(await reminderOf(command(VALID)));
     let open = () => undefined as void;
     sendGate = new Promise((resolve) => (open = resolve));
     const first = press(id);
@@ -123,7 +168,7 @@ describe('/apply', () => {
   });
 
   it('keeps the button when sending again may work, and not when it cannot', async () => {
-    const id = buttonOf(await apply.apply(command(VALID)));
+    const id = buttonOf(await reminderOf(command(VALID)));
     answer = { sent: false, problem: 'The armory is down.', retry: true };
     const again = await press(id);
     assert.equal(again.content, 'The armory is down.');

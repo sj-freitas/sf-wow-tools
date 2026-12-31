@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { Role } from '../types';
-import { approvedNote, enchantsText, rolesText } from './applicationText.ts';
+import { approvedNote, rolesText } from './applicationText.ts';
 
 const LABELS: Record<Role, string> = {
   HEALER: 'Healer',
@@ -17,18 +17,6 @@ describe('rolesText', () => {
       rolesText({ primaryRole: 'HEALER', optionalRole: 'RANGED_DPS' }, LABELS),
       'Healer, or Ranged DPS',
     );
-  });
-});
-
-describe('enchantsText', () => {
-  it('gives the share and the points, as the post in Discord does', () => {
-    assert.equal(enchantsText({ points: 18, max: 22 }), 'Enchants 82% (18 of 22 points)');
-    assert.equal(enchantsText({ points: 0, max: 22 }), 'Enchants 0% (0 of 22 points)');
-  });
-
-  it('says so when there was no gear', () => {
-    assert.equal(enchantsText(null), 'No gear to score in the armory');
-    assert.equal(enchantsText({ points: 0, max: 0 }), 'No gear to score in the armory');
   });
 });
 

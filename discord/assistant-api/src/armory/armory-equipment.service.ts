@@ -58,6 +58,8 @@ export type CharacterEquipmentDto =
 
 /** How long a character's gear is kept before the armory is asked again. */
 const EQUIPMENT_TTL_MS = 10 * 60 * 1000;
+// v3: `specs`, a tab per snapshotted spec, in place of one `items`/`stats` pair.
+const equipmentKey = (characterId: string) => `armory:equipment:v3:${characterId}`;
 /** An item's icon doesn't change: kept a month. */
 const ICON_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
@@ -79,6 +81,12 @@ export class ArmoryEquipmentService {
     private readonly cache: CacheService,
     private readonly snapshots: ArmorySnapshotService,
   ) {}
+
+  /** What it wears now, however recently its page was opened: it may have just changed its gear. */
+  async fresh(characterId: string): Promise<CharacterEquipmentDto> {
+    await this.cache.delete(equipmentKey(characterId));
+    return this.forCharacter(characterId);
+  }
 
   async forCharacter(characterId: string): Promise<CharacterEquipmentDto> {
     const character = await this.prisma.character.findUnique({
@@ -108,8 +116,7 @@ export class ArmoryEquipmentService {
     const wowheadPath = game?.wowheadPath ?? 'classic';
     try {
       return await this.cache.getOrLoad<CharacterEquipmentDto>(
-        // v3: `specs`, a tab per snapshotted spec, in place of one `items`/`stats` pair.
-        `armory:equipment:v3:${characterId}`,
+        equipmentKey(characterId),
         EQUIPMENT_TTL_MS,
         async () => {
           try {

@@ -1,18 +1,27 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { Client, Events, GatewayIntentBits, Partials, PermissionFlagsBits } from 'discord.js';
+import {
+  Client,
+  Events,
+  GatewayDispatchEvents,
+  GatewayIntentBits,
+  Partials,
+  PermissionFlagsBits,
+} from 'discord.js';
 import { HoneypotEnforcerService } from './honeypot-enforcer.service';
 
 /**
  * The bot's live connection to Discord: notices posts in honeypot channels, and tells whoever
- * asked (`onMessageDeleted`) when a message is deleted — event sign-ups archive an event whose
- * post was deleted. Needs no privileged intent: message text is not read, only who posted where.
+ * asked when a message (`onMessageDeleted`) or a thread or forum post (`onThreadDeleted`) is
+ * deleted — event sign-ups archive an event whose post was deleted, and guild applications go with
+ * theirs. Needs no privileged intent: message text is not read, only who posted where.
  */
 @Injectable()
 export class HoneypotGatewayService {
   private readonly logger = new Logger(HoneypotGatewayService.name);
   private client: Client | null = null;
   private readonly deletedListeners: ((messageId: string) => void)[] = [];
+  private readonly threadListeners: ((threadId: string) => void)[] = [];
 
   constructor(
     private readonly configService: ConfigService,
@@ -24,12 +33,21 @@ export class HoneypotGatewayService {
     this.deletedListeners.push(listener);
   }
 
+  /** Runs `listener` with the id of every thread (a forum post is one) deleted there. */
+  onThreadDeleted(listener: (threadId: string) => void): void {
+    this.threadListeners.push(listener);
+  }
+
   private messageDeleted(messageId: string): void {
-    for (const listener of this.deletedListeners) {
+    this.tell(this.deletedListeners, messageId);
+  }
+
+  private tell(listeners: ((id: string) => void)[], id: string): void {
+    for (const listener of listeners) {
       try {
-        listener(messageId);
+        listener(id);
       } catch (error) {
-        this.logger.error(`Message deletion handling failed: ${String(error)}`);
+        this.logger.error(`Handling a deletion in Discord failed: ${String(error)}`);
       }
     }
   }
@@ -67,6 +85,11 @@ export class HoneypotGatewayService {
     client.on(Events.MessageDelete, (message) => this.messageDeleted(message.id));
     client.on(Events.MessageBulkDelete, (messages) =>
       messages.forEach((message) => this.messageDeleted(message.id)),
+    );
+    // As Discord sends it: `Events.ThreadDelete` leaves out the threads the bot hasn't cached
+    // (archived before it last started).
+    client.ws.on(GatewayDispatchEvents.ThreadDelete, ({ id }: { id: string }) =>
+      this.tell(this.threadListeners, id),
     );
     client.on(Events.Error, (error) => this.logger.error(`Gateway error: ${error.message}`));
 

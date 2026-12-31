@@ -2,9 +2,8 @@ import { HttpException, Injectable, Logger, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Prisma, type Role } from '@prisma/client';
 import type { APIEmbed } from 'discord-api-types/v10';
+import { ArmoryEquipmentService } from '../armory/armory-equipment.service';
 import { ArmoryLookupService, type ArmoryCharacterDto } from '../armory/armory-lookup.service';
-import { ArmoryError, ArmoryService } from '../armory/armory.service';
-import { scoreEnchants, type EnchantScore } from '../audit/enchant-score';
 import { CharacterLogService, tracked } from '../characters/character-log.service';
 import { formatCharacterName, type CharacterName } from '../characters/character-name';
 import { characterPagePath } from '../characters/character-short-links.service';
@@ -15,16 +14,11 @@ import { siteOrigin } from '../config/site-origin';
 import { PrismaService } from '../database/prisma.service';
 import { DiscordBotService } from '../discord/discord-bot.service';
 import { describeDiscordError } from '../discord/discord-errors';
-import {
-  armoryNamespaceFor,
-  armoryRulesetOf,
-  getGame,
-  requiresLastName,
-  rolesOfClass,
-} from '../game/games';
+import { armoryNamespaceFor, armoryRulesetOf, requiresLastName, rolesOfClass } from '../game/games';
 import { ProblemsService } from '../problems/problems.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import { applicationEmbed, threadName } from './application-embed';
+import { applicationItems, type ApplicationItem } from './application-equipment';
 import {
   ApplicationSettingsService,
   type ApplicationSettingsDto,
@@ -55,6 +49,8 @@ export interface ApplicationDraft {
   primaryRole: Role;
   optionalRole: Role | null;
   referral: string | null;
+  /** Written in the form the command opens; null when they left it empty. */
+  introduction: string | null;
   isPrivate: boolean;
 }
 
@@ -95,7 +91,7 @@ export class ApplyService {
     private readonly prisma: PrismaService,
     private readonly settings: ApplicationSettingsService,
     private readonly lookup: ArmoryLookupService,
-    private readonly armory: ArmoryService,
+    private readonly equipment: ArmoryEquipmentService,
     private readonly characters: CharactersService,
     private readonly attributes: GuildAttributesService,
     private readonly bot: DiscordBotService,
@@ -182,12 +178,11 @@ export class ApplyService {
         );
       }
     }
-    const enchants = await this.enchants(guild, draft.name);
 
     // All of it is one change to the character, in the Officers' log and when it fails.
     const by = applicantName(draft.applicant);
     return tracked(this.log, guild.id, draft.name, by, () =>
-      this.apply(guild, draft, { settings, channel, found, enchants }),
+      this.apply(guild, draft, { settings, channel, found }),
     );
   }
 
@@ -198,15 +193,13 @@ export class ApplyService {
       settings,
       channel,
       found,
-      enchants,
     }: {
       settings: ApplicationSettingsDto;
       channel: ChannelTarget;
       found: ArmoryCharacterDto;
-      enchants: EnchantScore | null;
     },
   ): Promise<SendResult> {
-    const { name, applicant, primaryRole, optionalRole, referral, isPrivate } = draft;
+    const { name, applicant, primaryRole, optionalRole, referral, introduction, isPrivate } = draft;
     const written = formatCharacterName(name);
     const added = await this.characters.addToGuild(
       guild.id,
@@ -239,6 +232,7 @@ export class ApplyService {
       await this.characters.setMainSpec(guild.id, character.id, primaryRole);
     }
 
+    const { items, renderUrl } = await this.wearing(character.id);
     const { main } = found.specs;
     const embed = applicationEmbed({
       name: written,
@@ -249,7 +243,9 @@ export class ApplyService {
       primaryRole,
       optionalRole,
       spec: main?.talentTree ? { talentTree: main.talentTree, points: main.points } : null,
-      enchants,
+      equipment: items,
+      renderUrl,
+      introduction,
       applicantDiscordId: applicant.discordUserId,
       referral,
     });
@@ -289,8 +285,10 @@ export class ApplyService {
         optionalRole,
         referral,
         isPrivate,
-        enchantPoints: enchants?.points ?? null,
-        enchantMax: enchants?.max ?? null,
+        introduction,
+        // Left empty (null) when there is nothing.
+        ...(items.length > 0 ? { equipment: items } : {}),
+        renderUrl,
         serverId: channel.serverId,
         channelId: channel.channelId,
         ...posted,
@@ -335,23 +333,21 @@ export class ApplyService {
     }
   }
 
-  /** The gear's enchant score; null when the armory has no gear for it, which refuses nobody. */
-  private async enchants(guild: ApplyGuild, name: CharacterName): Promise<EnchantScore | null> {
-    const namespace = armoryNamespaceFor(guild.gameVersion, guild.region);
-    const expected = getGame(guild.gameVersion)?.enchants ?? [];
-    if (!namespace || expected.length === 0) return null;
+  /** What it is wearing and its picture; nothing when the armory has none, which refuses nobody. */
+  private async wearing(
+    characterId: string,
+  ): Promise<{ items: ApplicationItem[]; renderUrl: string | null }> {
     try {
-      const items = await this.armory.equipment({
-        namespace,
-        region: guild.region,
-        name: name.firstName,
-        lastName: name.lastName,
-      });
-      return scoreEnchants(items, expected);
+      const answer = await this.equipment.fresh(characterId);
+      if (answer.status === 'ok') {
+        // The newest gear comes first: what it was just logged out in.
+        const items = applicationItems(answer.specs[0]?.items ?? []);
+        return { items, renderUrl: answer.media.render };
+      }
     } catch (error) {
-      if (error instanceof ArmoryError) return null;
-      throw error;
+      this.logger.warn(`No equipment for an application: ${String(error)}`);
     }
+    return { items: [], renderUrl: null };
   }
 
   private channelFor(

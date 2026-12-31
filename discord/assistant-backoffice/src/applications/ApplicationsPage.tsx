@@ -11,14 +11,10 @@ import { formatWhen, timeAgo } from '../time';
 import { showToast } from '../toast';
 import { ROLE_LABELS, type Guild } from '../types';
 import { useConfirm } from '../useConfirm';
+import { ApplicationEquipment } from './ApplicationEquipment';
 import { ApplicationSettingsCard } from './ApplicationSettingsCard';
 import { ApproveDialog } from './ApproveDialog';
-import {
-  APPLICATION_STATUS_LABELS,
-  approvedNote,
-  enchantsText,
-  rolesText,
-} from './applicationText';
+import { APPLICATION_STATUS_LABELS, approvedNote, rolesText } from './applicationText';
 import {
   approveApplication,
   fetchApplications,
@@ -207,10 +203,13 @@ function ApplicationCard({
         </span>
         <span className="application-facts">
           Level {application.characterLevel} {application.characterClass} ·{' '}
-          {rolesText(application, ROLE_LABELS)} · {enchantsText(application.enchants)}
+          {rolesText(application, ROLE_LABELS)}
         </span>
         {application.referral && (
           <span className="application-facts">Referral: {application.referral}</span>
+        )}
+        {application.introduction && (
+          <p className="application-introduction">{application.introduction}</p>
         )}
         <span className="muted card-meta">
           {application.applicantName} applied {formatWhen(application.createdAt, timezone)} (
@@ -246,6 +245,9 @@ function ApplicationCard({
             Reject
           </button>
         </div>
+      )}
+      {application.equipment && (
+        <ApplicationEquipment application={application} equipment={application.equipment} />
       )}
     </div>
   );

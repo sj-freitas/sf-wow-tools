@@ -291,7 +291,7 @@ function specWhen(spec: CharacterSpecGear | null): string {
  * The character's whole body (Blizzard's render, in the original models) in a box that is always
  * there, empty while it loads or when there is none, so nothing moves when it arrives.
  */
-function CharacterRender({ name, src }: { name: string; src: string | null }) {
+export function CharacterRender({ name, src }: { name: string; src: string | null }) {
   const [failed, setFailed] = useState(false);
   return (
     <div className="gear-render">

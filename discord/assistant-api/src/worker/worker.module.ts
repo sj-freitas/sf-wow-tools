@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { ApplicationsCoreModule } from '../applications/applications-core.module';
 import { ArmoryCoreModule } from '../armory/armory-core.module';
 import { HoneypotCoreModule } from '../honeypot/honeypot-core.module';
 import { MaintenanceModule } from '../maintenance/maintenance.module';
@@ -17,6 +18,7 @@ import { WorkerService } from './worker.service';
     ProfessionsCoreModule,
     MaintenanceModule,
     ArmoryCoreModule,
+    ApplicationsCoreModule,
   ],
   providers: [WorkerService],
   exports: [WorkerService],

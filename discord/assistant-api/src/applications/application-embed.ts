@@ -1,7 +1,10 @@
 import type { Role } from '@prisma/client';
 import type { APIEmbed } from 'discord-api-types/v10';
-import type { EnchantScore } from '../audit/enchant-score';
 import { ROLE_LABELS } from '../characters/role-labels';
+import { groupEquipment, type ApplicationItem } from './application-equipment';
+
+/** Discord's limit for one field of an embed. */
+const MAX_FIELD = 1024;
 
 /** What an application says, for its post in Discord. */
 export interface ApplicationPost {
@@ -15,22 +18,24 @@ export interface ApplicationPost {
   optionalRole: Role | null;
   /** The talent tree with the most points in the build it was logged out in; null when unknown. */
   spec: { talentTree: string; points: number | null } | null;
-  /** Null when the armory had no gear for it, or its game version has no enchants to score. */
-  enchants: EnchantScore | null;
+  /** What it was wearing; empty when the armory had nothing. */
+  equipment: ApplicationItem[];
+  /** The character's whole body, from the armory. */
+  renderUrl: string | null;
+  introduction: string | null;
   applicantDiscordId: string;
   referral: string | null;
 }
 
-/** "82% (18 of 22 points)", and which slots have no enchant at all. */
-export function enchantsText(score: EnchantScore | null): string {
-  if (!score || score.max === 0) return 'No gear to score in the armory';
-  const bare = score.slots.filter(({ verdict }) => verdict === 'bare');
-  return [
-    `${score.percent}% (${score.points} of ${score.max} points)`,
-    ...(bare.length > 0
-      ? [`Not enchanted: ${bare.map(({ slotName }) => slotName).join(', ')}`]
-      : []),
-  ].join('\n');
+/** The items' names, each a link to its page, as many as fit in a field. */
+export function itemsText(items: readonly ApplicationItem[]): string {
+  let text = '';
+  for (const { name, link } of items) {
+    const next = `${text}${text && ' · '}[${name}](${link})`;
+    if (next.length > MAX_FIELD) break;
+    text = next;
+  }
+  return text;
 }
 
 /** The embed an application is posted as. Nothing in it pings anyone (the bot's posts don't). */
@@ -39,7 +44,9 @@ export function applicationEmbed(post: ApplicationPost): APIEmbed {
   return {
     title: post.name,
     url: post.url,
-    description: `Level ${post.level} ${post.race} ${post.class}`,
+    description: [`Level ${post.level} ${post.race} ${post.class}`, post.introduction]
+      .filter(Boolean)
+      .join('\n\n'),
     fields: [
       field('Primary role', ROLE_LABELS[post.primaryRole]),
       ...(post.optionalRole ? [field('Optional role', ROLE_LABELS[post.optionalRole])] : []),
@@ -53,10 +60,15 @@ export function applicationEmbed(post: ApplicationPost): APIEmbed {
             ),
           ]
         : []),
-      field('Enchants', enchantsText(post.enchants), false),
       field('Applicant', `<@${post.applicantDiscordId}>`),
       ...(post.referral ? [field('Referral', post.referral)] : []),
+      ...(post.equipment.length > 0
+        ? groupEquipment(post.equipment).map(({ name, items }) =>
+            field(name, itemsText(items), false),
+          )
+        : [field('Equipment', 'None in the armory', false)]),
     ],
+    ...(post.renderUrl ? { image: { url: post.renderUrl } } : {}),
   };
 }
 

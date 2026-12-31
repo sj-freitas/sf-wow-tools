@@ -1,4 +1,5 @@
 import { Injectable, Logger, OnApplicationShutdown } from '@nestjs/common';
+import { ApplicationPostsService } from '../applications/application-posts.service';
 import { ArmorySyncService } from '../armory/armory-sync.service';
 import { HoneypotGatewayService } from '../honeypot/honeypot-gateway.service';
 import { RetentionService } from '../maintenance/retention.service';
@@ -27,6 +28,7 @@ export class WorkerService implements OnApplicationShutdown {
     private readonly retention: RetentionService,
     private readonly armorySync: ArmorySyncService,
     private readonly crafterListener: CrafterListenerService,
+    private readonly applicationPosts: ApplicationPostsService,
   ) {}
 
   async start(): Promise<void> {
@@ -42,7 +44,13 @@ export class WorkerService implements OnApplicationShutdown {
     // An event whose sign-up post is deleted in Discord is archived.
     this.honeypotGateway.onMessageDeleted((messageId) => {
       void this.signupEvents.onMessageDeleted(messageId);
+      void this.applicationPosts.onMessageDeleted(messageId);
     });
+    // A guild application whose post is deleted there is deleted, also one deleted before now.
+    this.honeypotGateway.onThreadDeleted((threadId) => {
+      void this.applicationPosts.onThreadDeleted(threadId);
+    });
+    void this.applicationPosts.catchUp();
     try {
       await this.honeypotGateway.start();
     } catch (error) {

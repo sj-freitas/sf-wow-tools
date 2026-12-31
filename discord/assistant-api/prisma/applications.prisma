@@ -48,11 +48,15 @@ model GuildApplication {
   // Who they know in the guild, as they typed it.
   referral           String?
   isPrivate          Boolean           @map("is_private")
-  // Enchant points of the gear it was logged out in when it was sent; null when the armory had none.
-  enchantPoints      Int?              @map("enchant_points")
-  enchantMax         Int?              @map("enchant_max")
+  // What they wrote about themselves in the form. Optional.
+  introduction       String?
+  // What it was logged out in when it was sent (`ApplicationItem[]`, src/applications), and its
+  // picture in the armory; null when the armory had none.
+  equipment          Json?
+  renderUrl          String?           @map("render_url")
   status             ApplicationStatus @default(PENDING)
-  // The post in Discord and its thread (the same id for a forum post).
+  // The post in Discord and its thread (the same id for a forum post). Deleting the post there
+  // deletes the application (`ApplicationPostsService`).
   serverId           String            @map("server_id")
   channelId          String            @map("channel_id")
   messageId          String            @map("message_id")
@@ -63,5 +67,6 @@ model GuildApplication {
 
   @@index([guildId, createdAt])
   @@index([characterId])
+  @@index([messageId])
   @@map("guild_applications")
 }
