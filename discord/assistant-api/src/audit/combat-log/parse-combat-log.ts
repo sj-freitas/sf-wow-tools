@@ -20,18 +20,27 @@
  *  - A `COMBATANT_INFO` holds three bracketed groups and the order has changed between builds, so
  *    they are told apart by shape, not position: gear is the group of 5-part entries, talents the
  *    group of 3-part entries, and auras the flat one.
+ *  - **A `COMBATANT_INFO`'s auras are not all of them.** Some buffs are never in it, for anyone, at
+ *    any pull: Greater Mageblood Elixir was up at 209 raider-pulls over three of Relic Hunters'
+ *    nights and listed at none, and the Cleric's Elixirs and Flask of Natural Precision are the
+ *    same. Scored on that list alone, a healer on two elixirs reads as bare. So the parser also
+ *    follows each buff going up and coming off (`BuffTracker`), and fills in the ones the log never
+ *    lists.
+ *  - **A potion has no target.** Its `SPELL_CAST_SUCCESS` names nobody (`NO_TARGET`), not the
+ *    raider who drank it, and a mana potion leaves no buff to notice it by.
  */
 
 import type { ConsumableKind } from '../../game/game-config';
 
 /**
  * The only events the audit reads. A night's log is around 160 MB and nobody is uploading that, so
- * the backoffice keeps just these lines before sending the file up — 160 MB of Hyjal came to 3.9 MB,
- * 304 KB gzipped. The browser's copy of this list is in
+ * the backoffice keeps just these lines before sending the file up: 187 MB of Hyjal came to 17 MB,
+ * 1.3 MB gzipped. The browser's copy of this list is in
  * `assistant-backoffice/src/audit/filterCombatLog.ts`: change one and change the other.
  *
- * `SPELL_*` lines are only kept where a raider cast on themselves, which is what a consumable
- * looks like; `parseCombatLog` drops the rest anyway, so an unfiltered log reads the same.
+ * `SPELL_*` lines are only kept where a raider cast on themselves or on nobody, which is what a
+ * consumable looks like; `parseCombatLog` drops the rest anyway, so an unfiltered log reads the
+ * same.
  */
 export const LOG_EVENTS = [
   'COMBAT_LOG_VERSION',
@@ -40,7 +49,12 @@ export const LOG_EVENTS = [
   'COMBATANT_INFO',
   'SPELL_CAST_SUCCESS',
   'SPELL_AURA_APPLIED',
+  'SPELL_AURA_REFRESH',
+  'SPELL_AURA_REMOVED',
 ] as const;
+
+/** What a log writes for a spell cast at nobody, as every potion is. */
+const NO_TARGET = '0000000000000000';
 
 /** The slots a `COMBATANT_INFO`'s gear array lists, in its own order, as the armory types them. */
 export const GEAR_SLOTS = [
@@ -82,7 +96,10 @@ export interface LoggedItem {
 export interface LoggedCombatant {
   guid: string;
   items: LoggedItem[];
-  /** Every aura up at the pull, by spell id, however it got there. */
+  /**
+   * Every aura up at the pull, by spell id, however it got there: what `COMBATANT_INFO` lists, then
+   * the raider's own buffs it never does (`BuffTracker`).
+   */
   auras: number[];
 }
 
@@ -103,7 +120,7 @@ export interface LoggedPull {
   kill: boolean | null;
   combatants: LoggedCombatant[];
   /**
-   * What each raider cast on themselves during the pull, by GUID and spell id, in the order it
+   * What each raider used on themselves during the pull, by GUID and spell id, in the order it
    * happened and with repeats kept: this is where a potion drunk mid-fight shows up.
    */
   castsByGuid: Record<string, number[]>;
@@ -259,14 +276,100 @@ function aurasOf(auras: string[]): number[] {
   return out;
 }
 
-/** Events whose 10th and 11th fields are a spell's id and name. */
-const SPELL_EVENTS = new Set([
+/** Events that are a raider using something. Their 10th and 11th fields are a spell's id and name. */
+const USE_EVENTS = new Set([
   'SPELL_CAST_SUCCESS',
   'SPELL_AURA_APPLIED',
   'SPELL_AURA_REFRESH',
   'SPELL_HEAL',
   'SPELL_ENERGIZE',
 ]);
+
+/**
+ * How close together two events of one spell are the same use of it. Drinking a Stoneshield potion
+ * logs the cast and the buff in the same instant, and nothing drinkable can be used twice this fast.
+ */
+const SAME_USE_MS = 1000;
+
+/**
+ * How far back a buff that came off is taken to have been up, when the log never saw it go up. An
+ * hour is what an elixir lasts, so one that ends was drunk no earlier than that.
+ */
+const LONGEST_UNSEEN_MS = 60 * 60 * 1000;
+
+/**
+ * Follows the buffs raiders put on themselves, so a pull can be told about the ones
+ * `COMBATANT_INFO` leaves out.
+ *
+ * It only ever fills in a spell **no** `COMBATANT_INFO` in the log lists. For any other spell the
+ * list is the better witness: a buff that ends out of the logger's range never logs its end, and
+ * following the events alone would leave it up for the rest of the night.
+ */
+class BuffTracker {
+  /** When each buff that is up went up, by raider and spell. */
+  private readonly up = new Map<string, Map<number, Date>>();
+  /** When each buff last came off, by raider and spell. */
+  private readonly ended = new Map<string, Map<number, Date>>();
+  /** The buffs events say each combatant had, which `fillIn` adds where the game never lists them. */
+  private readonly seen = new Map<LoggedCombatant, Set<number>>();
+  /** Every combatant so far, with the pull they were at. */
+  private readonly combatants: { at: Date; combatant: LoggedCombatant }[] = [];
+
+  /** A raider at a pull: whatever is known to be up on them now was up for it. */
+  pulled(at: Date, combatant: LoggedCombatant): void {
+    this.seen.set(combatant, new Set(this.up.get(combatant.guid)?.keys()));
+    this.combatants.push({ at, combatant });
+  }
+
+  applied(at: Date, guid: string, spell: number): void {
+    const buffs = this.up.get(guid) ?? new Map<number, Date>();
+    buffs.set(spell, at);
+    this.up.set(guid, buffs);
+  }
+
+  /** Drunk again before it ran out, so it was up already, whether or not the log saw it start. */
+  refreshed(at: Date, guid: string, spell: number): void {
+    if (!this.up.get(guid)?.has(spell)) this.wasUpBefore(at, guid, spell);
+    this.applied(at, guid, spell);
+  }
+
+  removed(at: Date, guid: string, spell: number): void {
+    if (!this.up.get(guid)?.delete(spell)) this.wasUpBefore(at, guid, spell);
+    const ends = this.ended.get(guid) ?? new Map<number, Date>();
+    ends.set(spell, at);
+    this.ended.set(guid, ends);
+  }
+
+  /**
+   * A buff the log never saw go up — it was drunk before the logging began, or too far away — was
+   * up at the pulls before this, back to when it last ended or as long as it could have lasted.
+   */
+  private wasUpBefore(at: Date, guid: string, spell: number): void {
+    const since = Math.max(+at - LONGEST_UNSEEN_MS, +(this.ended.get(guid)?.get(spell) ?? 0));
+    for (let i = this.combatants.length - 1; i >= 0; i--) {
+      const { at: pulledAt, combatant } = this.combatants[i];
+      if (+pulledAt <= since) break;
+      if (combatant.guid === guid) this.seen.get(combatant)?.add(spell);
+    }
+  }
+
+  /**
+   * Adds to every combatant the buffs they had that no `COMBATANT_INFO` in the log lists.
+   *
+   * A log with no buff ending in it was cut down by a page that did not keep those lines yet (a tab
+   * left open over a deploy). Nothing in it says when a buff stopped, so it is left as it is rather
+   * than have every elixir last the night.
+   */
+  fillIn(): void {
+    if (this.ended.size === 0) return;
+    const listed = new Set(this.combatants.flatMap(({ combatant }) => combatant.auras));
+    for (const { combatant } of this.combatants) {
+      for (const spell of this.seen.get(combatant) ?? []) {
+        if (!listed.has(spell)) combatant.auras.push(spell);
+      }
+    }
+  }
+}
 
 /**
  * Reads a combat log. `text` may be the whole file or the slice the backoffice filters out of it
@@ -283,6 +386,9 @@ export function parseCombatLog(text: string): ParsedCombatLog {
     skipped: 0,
   };
   const attempts = new Map<number, number>();
+  const buffs = new BuffTracker();
+  /** When each raider last used each spell in the open pull, by `guid|spell`. */
+  const lastUse = new Map<string, Date>();
   let open: LoggedPull | null = null;
 
   // The game writes the file with CRLF, and JavaScript's `.` never matches a `\r`, so splitting on
@@ -326,6 +432,7 @@ export function parseCombatLog(text: string): ParsedCombatLog {
           castsByGuid: {},
         };
         log.pulls.push(open);
+        lastUse.clear();
         break;
       }
       case 'ENCOUNTER_END': {
@@ -345,18 +452,32 @@ export function parseCombatLog(text: string): ParsedCombatLog {
         const { gear, auras } = gearAndAuras(fields);
         // A COMBATANT_INFO comes at the pull it belongs to; one outside a pull has nothing to
         // attach to and is dropped rather than guessed at.
-        open?.combatants.push({ guid, items: itemsOf(gear), auras: aurasOf(auras) });
+        if (!open) break;
+        const combatant = { guid, items: itemsOf(gear), auras: aurasOf(auras) };
+        open.combatants.push(combatant);
+        buffs.pulled(at, combatant);
         break;
       }
       default: {
-        if (!open || !SPELL_EVENTS.has(event)) break;
+        const use = USE_EVENTS.has(event);
+        if (!use && event !== 'SPELL_AURA_REMOVED') break;
         const fields = splitFields(body);
         const source = fields[1] ?? '';
-        // Only what a raider did to themselves: a consumable is always self-cast, and this keeps
-        // the whole raid's damage out of the way.
-        if (!source.startsWith('Player-') || fields[5] !== source) break;
+        // Only what a raider did to themselves, or at nobody, as a potion is drunk: this keeps the
+        // whole raid's damage and blessings out of the way.
+        if (!source.startsWith('Player-')) break;
+        if (fields[5] !== source && fields[5] !== NO_TARGET) break;
         const spell = num(fields[9]);
         if (spell === 0) break;
+        // Buffs are followed between pulls too: that is when they are drunk.
+        if (event === 'SPELL_AURA_APPLIED') buffs.applied(at, source, spell);
+        else if (event === 'SPELL_AURA_REFRESH') buffs.refreshed(at, source, spell);
+        else if (event === 'SPELL_AURA_REMOVED') buffs.removed(at, source, spell);
+        if (!open || !use) break;
+        const key = `${source}|${spell}`;
+        const last = lastUse.get(key);
+        lastUse.set(key, at);
+        if (last && +at - +last < SAME_USE_MS) break;
         (open.castsByGuid[source] ??= []).push(spell);
         break;
       }
@@ -364,6 +485,7 @@ export function parseCombatLog(text: string): ParsedCombatLog {
 
     collectNames(body, log.names);
   }
+  buffs.fillIn();
   return log;
 }
 

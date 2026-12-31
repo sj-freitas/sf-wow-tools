@@ -112,8 +112,8 @@ export interface RaidTrendsDto {
 
 /**
  * The most log a request may carry, uncompressed. The backoffice keeps only the lines the audit
- * reads (`LOG_EVENTS`), which took a 160 MB night of Hyjal down to 4 MB, and gzips what is left, so
- * this is several nights' worth of room. Anything larger is an unfiltered file, and the message
+ * reads (`LOG_EVENTS`), which took a 187 MB night of Hyjal down to 17 MB, and gzips what is left, so
+ * this is a few nights' worth of room. Anything larger is an unfiltered file, and the message
  * says so.
  */
 const MAX_LOG_BYTES = 64 * 1024 * 1024;
@@ -319,7 +319,7 @@ export class RaidAuditService {
    * same guild and the same first pull — replaces that night's report rather than adding a second.
    *
    * `log` is the text, or `gzip` is that text gzipped and base64'd, which is how the backoffice
-   * sends it: a night's filtered slice is about 4 MB of text and 300 KB gzipped.
+   * sends it: a night's filtered slice is up to 17 MB of text and 1.3 MB gzipped.
    */
   async upload(
     user: AuditUser,

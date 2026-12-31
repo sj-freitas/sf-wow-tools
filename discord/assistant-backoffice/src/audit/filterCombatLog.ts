@@ -4,8 +4,10 @@
  *
  * A night of Hyjal is a **160 MB** `WoWCombatLog-*.txt` with half a million lines, and nearly all of
  * it is damage. The audit only wants the header, the boss pulls, the `COMBATANT_INFO` that carries
- * everyone's gear and buffs, and the spells a raider cast on themselves — which is what drinking a
- * potion looks like. That is about 17,000 lines: 4 MB of text, around 300 KB gzipped.
+ * everyone's gear and buffs, and what a raider used on themselves: their own buffs going up and
+ * coming off (the `COMBATANT_INFO` leaves some elixirs out), and the spells they cast at themselves
+ * or at nobody, which is what drinking a potion looks like. That is about 74,000 lines of
+ * a long night: 17 MB of text, 1.3 MB gzipped.
  *
  * The file is read and filtered in slices so the whole 160 MB is never held in memory at once, and
  * `onProgress` is called as it goes, because reading one takes a few seconds.
@@ -23,8 +25,19 @@ const ALWAYS = new Set([
   'COMBATANT_INFO',
 ]);
 
-/** Events kept only where a raider is both the source and the target, which is what a consumable is. */
-const SELF_CAST = new Set(['SPELL_CAST_SUCCESS', 'SPELL_AURA_APPLIED']);
+/**
+ * Events kept only where a raider is the source and the target is themselves or nobody, which is
+ * what a consumable is.
+ */
+const SELF_CAST = new Set([
+  'SPELL_CAST_SUCCESS',
+  'SPELL_AURA_APPLIED',
+  'SPELL_AURA_REFRESH',
+  'SPELL_AURA_REMOVED',
+]);
+
+/** What a log writes for a spell cast at nobody, as every potion is. */
+const NO_TARGET = '0000000000000000';
 
 /** How much of the file to read at a time. */
 const SLICE_BYTES = 8 * 1024 * 1024;
@@ -56,7 +69,7 @@ export function keepLine(line: string): boolean {
   if (ALWAYS.has(event)) return true;
   if (!SELF_CAST.has(event)) return false;
   const fields = body.split(',', 6);
-  return fields[1] === fields[5] && fields[1].startsWith('Player-');
+  return fields[1].startsWith('Player-') && (fields[5] === fields[1] || fields[5] === NO_TARGET);
 }
 
 /** Reads `file`, keeping only the lines the audit needs. */
@@ -97,7 +110,7 @@ export const canCompress = (): boolean => typeof CompressionStream !== 'undefine
 
 /**
  * Gzips text and returns it base64'd, which is how the log travels: the API's request body is
- * capped at 4 MB and a night's filtered slice is about 4 MB of text, so sending it as it is would
+ * capped at 4 MB and a night's filtered slice is up to 17 MB of text, so sending it as it is would
  * be refused. A browser without `CompressionStream` falls back to sending the text, which works for
  * a short raid.
  */

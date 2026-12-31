@@ -213,3 +213,154 @@ describe('parseCombatLog', () => {
     assert.equal(plain.advanced, false);
   });
 });
+
+/**
+ * `COMBATANT_INFO` leaves some buffs out for everyone, so a pull's auras are its list and the
+ * raider's own buffs it never lists, followed as they go up and come off. 1250948 (Greater
+ * Mageblood Elixir) and 1293742 (Flask of Natural Precision) are two the real logs never list;
+ * 17628 (Flask of Supreme Power) is one they do.
+ */
+describe('buffs COMBATANT_INFO leaves out', () => {
+  const A = 'Player-6944-00000001';
+  const B = 'Player-6944-00000002';
+  const NOBODY = '0000000000000000,nil,0x80000000,0x80000000';
+  const self = (guid: string) => `${guid},"Name-${guid.slice(-1)}-Roleplay-EU",0x518,0x0`;
+  const on = (time: string, body: string) => `12/27/2026 ${time}.0000  ${body}`;
+  const buff = (time: string, event: string, guid: string, spell: number) =>
+    on(time, `SPELL_AURA_${event},${self(guid)},${self(guid)},${spell},"A buff",0x1,BUFF`);
+  const drink = (time: string, guid: string, spell: number) =>
+    on(time, `SPELL_CAST_SUCCESS,${self(guid)},${NOBODY},${spell},"A potion",0x1`);
+  const info = (time: string, guid: string, auras: number[]) =>
+    on(
+      time,
+      `COMBATANT_INFO,${guid},1,0,${TALENTS},(0,0,0,0),${GEAR},` +
+        `[${auras.map((spell) => `${guid},${spell},1`).join(',')}],1,0,0,0`,
+    );
+  const start = (time: string) => on(time, 'ENCOUNTER_START,3488,"Umbrinoth",243,10,3052');
+  const end = (time: string) => on(time, 'ENCOUNTER_END,3488,"Umbrinoth",243,10,0,1000');
+  /** The auras of one raider at each pull. */
+  const aurasOf = (lines: string[], guid = A) =>
+    parseCombatLog(lines.join('\n')).pulls.map(
+      (pull) => pull.combatants.find((one) => one.guid === guid)?.auras,
+    );
+
+  it('adds one that went up before the pull, and drops it once it comes off', () => {
+    assert.deepEqual(
+      aurasOf([
+        buff('20:00:00', 'APPLIED', A, 1250948),
+        start('20:01:00'),
+        info('20:01:00', A, [17628]),
+        buff('20:02:00', 'REMOVED', A, 1250948),
+        end('20:02:10'),
+        start('20:05:00'),
+        info('20:05:00', A, [17628]),
+        end('20:06:00'),
+      ]),
+      [[17628, 1250948], [17628]],
+    );
+  });
+
+  it('believes the list about a buff it does list, for anyone', () => {
+    // A died out of range, so the flask coming off was never logged; B still shows the game lists it.
+    const lines = [
+      buff('20:00:00', 'APPLIED', A, 17628),
+      buff('20:00:01', 'APPLIED', A, 1250948),
+      buff('20:00:02', 'REMOVED', A, 1250948),
+      start('20:01:00'),
+      info('20:01:00', A, [23028]),
+      info('20:01:00', B, [17628]),
+      end('20:02:00'),
+    ];
+    assert.deepEqual(aurasOf(lines), [[23028]]);
+  });
+
+  it('counts one that was up before the logging began, from it coming off', () => {
+    assert.deepEqual(
+      aurasOf([
+        start('20:01:00'),
+        info('20:01:00', A, [17628]),
+        end('20:02:00'),
+        start('20:05:00'),
+        info('20:05:00', A, [17628]),
+        buff('20:06:00', 'REMOVED', A, 1250948),
+        end('20:06:10'),
+        start('20:09:00'),
+        info('20:09:00', A, [17628]),
+        end('20:10:00'),
+      ]),
+      [[17628, 1250948], [17628, 1250948], [17628]],
+    );
+  });
+
+  it('counts one drunk again before it ran out as up already', () => {
+    assert.deepEqual(
+      aurasOf([
+        start('20:01:00'),
+        info('20:01:00', A, [17628]),
+        end('20:02:00'),
+        buff('20:03:00', 'REFRESH', A, 1293742),
+        start('20:05:00'),
+        info('20:05:00', A, [17628]),
+        end('20:06:00'),
+        buff('20:07:00', 'REMOVED', A, 1293742),
+      ]),
+      [
+        [17628, 1293742],
+        [17628, 1293742],
+      ],
+    );
+  });
+
+  it('looks back no further than the last time it came off, nor than an hour', () => {
+    assert.deepEqual(
+      aurasOf([
+        start('18:30:00'),
+        info('18:30:00', A, [17628]),
+        end('18:31:00'),
+        start('19:50:00'),
+        info('19:50:00', A, [17628]),
+        end('19:51:00'),
+        buff('20:00:00', 'REMOVED', A, 1250948),
+        start('20:01:00'),
+        info('20:01:00', A, [17628]),
+        end('20:02:00'),
+        start('20:05:00'),
+        info('20:05:00', A, [17628]),
+        end('20:06:00'),
+        // Drunk again out of range, some time after 20:00, so both pulls since then may have had it.
+        buff('20:10:00', 'REMOVED', A, 1250948),
+      ]),
+      [[17628], [17628, 1250948], [17628, 1250948], [17628, 1250948]],
+    );
+  });
+
+  it('leaves a log alone that was cut down without the buffs coming off', () => {
+    assert.deepEqual(
+      aurasOf([
+        buff('20:00:00', 'APPLIED', A, 1250948),
+        start('20:01:00'),
+        info('20:01:00', A, [17628]),
+        end('20:02:00'),
+      ]),
+      [[17628]],
+    );
+  });
+
+  it('counts a potion, which is cast at nobody, once for each it drank', () => {
+    const { pulls } = parseCombatLog(
+      [
+        start('20:01:00'),
+        info('20:01:00', A, [17628]),
+        drink('20:02:00', A, 17531),
+        // A Stoneshield logs its cast and its buff together: one potion, not two.
+        buff('20:03:00', 'APPLIED', A, 17540),
+        drink('20:03:00', A, 17540),
+        drink('20:04:10', A, 17531),
+        end('20:05:00'),
+        // Between pulls is not during a fight.
+        drink('20:06:00', A, 17531),
+      ].join('\n'),
+    );
+    assert.deepEqual(pulls[0].castsByGuid, { [A]: [17531, 17540, 17531] });
+  });
+});

@@ -35,6 +35,32 @@ describe('keepLine', () => {
     );
   });
 
+  it('keeps a raider\u2019s own buff being renewed and coming off, which says when it was up', () => {
+    // The game leaves some elixirs out of COMBATANT_INFO, so the report follows them itself.
+    for (const event of ['SPELL_AURA_REFRESH', 'SPELL_AURA_REMOVED']) {
+      assert.equal(
+        keepLine(line(`${event},${SELF},${SELF},1250948,"Greater Mageblood Elixir",0x1,BUFF`)),
+        true,
+        event,
+      );
+      assert.equal(
+        keepLine(line(`${event},${OTHER},${SELF},25898,"Greater Blessing of Kings",0x2,BUFF`)),
+        false,
+        event,
+      );
+    }
+  });
+
+  it('keeps a potion, which the game logs as cast at nobody', () => {
+    const nobody = '0000000000000000,nil,0x80000000,0x80000000';
+    assert.equal(
+      keepLine(line(`SPELL_CAST_SUCCESS,${SELF},${nobody},17531,"Restore Mana",0x1`)),
+      true,
+    );
+    const boss = 'Creature-0-1-2-3-4-5,"Bandalar",0xa48,0x0';
+    assert.equal(keepLine(line(`SPELL_CAST_SUCCESS,${boss},${nobody},999,"Roar",0x1`)), false);
+  });
+
   it('drops a buff someone else cast, so the raid\u2019s blessings are left behind', () => {
     assert.equal(
       keepLine(
