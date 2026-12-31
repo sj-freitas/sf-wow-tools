@@ -151,6 +151,62 @@ describe('renderEventMessage', () => {
     );
   });
 
+  it('shows each raid’s place and sheet, on an event with several', () => {
+    const loot = (raidName: string, id: string) => ({
+      raidName,
+      url: `https://softres.it/raid/${id}`,
+      linkText: 'Main raid',
+      softReserves: 1,
+      closesAt: new Date('2026-10-21T18:55:00Z'),
+      closed: false,
+      zone: 'Europe/Paris',
+    });
+    const raids = [
+      { name: 'Onyxia’s Lair', loot: loot('Onyxia’s Lair', 'ony') },
+      { name: 'Barrow Deeps', loot: loot('Barrow Deeps', 'bd') },
+      { name: 'Hyjal Summit', loot: null },
+    ];
+    const message = renderEventMessage(
+      { ...EVENT, location: 'Onyxia’s Lair', loot: raids[0].loot, raids },
+      [],
+    );
+    assert.match(
+      message.embeds?.[0].description ?? '',
+      /^📍 Onyxia’s Lair\n📍 Barrow Deeps\n📍 Hyjal Summit\n🗓️ .*\n\[💰\]\(.*\) Onyxia’s Lair: \[Main raid\]\(.*ony\)\n\[💰\]\(.*\) Barrow Deeps: \[Main raid\]\(.*bd\)\n\n/u,
+    );
+    assert.deepEqual(
+      buttonsOf(message)
+        .filter((button) => button.url)
+        .map((button) => button.label),
+      [
+        'Add character',
+        'Soft-reserve: Onyxia’s Lair',
+        'Soft-reserve: Barrow Deeps',
+        'Open on the website',
+      ],
+    );
+  });
+
+  it('keeps five buttons to a row, with four raids that each have a sheet', () => {
+    const loot = {
+      raidName: 'Hyjal Summit',
+      url: 'https://softres.it/raid/abc123',
+      linkText: '',
+      softReserves: 1,
+      closesAt: new Date(),
+      closed: false,
+      zone: 'Europe/Paris',
+    };
+    const raids = ['One', 'Two', 'Three', 'Four'].map((name) => ({ name, loot }));
+    const rows = renderEventMessage({ ...EVENT, raids }, []).components as {
+      components: Button[];
+    }[];
+    assert.deepEqual(
+      rows.map((row) => row.components.length),
+      [4, 5, 1],
+    );
+  });
+
   it('disables the answer buttons once closed, but not the links', () => {
     const buttons = buttonsOf(renderEventMessage({ ...EVENT, closed: true }, []));
     assert.deepEqual(

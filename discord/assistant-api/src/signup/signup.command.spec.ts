@@ -108,6 +108,7 @@ function makeEvent(over: Partial<EventRow> = {}): EventRow {
     updatedAt: new Date(),
     entries: [],
     teams: [],
+    raids: [],
     ...over,
   };
 }

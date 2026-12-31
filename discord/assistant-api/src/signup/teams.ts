@@ -23,6 +23,18 @@ export interface TeamSetup {
   masterLooterDiscordUserId: string | null;
 }
 
+/** Rows of `signup_teams`, and which raid the event is seen as (`raids.ts`): its first, as loaded. */
+interface WithTeams {
+  raid?: number;
+  teams?: readonly { raid?: number }[];
+}
+
+/** The later teams of the raid the event is seen as; the rows are every raid's. */
+const laterTeams = <T extends { raid?: number }>(event: {
+  raid?: number;
+  teams?: readonly T[];
+}): T[] => (event.teams ?? []).filter((team) => (team.raid ?? 1) === (event.raid ?? 1));
+
 type TeamFields = Pick<
   SignupEvent,
   | 'setupMessageId'
@@ -31,9 +43,12 @@ type TeamFields = Pick<
   | 'leaderDiscordUserId'
   | 'masterLooterDiscordUserId'
   | 'createdByDiscordId'
-> & { teams?: readonly SignupTeam[] };
+> & { raid?: number; teams?: readonly SignupTeam[] };
 
-/** Every team of the event, in order: one for an event that isn't split. */
+/**
+ * Every team of the event, in order: one for an event that isn't split. Of an event with several
+ * raids, the teams of the one it is seen as.
+ */
 export function teamsOf(event: TeamFields): TeamSetup[] {
   return [
     {
@@ -44,7 +59,7 @@ export function teamsOf(event: TeamFields): TeamSetup[] {
       leaderDiscordUserId: event.leaderDiscordUserId ?? event.createdByDiscordId,
       masterLooterDiscordUserId: event.masterLooterDiscordUserId,
     },
-    ...[...(event.teams ?? [])]
+    ...laterTeams(event)
       .sort((a, b) => a.number - b.number)
       .map((team) => ({
         number: team.number,
@@ -57,9 +72,8 @@ export function teamsOf(event: TeamFields): TeamSetup[] {
   ];
 }
 
-/** How many teams the event has: 1 unless it was split. */
-export const teamCount = (event: { teams?: readonly unknown[] }): number =>
-  1 + (event.teams?.length ?? 0);
+/** How many teams the event (the raid it is seen as) has: 1 unless it was split. */
+export const teamCount = (event: WithTeams): number => 1 + laterTeams(event).length;
 
 /** "Team 2", as the setup and the posts name a team. */
 export const teamLabel = (team: number): string => `Team ${team}`;

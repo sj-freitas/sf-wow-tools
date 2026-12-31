@@ -41,6 +41,7 @@ const assignment = (
   over: Partial<Assignment> = {},
 ): Assignment => ({
   id: `assignment-${title}`,
+  raid: 1,
   team: 1,
   scope: 'GLOBAL',
   scopeLabel: '',

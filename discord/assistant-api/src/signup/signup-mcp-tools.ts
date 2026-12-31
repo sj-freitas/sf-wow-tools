@@ -7,10 +7,33 @@ import type { SessionUser } from '../auth/auth.types';
 import { siteOrigin } from '../config/site-origin';
 import { McpToolRegistry, toolResult } from '../mcp/mcp-tool-registry';
 import { PluginsService, type PluginInput } from '../plugins/plugins.service';
+import { MAX_RAIDS } from './raids';
 import { eventPageUrl } from './signup-links';
 import { SignupUserEventsService } from './signup-user-events.service';
+import { MAX_TEAMS } from './teams';
 
 const guildId = z.string().describe('The guild id, from list_guilds');
+
+const raidSize = z.union([z.literal(5), z.literal(10), z.literal(20), z.literal(40)]);
+const teams = z.number().int().min(1).max(MAX_TEAMS);
+const LOOT_SYSTEM_ID =
+  "A Loot System plugin's id (list_plugins, kind LOOT_SYSTEM), whose soft-reserves on softres.it it uses";
+
+/** The raids after an event's first one, as the tools take them (raids.ts). */
+const moreRaids = z
+  .array(
+    z.object({
+      location: z.string().describe('The raid or dungeon: what tells the raids apart'),
+      raidSize: raidSize.optional().describe('5, 10, 20 or 40 (default)'),
+      teams: teams.optional().describe('How many teams it is split into; default 1'),
+      lootSystemId: z.string().uuid().optional().describe(`${LOOT_SYSTEM_ID}. Left out: none`),
+    }),
+  )
+  .max(MAX_RAIDS - 1);
+
+/** What the tools call `lootSystemId` is the website's `lootPluginId`, null for none. */
+const raidsInput = (raids: z.infer<typeof moreRaids>) =>
+  raids.map(({ lootSystemId, ...raid }) => ({ ...raid, lootPluginId: lootSystemId ?? null }));
 
 /** A Recurring Event's fields, all optional (an update changes only the ones given). */
 const recurringFields = {
@@ -29,6 +52,21 @@ const recurringFields = {
     .enum(['CHARACTERS', 'MEMBERS'])
     .optional()
     .describe('CHARACTERS: people sign up with a character and role. MEMBERS: as themselves'),
+  raidSize: raidSize
+    .optional()
+    .describe('How many people each event is for (CHARACTERS events): 5, 10, 20 or 40'),
+  teams: teams.optional().describe('How many teams each event is split into from the start'),
+  lootSystemId: z
+    .string()
+    .uuid()
+    .nullable()
+    .optional()
+    .describe(`${LOOT_SYSTEM_ID}; null for none`),
+  moreRaids: moreRaids
+    .optional()
+    .describe(
+      "The raids after the first, for a night with several (Onyxia's Lair with everyone, then Barrow Deeps in two teams): location, raidSize, teams and lootSystemId above are the first one's. It replaces the whole list; [] for one raid only",
+    ),
   eventWeekday: z
     .number()
     .int()
@@ -66,6 +104,10 @@ const recurringConfig = (fields: RecurringFields, current: Record<string, unknow
   ...(fields.description !== undefined && { description: fields.description }),
   ...(fields.location !== undefined && { location: fields.location }),
   ...(fields.type !== undefined && { kind: fields.type }),
+  ...(fields.raidSize !== undefined && { raidSize: fields.raidSize }),
+  ...(fields.teams !== undefined && { teams: fields.teams }),
+  ...(fields.lootSystemId !== undefined && { lootPluginId: fields.lootSystemId }),
+  ...(fields.moreRaids !== undefined && { raids: raidsInput(fields.moreRaids) }),
   ...(fields.eventWeekday !== undefined && { weekday: fields.eventWeekday }),
   ...(fields.eventTime !== undefined && { time: fields.eventTime }),
   ...(fields.eventTimezone !== undefined && { timezone: fields.eventTimezone }),
@@ -118,7 +160,7 @@ export class SignupMcpTools implements OnModuleInit {
       {
         title: 'Get sign-up event',
         description:
-          "One event: its details, who signed up (each sign-up's id, player's Discord id and name, character with class and level, role, status, and team, group and place in the raid setup, group null on the bench), the raid roles, its teams when it is split (teams[]: each one's setup post and raid roles) and assignments (each with its team). Members of the guild.",
+          "One event: its details, who signed up (each sign-up's id, player's Discord id and name, character with class and level, role, status, and team, group and place in the raid setup, group null on the bench), the raid roles, its teams when it is split (teams[]: each one's setup post and raid roles) and assignments (each with its raid and team). raids[] lists every raid it has, in order: one, unless a night has several (Onyxia's Lair, then Barrow Deeps), each with its location, raidSize, soft-reserves, teams and places (who is where in its groups); the location, raidSize, loot, teams and the sign-ups' own places are the first one's. Members of the guild.",
         inputSchema: { guildId, eventId: z.string() },
         annotations: { readOnlyHint: true },
       },
@@ -130,7 +172,7 @@ export class SignupMcpTools implements OnModuleInit {
       {
         title: 'Save raid setup',
         description:
-          "Saves an event's raid setup (who is in which group) without posting it in Discord. groups[0] is group 1: each group lists sign-up ids (entries[].id from get_event) in place order, and everyone else in that team goes to the bench. It replaces that team's whole setup (team 1 unless given; an event is split into teams on the website, and get_event lists them); the other teams stay, and someone placed here is taken out of theirs. The leader, assists and master looter stay as they are. A Characters event has as many groups of 5 as its raid size takes (raidSize / 5: 4 for a 20-man raid), in each team; a Members event one list (Invited) of any length. Absent sign-ups can't be placed. When that team's setup is already posted (get_event's teams[].setupPostUrl), saving edits that message, so it is refused unless updatePostedSetup is true. Officers and the event's owner. Returns the setup by name.",
+          "Saves an event's raid setup (who is in which group) without posting it in Discord. groups[0] is group 1: each group lists sign-up ids (entries[].id from get_event) in place order, and everyone else in that team goes to the bench. It replaces that team's whole setup (team 1 unless given; an event is split into teams on the website, and get_event lists them); the other teams stay, and someone placed here is taken out of theirs. On an event with several raids it is one raid's (raid 1 unless given; get_event's raids[].raid): the same person can be in each. The leader, assists and master looter stay as they are. A Characters event has as many groups of 5 as its raid size takes (raidSize / 5: 4 for a 20-man raid), in each team; a Members event one list (Invited) of any length. Absent sign-ups can't be placed. When that team's setup is already posted (get_event's teams[].setupPostUrl), saving edits that message, so it is refused unless updatePostedSetup is true. Officers and the event's owner. Returns the setup by name.",
         inputSchema: {
           guildId,
           eventId: z.string(),
@@ -150,6 +192,11 @@ export class SignupMcpTools implements OnModuleInit {
             .describe(
               'Which team, when the event is split into teams (get_event teams[]); default 1',
             ),
+          raid: z
+            .number()
+            .int()
+            .optional()
+            .describe('Which raid, when the event has several (get_event raids[].raid); default 1'),
         },
         annotations: { idempotentHint: true },
       },
@@ -162,6 +209,7 @@ export class SignupMcpTools implements OnModuleInit {
             args.groups,
             args.updatePostedSetup === true,
             args.team ?? 1,
+            args.raid ?? 1,
           ),
         ),
     );
@@ -207,26 +255,28 @@ export class SignupMcpTools implements OnModuleInit {
             .optional()
             .describe('Post it later instead of now: YYYY-MM-DD (with publishTime)'),
           publishTime: z.string().optional().describe('HH:mm'),
-          raidSize: z
-            .union([z.literal(5), z.literal(10), z.literal(20), z.literal(40)])
+          raidSize: raidSize
             .optional()
             .describe(
               'How many people it is for (CHARACTERS events): 5, 10, 20 or 40 (default). The setup has as many groups of 5 as that takes (raidSize / 5), and its Autosort fills them',
             ),
-          lootSystemId: z
-            .string()
-            .uuid()
+          lootSystemId: z.string().uuid().optional().describe(`${LOOT_SYSTEM_ID}. Left out: none`),
+          teams: teams
+            .optional()
+            .describe('How many teams it is split into from the start (CHARACTERS); default 1'),
+          moreRaids: moreRaids
             .optional()
             .describe(
-              "A Loot System plugin's id (list_plugins, kind LOOT_SYSTEM): the event uses its soft-reserves on softres.it. Left out: none. Events a Recurring Event posts get the Loot System that covers it",
+              "The raids after the first, for a night with several run with the same sign-ups (Onyxia's Lair with everyone, then Barrow Deeps in two teams): location, raidSize, teams and lootSystemId above are the first one's",
             ),
         },
       },
-      ({ guildId: id, lootSystemId, ...body }) =>
+      ({ guildId: id, lootSystemId, moreRaids: more, ...body }) =>
         toolResult(async () => {
           const created = await this.userEvents.create(user, id, {
             ...body,
             ...(lootSystemId !== undefined && { lootPluginId: lootSystemId }),
+            ...(more !== undefined && { raids: raidsInput(more) }),
           });
           const { guild } = await this.userEvents.context(user, id);
           return { ...created, url: eventPageUrl(this.origin, guild, created.id) };
@@ -298,6 +348,10 @@ export class SignupMcpTools implements OnModuleInit {
             fields.description !== undefined ||
             fields.location !== undefined ||
             fields.type !== undefined ||
+            fields.raidSize !== undefined ||
+            fields.teams !== undefined ||
+            fields.lootSystemId !== undefined ||
+            fields.moreRaids !== undefined ||
             fields.eventWeekday !== undefined ||
             fields.eventTime !== undefined ||
             fields.eventTimezone !== undefined;

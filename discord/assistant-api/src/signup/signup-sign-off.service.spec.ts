@@ -36,6 +36,13 @@ const entry = (
   character: { class: characterClass },
 });
 
+interface Place {
+  entryId: string;
+  team: number;
+  groupNumber: number;
+  groupSlot: number;
+}
+
 describe('a sign-off after Autosort wrote the assignments', () => {
   let entries: Entry[];
   let owned: { lines: unknown }[];
@@ -43,6 +50,9 @@ describe('a sign-off after Autosort wrote the assignments', () => {
   let runs: { entryId: string; group: number | null; slot: number | null; team?: number }[][];
   let runTeams: number[];
   let refreshed: string[];
+  // Who is in the groups of the event's second raid, and which raid each stand-in was placed in.
+  let raid2Places: Place[];
+  let placedIn: number[];
   let service: SignupSignOffService;
 
   // Ulbrick (Windfury) signed off from group 1, place 2; the setStatus before this took him out.
@@ -71,6 +81,8 @@ describe('a sign-off after Autosort wrote the assignments', () => {
     runs = [];
     runTeams = [];
     refreshed = [];
+    raid2Places = [];
+    placedIn = [];
     const event = () =>
       ({
         id: 'event-1',
@@ -78,7 +90,12 @@ describe('a sign-off after Autosort wrote the assignments', () => {
         kind: 'CHARACTERS',
         raidSize: 20,
         archivedAt: null,
+        location: 'Onyxia’s Lair',
+        title: 'Sunday Raid',
         entries: entries.map((e) => ({ ...e })),
+        raids: [
+          { id: 'raid-2', number: 2, location: 'Barrow Deeps', raidSize: 10, places: raid2Places },
+        ],
       }) as unknown as EventRow;
     service = new SignupSignOffService(
       {
@@ -91,18 +108,19 @@ describe('a sign-off after Autosort wrote the assignments', () => {
         guild: {
           findUnique: () => Promise.resolve({ id: 'guild-1', gameVersion: 'Forever', servers: [] }),
         },
-        signupEntry: {
-          update: ({ where, data }: { where: { id: string }; data: Partial<Entry> }) => {
-            Object.assign(
-              entries.find((e) => e.id === where.id)!,
-              data,
-            );
-            return Promise.resolve();
-          },
-        },
       } as unknown as PrismaService,
       {
         loadById: () => Promise.resolve(event()),
+        place: (seen: EventRow, id: string, place: Omit<Place, 'entryId'>) => {
+          placedIn.push(seen.raid ?? 1);
+          if (seen.raid === 2) raid2Places.push({ entryId: id, ...place });
+          else
+            Object.assign(
+              entries.find((e) => e.id === id)!,
+              place,
+            );
+          return Promise.resolve();
+        },
         refresh: (id: string) => refreshed.push(id),
       } as unknown as SignupEventsService,
       {
@@ -161,6 +179,25 @@ describe('a sign-off after Autosort wrote the assignments', () => {
     assert.deepEqual((ownedOf[0] as { team: number }).team, 2);
     assert.deepEqual(runTeams, [2]);
     assert.ok(runs[0].some((p) => p.entryId === 'benchEnh' && p.team === 2));
+  });
+
+  it('on an event with several raids, does it for the raid they left, not the others', async () => {
+    // In Barrow Deeps, Ulbrick's place was group 1, place 1; the first raid's groups don't count.
+    raid2Places = [{ entryId: 'rogue', team: 1, groupNumber: 1, groupSlot: 0 }];
+    assert.equal(await service.redo('event-1', { ...ULBRICK, groupSlot: 1 }, 2), 'benchEnh');
+    assert.deepEqual(placedIn, [2]);
+    assert.deepEqual(raid2Places[1], {
+      entryId: 'benchEnh',
+      team: 1,
+      groupNumber: 1,
+      groupSlot: 1,
+    });
+    assert.equal(entries.find((e) => e.id === 'benchEnh')!.groupNumber, null);
+    assert.equal((ownedOf[0] as { raid: number }).raid, 2);
+    assert.deepEqual(
+      runs[0].filter((p) => p.group !== null).map((p) => p.entryId),
+      ['rogue', 'benchEnh'],
+    );
   });
 
   it('starts only for someone who was in a group, on an event with assignments', async () => {

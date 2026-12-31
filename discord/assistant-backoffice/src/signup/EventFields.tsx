@@ -13,11 +13,10 @@ export const ONLY_LEVEL = 60;
 export interface EventText {
   kind: EventKind;
   title: string;
-  location: string;
   description: string;
 }
 
-/** Type (when it can still be picked), name, location and description. */
+/** Type (when it can still be picked), name and description. */
 export function EventTextFields({
   value,
   onChange,
@@ -52,15 +51,6 @@ export function EventTextFields({
         />
       </label>
       <label className="field field-wide">
-        Location (optional)
-        <input
-          value={value.location}
-          onChange={(e) => set({ location: e.target.value })}
-          maxLength={100}
-          placeholder="e.g. Naxxramas, or Goldshire inn"
-        />
-      </label>
-      <label className="field field-wide">
         Description
         <textarea
           value={value.description}
@@ -86,9 +76,9 @@ const RAID_SIZE_LABELS: Record<RaidSize, string> = {
 };
 
 /**
- * How many people the event is for. The setup always shows its 8 groups; Autosort fills them up to
- * this size, with the tanks, healers and DPS it wants (raidComposition.md). Always shown, locked on
- * a members event (no groups to fill), so picking a type moves nothing.
+ * How many people a raid (each of its teams) is for: the setup has as many groups as that takes,
+ * and Autosort fills them with the tanks, healers and DPS it wants (raidComposition.md). Always
+ * shown, locked on a members event (no groups to fill), so picking a type moves nothing.
  */
 export function RaidSizeField({
   value,
@@ -100,12 +90,12 @@ export function RaidSizeField({
   usesCharacters: boolean;
 }) {
   return (
-    <label className="field field-wide">
+    <label className="field">
       <span className="field-label">
         Raid size
         <Help>
-          How many people it is for. The setup still shows all 8 groups; Autosort fills them up to
-          this size, with the tanks, healers and DPS it wants.
+          How many people it is for, in each team. The setup has as many groups as that takes, and
+          Autosort fills them with the tanks, healers and DPS it wants.
         </Help>
       </span>
       <Select

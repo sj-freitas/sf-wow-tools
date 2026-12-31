@@ -16,6 +16,7 @@ import { isEmpty, readBlessings } from './signup-blessings';
 import { reasonFor, type Criteria } from './signup-criteria';
 import { MAX_NOTE_LENGTH, isClosed, validatePlacements, type Placement } from './signup-rules';
 import { SignupSignOffService } from './signup-sign-off.service';
+import { hasSeveralRaids, raidNumberOf, raidsOf } from './raids';
 import { teamCount } from './teams';
 
 /** One of a person's characters that could go to an event of the guild. */
@@ -213,6 +214,7 @@ export class SignupEntriesService {
       );
       this.realtime.publish(guild.id, 'characters');
     }
+    if (choice.status === 'ABSENT' && before) await this.leaveRaids(before.id);
     this.changed(event);
     if (choice.status === 'ABSENT' && before) this.signedOff(event, before);
     return { characterName: character.name };
@@ -253,22 +255,35 @@ export class SignupEntriesService {
       },
       update: data,
     });
+    if (status === 'ABSENT' && existing) await this.leaveRaids(existing.id);
     this.changed(event);
     if (status === 'ABSENT' && existing) this.signedOff(event, existing);
     return 'updated';
   }
 
-  /** Someone who was in the raid signed off: Autosort's assignments are redone without them. */
-  private signedOff(event: EventRow, before: EventRow['entries'][number]): void {
-    this.signOffs?.signedOff(event, {
-      id: before.id,
-      groupNumber: before.groupNumber,
-      groupSlot: before.groupSlot,
-      team: before.team,
-      role: before.role,
-      status: before.status,
-      characterClass: before.character?.class ?? null,
-    });
+  /** Absent: out of the groups of the raids after the first, as of the first's (on the sign-up). */
+  private async leaveRaids(entryId: string): Promise<void> {
+    await this.prisma.signupRaidPlace.deleteMany({ where: { entryId } });
+  }
+
+  /**
+   * Someone who was in the raid signed off: Autosort's assignments are redone without them, in
+   * each of the event's raids they were in. `event` is as it was before.
+   */
+  private signedOff(event: EventRow, { id }: { id: string }): void {
+    for (const raid of raidsOf(event)) {
+      const before = raid.entries.find((entry) => entry.id === id);
+      if (!before) continue;
+      this.signOffs?.signedOff(raid, {
+        id: before.id,
+        groupNumber: before.groupNumber,
+        groupSlot: before.groupSlot,
+        team: before.team,
+        role: before.role,
+        status: before.status,
+        characterClass: before.character?.class ?? null,
+      });
+    }
   }
 
   /**
@@ -304,7 +319,8 @@ export class SignupEntriesService {
   /**
    * Saves the setup: who is in which team's group and place (everyone else on the bench, which
    * the teams share), and, when given, the raid roles. Every leader and master looter must be
-   * signed up (and not absent).
+   * signed up (and not absent). On an event with several raids, all of it is the one's the event is
+   * seen as (`eventOfRaid`), but assist: that is the sign-up's, the same in every raid.
    */
   async savePlacements(
     event: EventRow,
@@ -351,33 +367,42 @@ export class SignupEntriesService {
           : (read.blessings as unknown as Prisma.InputJsonValue);
       }
     }
-    // The leader (the creator when none is set) never also has assist.
+    // The leader (the creator when none is set) never also has assist, unless there are other raids
+    // for them to have it in (the setups leave it out where they lead).
     const leader =
       (roles.leaderDiscordUserId !== undefined
         ? roles.leaderDiscordUserId
         : event.leaderDiscordUserId) ?? event.createdByDiscordId;
-    const assistEntryIds = roles.assistEntryIds?.filter(
-      (id) => event.entries.find((entry) => entry.id === id)?.discordUserId !== leader,
+    const assistEntryIds = hasSeveralRaids(event)
+      ? roles.assistEntryIds
+      : roles.assistEntryIds?.filter(
+          (id) => event.entries.find((entry) => entry.id === id)?.discordUserId !== leader,
+        );
+    // The raid it is, when that is one after the first: its own row holds what the event's fields
+    // and the sign-ups hold for the first.
+    const later = event.raids?.find((raid) => raid.number === event.raid);
+    const own = {
+      ...(roles.leaderDiscordUserId !== undefined
+        ? { leaderDiscordUserId: roles.leaderDiscordUserId }
+        : {}),
+      ...(roles.masterLooterDiscordUserId !== undefined
+        ? { masterLooterDiscordUserId: roles.masterLooterDiscordUserId }
+        : {}),
+      ...(blessings !== undefined ? { blessings } : {}),
+    };
+    const placed = placements.flatMap(({ entryId, group, slot, team }) =>
+      group === null || slot === null
+        ? []
+        : [{ entryId, groupNumber: group, groupSlot: slot, team: team ?? 1 }],
     );
     await this.prisma.$transaction([
-      ...(roles.leaderDiscordUserId !== undefined ||
-      roles.masterLooterDiscordUserId !== undefined ||
-      blessings !== undefined
-        ? [
-            this.prisma.signupEvent.update({
-              where: { id: event.id },
-              data: {
-                ...(roles.leaderDiscordUserId !== undefined
-                  ? { leaderDiscordUserId: roles.leaderDiscordUserId }
-                  : {}),
-                ...(roles.masterLooterDiscordUserId !== undefined
-                  ? { masterLooterDiscordUserId: roles.masterLooterDiscordUserId }
-                  : {}),
-                ...(blessings !== undefined ? { blessings } : {}),
-              },
-            }),
-          ]
-        : []),
+      ...(Object.keys(own).length === 0
+        ? []
+        : [
+            later
+              ? this.prisma.signupRaid.update({ where: { id: later.id }, data: own })
+              : this.prisma.signupEvent.update({ where: { id: event.id }, data: own }),
+          ]),
       ...(assistEntryIds
         ? [
             this.prisma.signupEntry.updateMany({
@@ -392,29 +417,35 @@ export class SignupEntriesService {
         : []),
       ...laterTeams.map((team) =>
         this.prisma.signupTeam.update({
-          where: { eventId_number: { eventId: event.id, number: team.team } },
+          where: {
+            eventId_raid_number: {
+              eventId: event.id,
+              raid: raidNumberOf(event),
+              number: team.team,
+            },
+          },
           data: {
             leaderDiscordUserId: team.leaderDiscordUserId,
             masterLooterDiscordUserId: team.masterLooterDiscordUserId,
           },
         }),
       ),
-      this.prisma.signupEntry.updateMany({
-        where: { eventId: event.id },
-        data: { groupNumber: null, groupSlot: null, team: 1 },
-      }),
-      ...placements
-        .filter((placement) => placement.group !== null)
-        .map((placement) =>
-          this.prisma.signupEntry.update({
-            where: { id: placement.entryId },
-            data: {
-              groupNumber: placement.group,
-              groupSlot: placement.slot,
-              team: placement.team ?? 1,
-            },
-          }),
-        ),
+      ...(later
+        ? [
+            this.prisma.signupRaidPlace.deleteMany({ where: { raidId: later.id } }),
+            this.prisma.signupRaidPlace.createMany({
+              data: placed.map((place) => ({ raidId: later.id, ...place })),
+            }),
+          ]
+        : [
+            this.prisma.signupEntry.updateMany({
+              where: { eventId: event.id },
+              data: { groupNumber: null, groupSlot: null, team: 1 },
+            }),
+            ...placed.map(({ entryId, ...place }) =>
+              this.prisma.signupEntry.update({ where: { id: entryId }, data: place }),
+            ),
+          ]),
     ]);
     this.changed(event);
   }

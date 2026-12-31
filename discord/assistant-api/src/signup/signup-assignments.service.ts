@@ -24,7 +24,6 @@ import {
   mapsFromNames,
   planRaidAssignments,
   RAID_ASSIGNMENT_PREFIX,
-  raidOf,
   sameStrategy,
   strategiesOf,
   type PlannedAssignment,
@@ -47,6 +46,7 @@ import {
   type EventRow,
 } from './signup-events.service';
 import { renderAssignmentMessage } from './signup-messages';
+import { eventOfRaid, findRaid, FIRST_RAID, gameRaidOf, raidNumberOf } from './raids';
 import { teamCount } from './teams';
 
 /** How many images of their own an officer can hang on an assignment. */
@@ -118,13 +118,14 @@ export const isOwnedAssignmentKey = (value: unknown): value is OwnedAssignmentKe
   typeof value === 'string' && (OWNED_ASSIGNMENT_KEYS as readonly string[]).includes(value);
 
 /**
- * The order assignments are posted in: team by team in a split event, and in each, everyone's
- * first, then per raid, then per boss.
+ * The order assignments are posted in: raid by raid on an event with several (`raids.ts`), team by
+ * team in a split one, and in each, everyone's first, then per raid, then per boss.
  */
 export const byPostingOrder = (
-  a: Pick<SignupAssignment, 'scope' | 'position'> & { team?: number },
-  b: Pick<SignupAssignment, 'scope' | 'position'> & { team?: number },
+  a: Pick<SignupAssignment, 'scope' | 'position'> & { raid?: number; team?: number },
+  b: Pick<SignupAssignment, 'scope' | 'position'> & { raid?: number; team?: number },
 ): number =>
+  (a.raid ?? FIRST_RAID) - (b.raid ?? FIRST_RAID) ||
   (a.team ?? 1) - (b.team ?? 1) ||
   SCOPES.indexOf(a.scope) - SCOPES.indexOf(b.scope) ||
   a.position - b.position;
@@ -134,6 +135,9 @@ export const byPostingOrder = (
  * channel. While an event's assignments are posted, saving one edits (or posts) its message and
  * deleting one deletes its message. "Remove from Discord" deletes every message but keeps the
  * assignments, which can be posted again.
+ *
+ * On an event with several raids, each has its own: `event` is seen as the raid they are for
+ * (`eventOfRaid`), except where an assignment is named, which says its raid itself.
  */
 @Injectable()
 export class SignupAssignmentsService {
@@ -236,6 +240,7 @@ export class SignupAssignmentsService {
     const created = await this.prisma.signupAssignment.create({
       data: {
         eventId: event.id,
+        raid: raidNumberOf(event),
         team: input.team,
         ...this.fields(input),
         pluginKey,
@@ -244,7 +249,7 @@ export class SignupAssignmentsService {
     });
     await this.attachImages(event.id, created.id, input.imageIds);
     // While its team's assignments are in Discord, a new one goes there too.
-    if (await this.anyPosted(event.id, input.team)) await this.post(event, created.id);
+    if (await this.anyPosted(event, input.team)) await this.post(event, created.id);
     this.realtime.publish(event.guildId, 'signup');
   }
 
@@ -264,8 +269,8 @@ export class SignupAssignmentsService {
   /**
    * Writes the event's assignment for `key` (OWNED_ASSIGNMENT_KEYS) in `input.team`: overwrites
    * the one it wrote before, whether or not it was edited by hand since (no longer counted as
-   * edited), else adds it at the end. Only ever one per key and team: any other with the same key
-   * in that team goes, with its message.
+   * edited), else adds it at the end. Only ever one per key, raid and team: any other with the same
+   * key in that team goes, with its message.
    */
   async saveOwned(
     event: EventRow,
@@ -273,7 +278,12 @@ export class SignupAssignmentsService {
     input: AssignmentInput,
   ): Promise<void> {
     const owned = await this.prisma.signupAssignment.findMany({
-      where: { eventId: event.id, pluginKey: key, team: input.team },
+      where: {
+        eventId: event.id,
+        pluginKey: key,
+        raid: raidNumberOf(event),
+        team: input.team,
+      },
       orderBy: { position: 'asc' },
     });
     const [kept, ...extra] = owned;
@@ -301,7 +311,7 @@ export class SignupAssignmentsService {
    * The setup's Autosort, after arranging the groups (`placements`, already checked; maybe not
    * saved yet), and a sign-off that leaves a job behind (`signup-sign-off.service.ts`): writes the
    * Totems assignment from the version's raid totems (`raid-scripts/totems.ts`), then reads the
-   * event's raid from its location, then its name, runs that raid's scripts on who is in the
+   * event's raid from its location, then its name (`gameRaidOf`), runs that raid's scripts on who is in the
    * raid's groups, and writes what they give (`saveRaidAssignments`). With no raid, no boss
    * assignment is written and what a raid wrote before goes (unless edited by hand). In a split
    * event it is one `team`'s: only who is in its groups, and only its assignments (each team runs
@@ -316,7 +326,7 @@ export class SignupAssignmentsService {
     team = 1,
   ): Promise<RaidAssignmentsDto> {
     const game = getGame(gameVersion);
-    const raid = raidOf(game?.raids, event.location, event.title);
+    const raid = gameRaidOf(game?.raids, event);
     const players = await this.raidPlayers(event, placements, team);
     const totemPlan = game?.raidTotems ? planTotems(players, game.raidTotems) : null;
     const totemsKept = totemPlan
@@ -328,7 +338,7 @@ export class SignupAssignmentsService {
           players,
           { cures: game?.cures, cureTotems: game?.cureTotems, interrupts: game?.interrupts },
           // A boss fought a way an officer picked on its assignment keeps being fought that way.
-          await this.chosenStrategies(event.id, team),
+          await this.chosenStrategies(event, team),
         )
       : { assignments: [], notes: [] };
     const saved = await this.saveRaidAssignments(
@@ -360,7 +370,7 @@ export class SignupAssignmentsService {
     team: number,
   ): Promise<string[]> {
     const previous = await this.prisma.signupAssignment.findFirst({
-      where: { eventId: event.id, pluginKey: TOTEMS_KEY, team },
+      where: { eventId: event.id, pluginKey: TOTEMS_KEY, raid: raidNumberOf(event), team },
       include: { images: { select: { id: true }, orderBy: { createdAt: 'asc' } } },
     });
     if (plan.lines.length === 0) {
@@ -396,18 +406,19 @@ export class SignupAssignmentsService {
    * a later Autosort run keeps it.
    */
   async applyStrategy(
-    event: EventRow,
+    loaded: EventRow,
     assignmentId: string,
     strategy: string,
     gameVersion: string,
   ): Promise<{ notes: string[] }> {
     const assignment = await this.prisma.signupAssignment.findFirst({
-      where: { id: assignmentId, eventId: event.id },
+      where: { id: assignmentId, eventId: loaded.id },
       include: { images: { select: { id: true, generated: true }, orderBy: { createdAt: 'asc' } } },
     });
     if (!assignment) throw new NotFoundException('Unknown assignment.');
+    const event = eventOfRaid(loaded, assignment.raid);
     const game = getGame(gameVersion);
-    const raid = raidOf(game?.raids, event.location, event.title);
+    const raid = gameRaidOf(game?.raids, event);
     if (!raid || assignment.scope !== 'BOSS' || !assignment.pluginKey) {
       throw new BadRequestException('This assignment is not a boss of a raid Autosort knows.');
     }
@@ -464,15 +475,16 @@ export class SignupAssignmentsService {
    * <what is tanked>" names first; a spot with no such line, or whose player has gone, is left
    * off. Replaces the picture drawn before and edits the message where it is posted.
    */
-  async redrawMap(event: EventRow, assignmentId: string, gameVersion: string): Promise<void> {
+  async redrawMap(loaded: EventRow, assignmentId: string, gameVersion: string): Promise<void> {
     const assignment = await this.prisma.signupAssignment.findFirst({
-      where: { id: assignmentId, eventId: event.id },
+      where: { id: assignmentId, eventId: loaded.id },
       include: {
         images: { select: { id: true, generated: true }, orderBy: { createdAt: 'asc' } },
       },
     });
     if (!assignment) throw new NotFoundException('Unknown assignment.');
-    const raid = raidOf(getGame(gameVersion)?.raids, event.location, event.title);
+    const event = eventOfRaid(loaded, assignment.raid);
+    const raid = gameRaidOf(getGame(gameVersion)?.raids, event);
     if (!raid) throw new BadRequestException('This event names no raid, so it has no map.');
     const byId = new Map(event.entries.map((entry) => [entry.id, entry]));
     // What each line says, by its task: "tank baelin ashleaf" → the players still signed up.
@@ -613,10 +625,20 @@ export class SignupAssignmentsService {
       }));
   }
 
+  /** The boss assignments Autosort wrote for a team of the raid the event is seen as. */
+  private raidAssignments(event: EventRow, team: number) {
+    return {
+      eventId: event.id,
+      raid: raidNumberOf(event),
+      team,
+      pluginKey: { startsWith: RAID_ASSIGNMENT_PREFIX },
+    };
+  }
+
   /** The way each boss is being fought, by the boss's name, from the assignments as they stand. */
-  private async chosenStrategies(eventId: string, team: number): Promise<Map<string, string>> {
+  private async chosenStrategies(event: EventRow, team: number): Promise<Map<string, string>> {
     const rows = await this.prisma.signupAssignment.findMany({
-      where: { eventId, team, pluginKey: { startsWith: RAID_ASSIGNMENT_PREFIX } },
+      where: this.raidAssignments(event, team),
       select: { scopeLabel: true, strategy: true },
     });
     return new Map(
@@ -639,7 +661,7 @@ export class SignupAssignmentsService {
     gameVersion?: string,
   ): Promise<{ written: number; kept: string[]; removed: number }> {
     const before = await this.prisma.signupAssignment.findMany({
-      where: { eventId: event.id, team, pluginKey: { startsWith: RAID_ASSIGNMENT_PREFIX } },
+      where: this.raidAssignments(event, team),
       include: {
         images: { select: { id: true, generated: true }, orderBy: { createdAt: 'asc' } },
       },
@@ -694,7 +716,7 @@ export class SignupAssignmentsService {
       if (row.messageId) await this.events.deleteQuietly(event.channelId, row.messageId);
       await this.prisma.signupAssignment.delete({ where: { id: row.id } });
     }
-    const moved = await this.inPlanOrder(event.id, planned, team);
+    const moved = await this.inPlanOrder(event, planned, team);
     if (stale.length > 0 || moved) this.realtime.publish(event.guildId, 'signup');
     return { written, kept, removed: stale.length };
   }
@@ -705,12 +727,12 @@ export class SignupAssignmentsService {
    * its place otherwise, so a boss added to the file later would end up last. True when any moved.
    */
   private async inPlanOrder(
-    eventId: string,
+    event: EventRow,
     planned: readonly PlannedAssignment[],
     team: number,
   ): Promise<boolean> {
     const rows = await this.prisma.signupAssignment.findMany({
-      where: { eventId, team, pluginKey: { startsWith: RAID_ASSIGNMENT_PREFIX } },
+      where: this.raidAssignments(event, team),
       select: { id: true, pluginKey: true, position: true },
     });
     const ordered = planned
@@ -771,7 +793,15 @@ export class SignupAssignmentsService {
         startsAt: true,
         timezone: true,
         assignments: {
-          select: { id: true, title: true, scope: true, scopeLabel: true, position: true },
+          select: {
+            id: true,
+            title: true,
+            scope: true,
+            scopeLabel: true,
+            position: true,
+            raid: true,
+            team: true,
+          },
         },
       },
     });
@@ -837,7 +867,7 @@ export class SignupAssignmentsService {
       );
     };
 
-    const posted = await this.anyPosted(event.id, team);
+    const posted = await this.anyPosted(event, team);
     const last = await this.prisma.signupAssignment.aggregate({
       where: { eventId: event.id },
       _max: { position: true },
@@ -851,6 +881,7 @@ export class SignupAssignmentsService {
       const copy = await this.prisma.signupAssignment.create({
         data: {
           eventId: event.id,
+          raid: raidNumberOf(event),
           team,
           ...this.fields({
             team,
@@ -887,32 +918,34 @@ export class SignupAssignmentsService {
   }
 
   /**
-   * Posts every assignment that isn't in Discord yet, in posting order: one team's in a split
-   * event (`team`), else all.
+   * Posts every assignment that isn't in Discord yet, in posting order: one team's (`team`, of the
+   * raid the event is seen as) in a split event, else all.
    */
   async postAll(event: EventRow, team?: number): Promise<void> {
     const assignments = await this.list(event.id);
     for (const assignment of assignments) {
-      if (team !== undefined && assignment.team !== team) continue;
+      const theirs = assignment.team === team && assignment.raid === raidNumberOf(event);
+      if (team !== undefined && !theirs) continue;
       if (!assignment.messageId) await this.post(event, assignment.id);
     }
     this.realtime.publish(event.guildId, 'signup');
   }
 
   /**
-   * Deletes every assignment message from Discord (one team's when `team` is given); the
-   * assignments themselves stay.
+   * Deletes every assignment message from Discord (one team's, of the raid the event is seen as,
+   * when `team` is given); the assignments themselves stay.
    */
   async removeMessages(event: EventRow, team?: number): Promise<void> {
+    const which = { eventId: event.id, ...(team ? { raid: raidNumberOf(event), team } : {}) };
     const posted = await this.prisma.signupAssignment.findMany({
-      where: { eventId: event.id, messageId: { not: null }, ...(team ? { team } : {}) },
+      where: { ...which, messageId: { not: null } },
       select: { id: true, messageId: true },
     });
     for (const assignment of posted) {
       await this.events.deleteQuietly(event.channelId, assignment.messageId as string);
     }
     await this.prisma.signupAssignment.updateMany({
-      where: { eventId: event.id, ...(team ? { team } : {}) },
+      where: which,
       data: { messageId: null },
     });
     this.realtime.publish(event.guildId, 'signup');
@@ -964,9 +997,9 @@ export class SignupAssignmentsService {
     return assignment;
   }
 
-  private async anyPosted(eventId: string, team: number): Promise<boolean> {
+  private async anyPosted(event: EventRow, team: number): Promise<boolean> {
     const count = await this.prisma.signupAssignment.count({
-      where: { eventId, team, messageId: { not: null } },
+      where: { eventId: event.id, raid: raidNumberOf(event), team, messageId: { not: null } },
     });
     return count > 0;
   }
@@ -1040,11 +1073,12 @@ export class SignupAssignmentsService {
       }),
       this.events.loadById(event.id),
     ]);
+    const seen = (now && findRaid(now, assignment.raid)) ?? event;
     const message = renderAssignmentMessage(
       { ...assignment, lines: readLines(assignment.lines) },
       (now?.entries ?? []).map(toEntryView),
-      // Its team, in a split event ("## Totems · Team 2").
-      { number: assignment.team, count: teamCount(now ?? event) },
+      // Its team, in a split event, and its raid, on one with several ("## Totems · Team 2").
+      { number: assignment.team, count: teamCount(seen), raid: seen.raidName },
       // The raid markers as the guild's own emojis, in front of a sentence's subject.
       await this.markerText(event.guildId),
     );

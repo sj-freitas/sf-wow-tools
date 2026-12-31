@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { DiscordMarkdown } from '../DiscordMarkdown';
 import {
@@ -17,6 +17,7 @@ import { showToast } from '../toast';
 import type { Guild } from '../types';
 import { useConfirm } from '../useConfirm';
 import { AssignmentsTab } from './AssignmentsTab';
+import { eventOfRaid } from './eventRaids';
 import { ROLE_NAME, STATUS_LABELS, errorText, formatEventTime, zoneLabel } from './labels';
 import { EventFormPage } from './EventFormPage';
 import { MissingTab } from './MissingTab';
@@ -53,8 +54,14 @@ export function EventPage({ guild }: { guild: Guild }) {
   const [busy, setBusy] = useState(false);
   const { confirm, dialog } = useConfirm();
   const [drawer, setDrawer] = useState<DrawerTarget | null>(null);
-  // The team shown in the raid setup and the assignments, when the event is split into teams.
+  // The raid shown in the raid setup and the assignments, when the event has several, and its team,
+  // when that raid is split into teams.
+  const [raid, setRaid] = useState(1);
   const [team, setTeam] = useState(1);
+  const showRaid = (next: number) => {
+    setRaid(next);
+    setTeam(1);
+  };
 
   const load = useCallback(
     () =>
@@ -70,6 +77,19 @@ export function EventPage({ guild }: { guild: Guild }) {
     void load();
   }, [load]);
   useEffect(() => subscribeEvents('signup', () => void load()), [load]);
+
+  // What the tabs get: an archived event as if nobody could change anything, so every edit control
+  // stays hidden (the API refuses changes to archived events too).
+  const shown = useMemo<SignupEvent | null>(
+    () =>
+      event?.archivedAt
+        ? { ...event, permissions: { canManage: false, canOrganize: false, isOfficer: false } }
+        : event,
+    [event],
+  );
+  // The setup and the assignments get it as the raid shown sees it. Worked out once per event
+  // loaded: the setup starts over from the saved places whenever its people change.
+  const inRaid = useMemo(() => shown && eventOfRaid(shown, raid), [shown, raid]);
 
   const requested = (params.get('tab') ?? 'signups') as Tab;
   // Archived events are read-only: nothing to organise.
@@ -98,7 +118,7 @@ export function EventPage({ guild }: { guild: Guild }) {
       .finally(() => setBusy(false));
   };
 
-  if (!event) {
+  if (!event || !shown || !inRaid) {
     return error ? (
       <div className="card-body">
         <p className="status-error">{error}</p>
@@ -112,13 +132,8 @@ export function EventPage({ guild }: { guild: Guild }) {
   }
 
   const archived = event.archivedAt !== null;
-  // What the tabs get: an archived event as if nobody could change anything, so every edit
-  // control stays hidden (the API refuses changes to archived events too).
-  const shown: SignupEvent = archived
-    ? { ...event, permissions: { canManage: false, canOrganize: false, isOfficer: false } }
-    : event;
   // A team removed meanwhile (here or by someone else): the last one left.
-  const shownTeam = Math.min(team, Math.max(1, event.teams.length));
+  const shownTeam = Math.min(team, Math.max(1, inRaid.teams.length));
 
   const localZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const lockLabel =
@@ -233,16 +248,21 @@ export function EventPage({ guild }: { guild: Guild }) {
               guild={guild}
               serverTimezone={event.serverTimezone}
               eventId={event.id}
+              raidsNow={event.raids}
               onSaved={() => void load()}
               actions={manageButtons}
             />
           </>
         ) : (
           <>
-            {event.location && (
-              <p className="signup-when">
-                <PinIcon /> {event.location}
-              </p>
+            {/* Each of its raids on a line of its own, in the order they are run in. */}
+            {event.raids.map(
+              ({ raid: number, location }) =>
+                location && (
+                  <p key={number} className="signup-when">
+                    <PinIcon /> {location}
+                  </p>
+                ),
             )}
             <p className="signup-when">
               <CalendarIcon /> {formatEventTime(event.startsAt, event.timezone)}{' '}
@@ -424,8 +444,10 @@ export function EventPage({ guild }: { guild: Guild }) {
       )}
       {tab === 'setup' && organize && (
         <SetupEditor
+          key={inRaid.raid}
           guild={guild}
-          event={shown}
+          event={inRaid}
+          onRaid={showRaid}
           team={shownTeam}
           onTeam={setTeam}
           onChanged={load}
@@ -434,7 +456,8 @@ export function EventPage({ guild }: { guild: Guild }) {
       {tab === 'assignments' && event.layout.hasAssignments && (
         <AssignmentsTab
           guild={guild}
-          event={shown}
+          event={inRaid}
+          onRaid={showRaid}
           team={shownTeam}
           onTeam={setTeam}
           onChanged={load}

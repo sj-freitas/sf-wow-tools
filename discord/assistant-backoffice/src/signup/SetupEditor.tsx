@@ -37,12 +37,14 @@ import { AddonExportDialog } from './AddonExportDialog';
 import { PallyPowerDrawer } from './PallyPowerDrawer';
 import { blessingsOf, isPaladin, type Blessings } from './blessings';
 import { planBlessings } from './blessingPlan';
-import { describeRaidAssignments, describeTotems, raidOf, splitsBySides } from './raids.ts';
+import { assignmentsOf, gameRaidOf, type RaidEvent } from './eventRaids';
+import { describeRaidAssignments, describeTotems, splitsBySides } from './raids.ts';
 import { useGames } from '../game';
 import { describePick, pickRaid, type Candidate } from './raidComposition.ts';
 import { arrangeGroups, arrangeSides, describeArrangement, describeSides } from './raidGroups.ts';
 import { GROUP_ORDER, RAID_GROUP_RULES } from './raidGroupRules.ts';
 import { RoleSwitchDialog } from './RoleSwitchDialog';
+import { RaidTabs } from './RaidTabs';
 import { TeamTabs } from './TeamTabs';
 import {
   MAX_TEAMS,
@@ -56,7 +58,6 @@ import {
   setEntryRole,
   type Entry,
   type Placement,
-  type SignupEvent,
 } from './signupApi';
 import { Select } from '../Select';
 
@@ -78,9 +79,9 @@ const placesOf = (entries: Entry[]): Places =>
 
 /** Each team's leader or master looter (team 1's leader is never null), by team. */
 type TeamRoles = Record<number, string | null>;
-const leadersOf = (event: SignupEvent): TeamRoles =>
+const leadersOf = (event: RaidEvent): TeamRoles =>
   Object.fromEntries(event.teams.map((t) => [t.team, t.leaderDiscordUserId]));
-const lootersOf = (event: SignupEvent): TeamRoles =>
+const lootersOf = (event: RaidEvent): TeamRoles =>
   Object.fromEntries(event.teams.map((t) => [t.team, t.masterLooterDiscordUserId]));
 
 const ROLE_ORDER = ROLE_CATEGORIES.map((category) => category.role);
@@ -115,16 +116,21 @@ const benchOrder = (a: Entry, b: Entry) =>
  * A raid can be split into teams ("Split this event"): `team` is the one shown, each with its own
  * groups, raid roles, Pally Power, setup post and assignments. The sign-ups and the bench are
  * shared, and someone in one team's groups is in no other's.
+ *
+ * An event with several raids has a setup for each (eventRaids.ts): `event` is as the one shown
+ * sees it, and each gets its own editor (`key`). Someone can be in the groups of all of them.
  */
 export function SetupEditor({
   guild,
   event,
+  onRaid,
   team,
   onTeam,
   onChanged,
 }: {
   guild: Guild;
-  event: SignupEvent;
+  event: RaidEvent;
+  onRaid: (raid: number) => void;
   team: number;
   onTeam: (team: number) => void;
   onChanged: () => Promise<unknown>;
@@ -413,7 +419,7 @@ export function SetupEditor({
       const joining = pick.chosen.map((id) => rosterById.get(id)!);
       // A raid that splits by group (Onyxia's sides) gets as many of each role in the odd groups
       // as in the even.
-      const splits = splitsBySides(raidOf(games, guild.gameVersion, event.location, event.title));
+      const splits = splitsBySides(gameRaidOf(games, guild.gameVersion, event));
       const members = [...before, ...joining].map((entry) => ({
         id: entry.id,
         characterClass: entry.characterClass,
@@ -466,6 +472,7 @@ export function SetupEditor({
             role: entry.role,
           })),
           replaceEdited,
+          raid: event.raid,
           team,
         });
         let raidResult = await runRaidAssignments(guild.id, event.id, raidInput(false));
@@ -526,6 +533,7 @@ export function SetupEditor({
     return saveSetup(
       guild.id,
       event.id,
+      event.raid,
       placements(),
       !event.layout.hasRaidRoles
         ? undefined
@@ -559,11 +567,22 @@ export function SetupEditor({
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `save` reads this render's state
   }, [version]);
-  // What is on screen, saved or not: the team shown, its groups, roles and assignments.
+  // Another raid's setup takes this one's place, so what is on screen is saved first.
+  const changeRaid = (next: number) => {
+    if (!dirty) return onRaid(next);
+    setSaving(true);
+    save()
+      .then(() => onRaid(next))
+      .catch(failed)
+      .finally(() => setSaving(false));
+  };
+  // Which of the event's setups this is, where it has more: "Barrow Deeps", "Barrow Deeps Team 2".
+  const whose = [event.raidName, split ? teamLabel(team) : ''].filter(Boolean);
+  // What is on screen, saved or not: the raid and team shown, its groups, roles and assignments.
   const exportForAddon = () =>
     setExported(
       toAddonSetup({
-        title: split ? `${event.title} · ${teamLabel(team)}` : event.title,
+        title: [event.title, ...whose].join(' · '),
         when: formatEventTime(event.startsAt, event.timezone),
         startsAt: event.startsAt,
         invitesAt: event.invitesAt,
@@ -578,9 +597,7 @@ export function SetupEditor({
         masterLooterDiscordUserId: masterLooter,
         assistEntryIds: assistIds,
         blessings: teamBlessings,
-        assignments: event.layout.hasAssignments
-          ? event.assignments.filter((assignment) => assignment.team === team)
-          : [],
+        assignments: event.layout.hasAssignments ? assignmentsOf(event, team) : [],
       }),
     );
   const changeRoles = (update: () => void) => {
@@ -740,7 +757,7 @@ export function SetupEditor({
   const addTeamNow = () =>
     run(async () => {
       if (dirty) await save();
-      const { team: added } = await addTeam(guild.id, event.id);
+      const { team: added } = await addTeam(guild.id, event.id, event.raid);
       onTeam(added);
     });
   // Only the last team goes, once what is on screen is saved (its places would be saved after).
@@ -755,7 +772,7 @@ export function SetupEditor({
         ok &&
         run(async () => {
           const removed = team;
-          await removeTeam(guild.id, event.id, removed);
+          await removeTeam(guild.id, event.id, event.raid, removed);
           // Its players are on the bench now, before the reload says so.
           setPlaces((current) =>
             Object.fromEntries(Object.entries(current).filter(([, p]) => p.team !== removed)),
@@ -853,7 +870,8 @@ export function SetupEditor({
           onClose={() => setPallyPower(false)}
         />
       )}
-      {/* A split event's teams, and adding or removing one. */}
+      <RaidTabs event={event} onRaid={changeRaid} />
+      {/* A split raid's teams, and adding or removing one. */}
       {split && (
         <TeamTabs count={teamCount} team={team} onTeam={onTeam}>
           {canSplit && teamCount < MAX_TEAMS && (
@@ -942,7 +960,7 @@ export function SetupEditor({
               onClick={addTeamNow}
               title={splitTitle}
             >
-              Split this event
+              {event.raidName ? 'Split this raid' : 'Split this event'}
             </button>
           )}
           {/* No Save button: what's on screen saves by itself (see `version`). */}
@@ -961,9 +979,11 @@ export function SetupEditor({
                 (rule, i) => `(${i + 1}) ${rule.why}`,
               ).join(
                 ' ',
-              )} It numbers the groups by what most of each is: ${GROUP_ORDER.map((side) => side.label).join(', then ')}. For a raid that splits by group (Onyxia: odd groups left, even right), it first shares the people between the odd and the even groups, as many tanks, healers, melee and ranged on each side, then sorts and numbers each side's groups the same way. Last, it sets Pally Power from the groups and writes which shaman drops which raid totem as the Totems assignment, replacing the one it wrote before. When the event's location names a raid (Hyjal, Barrow Deeps, Onyxia), it also writes that raid's assignments, one per boss: who removes which debuff, who interrupts, who does a job, which groups stand where. Autosort asks before replacing any of them edited by hand. If someone with one of those jobs signs off, someone of the same role comes in from the bench and they are written again by themselves.`}
+              )} It numbers the groups by what most of each is: ${GROUP_ORDER.map((side) => side.label).join(', then ')}. For a raid that splits by group (Onyxia: odd groups left, even right), it first shares the people between the odd and the even groups, as many tanks, healers, melee and ranged on each side, then sorts and numbers each side's groups the same way. Last, it sets Pally Power from the groups and writes which shaman drops which raid totem as the Totems assignment, replacing the one it wrote before. When the location names a raid (Hyjal, Barrow Deeps, Onyxia), it also writes that raid's assignments, one per boss: who removes which debuff, who interrupts, who does a job, which groups stand where. Autosort asks before replacing any of them edited by hand. If someone with one of those jobs signs off, someone of the same role comes in from the bench and they are written again by themselves.`}
             {canSplit &&
-              ' Split this event to run more than one raid from these sign-ups: each team has its own groups, leader, Pally Power, setup post and assignments, and Autosort sorts the team shown. The teams share the bench, and someone in one team’s groups can’t be in another’s.'}
+              ' Split it to run the raid more than once from these sign-ups: each team has its own groups, leader, Pally Power, setup post and assignments, and Autosort sorts the team shown. The teams share the bench, and someone in one team’s groups can’t be in another’s.'}
+            {event.raids.length > 1 &&
+              ' Each of the event’s raids has its own setup, and the same people can be in all of them.'}
           </Help>
         </div>
       </div>
@@ -1129,8 +1149,8 @@ export function SetupEditor({
       <div className="task-card">
         <strong>In Discord</strong>
         <p className="muted">
-          {split
-            ? `Each team’s ${event.layout.setupTitle.toLowerCase()} list is posted as its own message (“${teamLabel(team)}” in its title), replying to the event’s post.`
+          {whose.length
+            ? `Each ${split ? 'team' : 'raid'}’s ${event.layout.setupTitle.toLowerCase()} list is posted as its own message (“${whose.join(' · ')}” in its title), replying to the event’s post.`
             : `The ${event.layout.setupTitle.toLowerCase()} list is posted as its own message, replying to the event’s post.`}
           {shown.setupPostUrl && (
             <>
@@ -1174,6 +1194,7 @@ export function SetupEditor({
                   mention,
                   // A members event's bench is who wasn't invited: never listed.
                   bench: event.layout.usesCharacters && showBench,
+                  raid: event.raid,
                   team,
                 });
               })
@@ -1181,8 +1202,8 @@ export function SetupEditor({
           >
             {shown.setupPostUrl
               ? 'Update the post'
-              : split
-                ? `Post ${teamLabel(team)}’s list`
+              : whose.length
+                ? `Post ${whose.join(' ')}’s list`
                 : `Post the ${event.layout.setupTitle.toLowerCase()} list`}
           </button>
           {shown.setupPostUrl && (
@@ -1192,13 +1213,15 @@ export function SetupEditor({
               disabled={busy}
               onClick={() =>
                 void confirm({
-                  title: split
-                    ? `Remove ${teamLabel(team)}’s list from Discord?`
+                  title: whose.length
+                    ? `Remove ${whose.join(' ')}’s list from Discord?`
                     : `Remove the ${event.layout.setupTitle.toLowerCase()} list from Discord?`,
                   message: 'The message is deleted. It stays here and can be posted again.',
                   confirmLabel: 'Remove',
                   danger: true,
-                }).then((ok) => ok && run(() => removeSetupPost(guild.id, event.id, team)))
+                }).then(
+                  (ok) => ok && run(() => removeSetupPost(guild.id, event.id, event.raid, team)),
+                )
               }
             >
               Remove from Discord

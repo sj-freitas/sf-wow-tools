@@ -13,22 +13,21 @@ import { fetchAttributes } from '../api';
 import type { GuildAttribute } from '../types';
 import {
   EventCriteriaFields,
-  RaidSizeField,
   EventTextFields,
   type CriteriaValue,
   type EventText,
 } from './EventFields';
+import { newRaid, raidValuesOf, raidsInput, type RaidValue } from './eventRaids';
 import { errorText } from './labels';
-import { LootField } from './LootField';
+import { RaidsFields } from './RaidsFields';
 import { useLoot } from './useLoot';
 import {
   createEvent,
   fetchEvent,
   fetchSignupSettings,
   updateEvent,
-  type EventLoot,
+  type EventRaid,
   type SignupSettings,
-  type RaidSize,
 } from './signupApi';
 
 /**
@@ -40,6 +39,7 @@ export function EventFormPage({
   guild,
   serverTimezone,
   eventId: editedId,
+  raidsNow,
   onSaved,
   actions,
 }: {
@@ -47,6 +47,8 @@ export function EventFormPage({
   serverTimezone: string;
   /** Editing this event, inside its page: `onSaved` after each save. */
   eventId?: string;
+  /** Its raids as the page has them (kept up to date), for their teams and sheets. */
+  raidsNow?: EventRaid[];
   onSaved?: () => void;
   /** More buttons for the row of Save (the event's Lock and Archive). */
   actions?: ReactNode;
@@ -61,7 +63,6 @@ export function EventFormPage({
   const [text, setText] = useState<EventText>({
     kind: 'CHARACTERS',
     title: '',
-    location: '',
     description: '',
   });
   // Who may sign up (empty = anyone), and the guild's flags to choose from.
@@ -71,13 +72,10 @@ export function EventFormPage({
     excludedAttributeIds: [],
   });
   const [flags, setFlags] = useState<GuildAttribute[]>([]);
-  // How many people it is for: what the setup's Autosort fills the groups up to.
-  const [raidSize, setRaidSize] = useState<RaidSize>(40);
-  // "Soft-reserve": its Loot System (none by default), the guild's Loot Systems and raids, and the
-  // event's sheet when it has one.
-  const [lootPluginId, setLootPluginId] = useState<string | null>(null);
+  // Where it goes: one raid, or several that share the sign-ups, each with its own size, teams and
+  // Loot System (from the guild's, `useLoot`).
+  const [raids, setRaids] = useState<RaidValue[]>(() => [newRaid()]);
   const lootInfo = useLoot(guild.id);
-  const [loot, setLoot] = useState<EventLoot | null>(null);
   const [date, setDate] = useState('');
   const [time, setTime] = useState('20:00');
   // When raid invites start (optional): shown on the post, and GuildAssistant RaidSort's Auto-Invite uses it.
@@ -96,8 +94,7 @@ export function EventFormPage({
   const values = JSON.stringify([
     text,
     criteria,
-    raidSize,
-    lootPluginId,
+    raids,
     date,
     time,
     inviteTime,
@@ -132,7 +129,6 @@ export function EventFormPage({
         setText({
           kind: event.kind,
           title: event.title,
-          location: event.location,
           description: event.description,
         });
         setCriteria({
@@ -140,9 +136,7 @@ export function EventFormPage({
           allowedAttributeIds: event.criteria.allowedAttributeIds,
           excludedAttributeIds: event.criteria.excludedAttributeIds,
         });
-        setRaidSize(event.raidSize);
-        setLootPluginId(event.lootPluginId);
-        setLoot(event.loot);
+        setRaids(raidValuesOf(event.raids));
         setDate(event.local.date);
         setTime(event.local.time);
         setInviteTime(event.inviteTime ?? '');
@@ -178,7 +172,7 @@ export function EventFormPage({
     const form = {
       title: text.title,
       description: text.description,
-      location: text.location,
+      ...raidsInput(raids, text.kind === 'CHARACTERS'),
       date,
       time,
       timezone,
@@ -189,8 +183,6 @@ export function EventFormPage({
             minLevel: criteria.minLevel === '' ? ('' as const) : Number(criteria.minLevel),
             allowedAttributeIds: criteria.allowedAttributeIds,
             excludedAttributeIds: criteria.excludedAttributeIds,
-            raidSize,
-            lootPluginId,
           }
         : { minLevel: '' as const, allowedAttributeIds: [], excludedAttributeIds: [] }),
       ...(!editing && settings?.isOfficer && channel ? { channel: splitChannelKey(channel) } : {}),
@@ -201,10 +193,15 @@ export function EventFormPage({
       ? updateEvent(guild.id, eventId, form).then(() => eventId)
       : createEvent(guild.id, form).then((created) => created.id);
     saved
-      .then((id) => {
+      .then(async (id) => {
         if (!onSaved) return navigate(guildPath(guild, `signup/${id}`));
-        setSaving(false);
         setSavedValues(values);
+        // A raid just added has a number now: without it, saving again would add it once more.
+        if (raids.some((raid) => raid.raid === undefined)) {
+          setRaids(raidValuesOf((await fetchEvent(guild.id, id)).raids));
+          setBaseline(true);
+        }
+        setSaving(false);
         onSaved();
       })
       .catch((err: unknown) => {
@@ -225,27 +222,21 @@ export function EventFormPage({
       {!embedded && <h3>{editing ? 'Edit event' : 'New event'}</h3>}
       <div className="form-grid">
         <EventTextFields value={text} onChange={setText} showKind={!editing} />
-        <RaidSizeField
-          value={raidSize}
-          onChange={setRaidSize}
+        <RaidsFields
+          guild={guild}
+          value={raids}
+          onChange={setRaids}
           usesCharacters={text.kind === 'CHARACTERS'}
+          title={text.title}
+          lootInfo={lootInfo}
+          timezone={serverTimezone}
+          saved={raidsNow}
         />
         <EventCriteriaFields
           value={criteria}
           onChange={setCriteria}
           flags={flags}
           usesCharacters={text.kind === 'CHARACTERS'}
-        />
-        <LootField
-          guild={guild}
-          info={lootInfo}
-          value={lootPluginId}
-          onChange={setLootPluginId}
-          usesCharacters={text.kind === 'CHARACTERS'}
-          location={text.location}
-          title={text.title}
-          loot={loot}
-          timezone={serverTimezone}
         />
         <label className="field">
           Date

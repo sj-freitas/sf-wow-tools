@@ -55,13 +55,24 @@ import {
   type SignupViewer,
 } from './signup-rules';
 import { discordPostIdOf, SignupUserEventsService } from './signup-user-events.service';
+import { eventOfRaid, FIRST_RAID, raidNumberOf } from './raids';
 import { teamCount } from './teams';
+
+/**
+ * The event as the raid a body or query names sees it (`raid`: 2, or "2"; its first, or only one,
+ * when left out): its groups, teams and assignments are that one's (`raids.ts`). Throws when the
+ * event has no such raid.
+ */
+function inRaid(event: EventRow, value: unknown): EventRow {
+  const left = value === undefined || value === null || value === '';
+  return eventOfRaid(event, left ? FIRST_RAID : Number(value));
+}
 
 /**
  * A team's number from a body or query (`team`: 2, or "2"): one of the event's teams, team 1 when
  * left out. Throws when it is none of them.
  */
-function teamOf(event: { teams?: readonly unknown[] }, value: unknown): number {
+function teamOf(event: Parameters<typeof teamCount>[0], value: unknown): number {
   if (value === undefined || value === null || value === '') return 1;
   const team = typeof value === 'string' ? Number(value) : value;
   if (typeof team !== 'number' || !Number.isInteger(team) || team < 1 || team > teamCount(event)) {
@@ -450,7 +461,8 @@ export class SignupController {
    * null for the bench), slot (0-4, or null) }]. The raid roles and `blessings` (the Pally Power
    * config) are saved with it when sent: `leaderDiscordUserId` and `masterLooterDiscordUserId`
    * are team 1's, `teams` ([{ team, leaderDiscordUserId, masterLooterDiscordUserId }]) the later
-   * teams'.
+   * teams'. All of it is one raid's (`raid`, 1 unless the event has several), but assist, which is
+   * the sign-up's.
    */
   @Put('events/:eventId/setup')
   @HttpCode(HttpStatus.NO_CONTENT)
@@ -460,7 +472,8 @@ export class SignupController {
     @Param('eventId') eventId: string,
     @Body() body: Body,
   ): Promise<void> {
-    const { event } = await this.eventContext(req, guildId, eventId, 'organize');
+    const { event: loaded } = await this.eventContext(req, guildId, eventId, 'organize');
+    const event = inRaid(loaded, body.raid);
     if (!Array.isArray(body.placements)) throw new BadRequestException('No setup was sent.');
     const placements = placementsOf(body);
     // Raid roles, each optional: `leaderDiscordUserId` / `masterLooterDiscordUserId` (null clears
@@ -501,7 +514,8 @@ export class SignupController {
   }
 
   /**
-   * Posts a team's setup (`team`, 1 unless the event is split; when posted, updates it).
+   * Posts a team's setup (`team`, 1 unless the event is split, of `raid`, 1 unless it has several;
+   * when posted, updates it).
    * `mention`: ping the players in its groups; `bench`: list the bench too, never pinged.
    */
   @Post('events/:eventId/setup/post')
@@ -512,17 +526,19 @@ export class SignupController {
     @Param('eventId') eventId: string,
     @Body() body: Body,
   ): Promise<void> {
-    const { event } = await this.eventContext(req, guildId, eventId, 'organize');
+    const { event: loaded } = await this.eventContext(req, guildId, eventId, 'organize');
+    const event = inRaid(loaded, body.raid);
     assertPosted(event);
     await this.events.postSetup(
       event.id,
       { mention: body.mention === true, bench: body.bench === true },
       teamOf(event, body.team),
+      raidNumberOf(event),
     );
     this.realtime.publish(guildId, 'signup');
   }
 
-  /** Deletes a team's setup post (`?team=`, 1 unless the event is split) from Discord. */
+  /** Deletes a team's setup post (`?team=` and `?raid=`, as posting it takes) from Discord. */
   @Delete('events/:eventId/setup/post')
   @HttpCode(HttpStatus.NO_CONTENT)
   async removeSetup(
@@ -530,32 +546,36 @@ export class SignupController {
     @Param('guildId') guildId: string,
     @Param('eventId') eventId: string,
     @Query('team') team?: string,
+    @Query('raid') raid?: string,
   ): Promise<void> {
-    const { event } = await this.eventContext(req, guildId, eventId, 'organize');
-    await this.events.removeSetup(event.id, teamOf(event, team));
+    const { event: loaded } = await this.eventContext(req, guildId, eventId, 'organize');
+    const event = inRaid(loaded, raid);
+    await this.events.removeSetup(event.id, teamOf(event, team), raidNumberOf(event));
     this.realtime.publish(guildId, 'signup');
   }
 
   /**
    * "Split this event": adds a team (two raids from the same sign-ups, sharing the bench), with
-   * its own groups, setup post and assignments. Returns its number.
+   * its own groups, setup post and assignments. `raid`: which raid's, on an event with several.
+   * Returns its number.
    */
   @Post('events/:eventId/teams')
   async addTeam(
     @Req() req: AuthenticatedRequest,
     @Param('guildId') guildId: string,
     @Param('eventId') eventId: string,
+    @Body() body?: Body,
   ): Promise<{ team: number }> {
     const { event } = await this.eventContext(req, guildId, eventId, 'organize');
     if (event.archivedAt)
       throw new BadRequestException('This event is archived. Restore it first.');
-    const team = await this.events.addTeam(event);
+    const team = await this.events.addTeam(inRaid(event, body?.raid));
     this.realtime.publish(guildId, 'signup');
     return { team };
   }
 
   /**
-   * Removes the last team: its players go back to the bench, its setup post and assignments are
+   * Removes the last team (of `?raid=`, on an event with several): its players go back to the bench, its setup post and assignments are
    * deleted (in Discord too).
    */
   @Delete('events/:eventId/teams/:team')
@@ -565,8 +585,10 @@ export class SignupController {
     @Param('guildId') guildId: string,
     @Param('eventId') eventId: string,
     @Param('team') team: string,
+    @Query('raid') raid?: string,
   ): Promise<void> {
-    const { event } = await this.eventContext(req, guildId, eventId, 'organize');
+    const { event: loaded } = await this.eventContext(req, guildId, eventId, 'organize');
+    const event = inRaid(loaded, raid);
     await this.events.removeTeam(event, teamOf(event, team));
     this.realtime.publish(guildId, 'signup');
   }
@@ -625,6 +647,7 @@ export class SignupController {
 
   // ---- assignments ----
 
+  /** `raid` and `team`: which raid's and team's it is, on an event with several. */
   @Post('events/:eventId/assignments')
   @HttpCode(HttpStatus.NO_CONTENT)
   async createAssignment(
@@ -633,7 +656,8 @@ export class SignupController {
     @Param('eventId') eventId: string,
     @Body() body: Body,
   ): Promise<void> {
-    const { event } = await this.eventContext(req, guildId, eventId, 'organize');
+    const { event: loaded } = await this.eventContext(req, guildId, eventId, 'organize');
+    const event = inRaid(loaded, body.raid);
     assertHasAssignments(event);
     await this.assignments.create(event, this.assignments.parseInput(event, body));
   }
@@ -665,7 +689,8 @@ export class SignupController {
     @Param('key') key: string,
     @Body() body: Body,
   ): Promise<void> {
-    const { event } = await this.eventContext(req, guildId, eventId, 'organize');
+    const { event: loaded } = await this.eventContext(req, guildId, eventId, 'organize');
+    const event = inRaid(loaded, body.raid);
     assertHasAssignments(event);
     if (!isOwnedAssignmentKey(key)) throw new BadRequestException('Unknown assignment.');
     await this.assignments.saveOwned(event, key, this.assignments.parseInput(event, body));
@@ -676,7 +701,7 @@ export class SignupController {
    * name) names (`src/game/<version>/raids/`) on `placements`, the groups as Autosort arranged
    * them ([{ entryId, team, group, slot, role? }], as the setup takes them, with the role a switch
    * just gave them; maybe not saved yet), and writes each boss's as an assignment it owns, for
-   * `team` (1 unless the event is split). `replaceEdited`: overwrite those edited by hand too
+   * `team` of `raid` (each 1 unless the event has several). `replaceEdited`: overwrite those edited by hand too
    * (else they are kept and named in the answer).
    */
   @Post('events/:eventId/raid-assignments')
@@ -686,7 +711,8 @@ export class SignupController {
     @Param('eventId') eventId: string,
     @Body() body: Body,
   ): Promise<RaidAssignmentsDto> {
-    const { guild, event } = await this.eventContext(req, guildId, eventId, 'organize');
+    const { guild, event: loaded } = await this.eventContext(req, guildId, eventId, 'organize');
+    const event = inRaid(loaded, body.raid);
     assertHasAssignments(event);
     if (!Array.isArray(body.placements)) throw new BadRequestException('No groups were sent.');
     const placements = placementsOf(body).map((place, i) => {
@@ -790,8 +816,8 @@ export class SignupController {
   }
 
   /**
-   * `fromEventId`, `assignmentIds`: copies those assignments of that event here, for `team` (1
-   * unless the event is split).
+   * `fromEventId`, `assignmentIds`: copies those assignments of that event here, for `team` of
+   * `raid` (each 1 unless the event has several).
    */
   @Post('events/:eventId/assignment-copies')
   async copyAssignments(
@@ -800,7 +826,8 @@ export class SignupController {
     @Param('eventId') eventId: string,
     @Body() body: Body,
   ): Promise<{ copied: number; dropped: number }> {
-    const { event } = await this.eventContext(req, guildId, eventId, 'organize');
+    const { event: loaded } = await this.eventContext(req, guildId, eventId, 'organize');
+    const event = inRaid(loaded, body.raid);
     assertHasAssignments(event);
     const ids = Array.isArray(body.assignmentIds)
       ? (body.assignmentIds as unknown[]).filter((id): id is string => typeof id === 'string')
@@ -814,8 +841,8 @@ export class SignupController {
   }
 
   /**
-   * Posts every assignment that isn't in Discord: one team's (`team`) in a split event, all when
-   * left out.
+   * Posts every assignment that isn't in Discord: one team's (`team`, of `raid`) in a split event,
+   * all when left out.
    */
   @Post('events/:eventId/assignment-posts')
   @HttpCode(HttpStatus.NO_CONTENT)
@@ -828,15 +855,16 @@ export class SignupController {
     const { event } = await this.eventContext(req, guildId, eventId, 'organize');
     assertPosted(event);
     assertHasAssignments(event);
+    const seen = inRaid(event, body?.raid);
     await this.assignments.postAll(
-      event,
-      body?.team === undefined ? undefined : teamOf(event, body.team),
+      seen,
+      body?.team === undefined ? undefined : teamOf(seen, body.team),
     );
   }
 
   /**
-   * Deletes every assignment message from Discord (one team's with `?team=`); the assignments
-   * stay.
+   * Deletes every assignment message from Discord (one team's with `?team=`, of `?raid=`); the
+   * assignments stay.
    */
   @Delete('events/:eventId/assignment-posts')
   @HttpCode(HttpStatus.NO_CONTENT)
@@ -845,8 +873,10 @@ export class SignupController {
     @Param('guildId') guildId: string,
     @Param('eventId') eventId: string,
     @Query('team') team?: string,
+    @Query('raid') raid?: string,
   ): Promise<void> {
-    const { event } = await this.eventContext(req, guildId, eventId, 'organize');
+    const { event: loaded } = await this.eventContext(req, guildId, eventId, 'organize');
+    const event = inRaid(loaded, raid);
     await this.assignments.removeMessages(
       event,
       team === undefined ? undefined : teamOf(event, team),

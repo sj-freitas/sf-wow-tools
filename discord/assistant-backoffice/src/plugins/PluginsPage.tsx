@@ -21,6 +21,7 @@ import {
   type LootSystemConfig,
   type Plugin,
   type PluginKindInfo,
+  usesLootSystem,
 } from './pluginsApi';
 import { WEEKDAYS } from './scheduleValue';
 import { HoneypotLog, HoneypotStatus } from './HoneypotPlugin';
@@ -136,7 +137,7 @@ export function PluginsPage({ guild, timezone }: Props) {
           }
         : plugin.kind === 'LOOT_SYSTEM'
           ? {
-              summary: lootSummary(plugin.config, plugins ?? []),
+              summary: lootSummary(plugin.id, plugin.config, plugins ?? []),
               runNow: '',
               runNowDanger: false,
               remove: 'its sheets stay on softres.it and its reminders stay posted',
@@ -576,11 +577,11 @@ const liveStatus = (plugin: Plugin): string =>
       ? `Last answer failed: ${plugin.lastError ?? 'unknown error'}`
       : 'Listening: it answers within seconds of a question.');
 
-/** A Loot System's line: its soft-reserves and the Recurring Events whose events use it. */
-function lootSummary(config: LootSystemConfig, plugins: Plugin[]): string {
+/** A Loot System's line: its soft-reserves and the Recurring Events whose raids use it. */
+function lootSummary(lootPluginId: string, config: LootSystemConfig, plugins: Plugin[]): string {
   const reserves = `${config.softReserves} soft-reserve${config.softReserves === 1 ? '' : 's'} on softres.it`;
   const names = plugins
-    .filter((plugin) => config.recurringEventIds.includes(plugin.id))
+    .filter((plugin) => usesLootSystem(plugin, lootPluginId))
     .map((plugin) => plugin.name);
   return names.length > 0
     ? `${reserves} for ${names.join(', ')}`

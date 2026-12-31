@@ -148,8 +148,13 @@ model SignupEvent {
   lootReminderContent       String?            @map("loot_reminder_content")
   lootReminderFinal         Boolean            @default(false) @map("loot_reminder_final")
   // The setup's fields above (setupMessageId to masterLooterDiscordUserId) are team 1's. An event
-  // split into teams ("Split this event") has a row here for each team after the first.
+  // split into teams ("Split this event") has a row here for each team after the first, of any of
+  // its raids.
   teams                     SignupTeam[]
+  // The place, raid size, loot and setup above are the event's first raid's. An event that runs
+  // more than one (Onyxia with everyone, then Barrow Deeps in two teams) has a row here for each
+  // raid after the first (src/signup/raids.ts).
+  raids                     SignupRaid[]
   entries                   SignupEntry[]
   contacts                  SignupContact[]
   assignments               SignupAssignment[]
@@ -203,6 +208,7 @@ model SignupLootSheet {
   closedShown     Boolean          @default(false) @map("closed_shown")
   error           String?
   events          SignupEvent[]
+  raids           SignupRaid[]
   createdAt       DateTime         @default(now()) @map("created_at")
   updatedAt       DateTime         @updatedAt @map("updated_at")
 
@@ -221,7 +227,9 @@ model SignupTeam {
   id                        String      @id @default(uuid()) @db.Uuid
   eventId                   String      @map("event_id") @db.Uuid
   event                     SignupEvent @relation(fields: [eventId], references: [id], onDelete: Cascade)
-  // 2, 3, …: the teams are numbered without gaps (only the last one can be removed).
+  // Which of the event's raids it is a team of (1: its first, or only one).
+  raid                      Int         @default(1)
+  // 2, 3, …: a raid's teams are numbered without gaps (only the last one can be removed).
   number                    Int
   setupMessageId            String?     @map("setup_message_id")
   setupMentions             Boolean     @default(false) @map("setup_mentions")
@@ -231,35 +239,89 @@ model SignupTeam {
   masterLooterDiscordUserId String?     @map("master_looter_discord_user_id")
   createdAt                 DateTime    @default(now()) @map("created_at")
 
-  @@unique([eventId, number])
+  @@unique([eventId, raid, number])
   @@map("signup_teams")
+}
+
+// A raid after the first, on an event that runs more than one with the same sign-ups: Onyxia with
+// everyone, then Barrow Deeps in two teams (src/signup/raids.ts). It mirrors the event's own
+// fields, which are its first raid's: where it is, how many people it is for, whose soft-reserves
+// it uses, and its team 1's setup post and raid roles (later teams: SignupTeam with its number in
+// `raid`). Someone can be in the groups of every raid, once in each: where they are in this one is
+// in `places`, as the first raid's is on their sign-up.
+model SignupRaid {
+  id                        String            @id @default(uuid()) @db.Uuid
+  eventId                   String            @map("event_id") @db.Uuid
+  event                     SignupEvent       @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  // 2, 3, …: the order they are run in. A removed one's number isn't filled by the others.
+  number                    Int
+  // Never empty: it is what tells the event's raids apart.
+  location                  String
+  raidSize                  Int               @default(40) @map("raid_size")
+  lootPluginId              String?           @map("loot_plugin_id") @db.Uuid
+  lootSheetId               String?           @map("loot_sheet_id") @db.Uuid
+  lootSheet                 SignupLootSheet?  @relation(fields: [lootSheetId], references: [id], onDelete: SetNull)
+  lootReminderMessageId     String?           @map("loot_reminder_message_id")
+  lootReminderContent       String?           @map("loot_reminder_content")
+  lootReminderFinal         Boolean           @default(false) @map("loot_reminder_final")
+  setupMessageId            String?           @map("setup_message_id")
+  setupMentions             Boolean           @default(false) @map("setup_mentions")
+  setupShowsBench           Boolean           @default(false) @map("setup_shows_bench")
+  // Null: whoever leads the event's first raid.
+  leaderDiscordUserId       String?           @map("leader_discord_user_id")
+  masterLooterDiscordUserId String?           @map("master_looter_discord_user_id")
+  blessings                 Json?
+  places                    SignupRaidPlace[]
+  createdAt                 DateTime          @default(now()) @map("created_at")
+
+  @@unique([eventId, number])
+  @@index([lootPluginId])
+  @@map("signup_raids")
+}
+
+// Where someone is in the groups of a raid after the event's first (the first's is on their
+// SignupEntry: groupNumber, groupSlot, team). No row: that raid's bench.
+model SignupRaidPlace {
+  raidId      String      @map("raid_id") @db.Uuid
+  raid        SignupRaid  @relation(fields: [raidId], references: [id], onDelete: Cascade)
+  entryId     String      @map("entry_id") @db.Uuid
+  entry       SignupEntry @relation(fields: [entryId], references: [id], onDelete: Cascade)
+  team        Int         @default(1)
+  groupNumber Int         @map("group_number")
+  groupSlot   Int         @map("group_slot")
+
+  @@id([raidId, entryId])
+  @@index([entryId])
+  @@map("signup_raid_places")
 }
 
 // One Discord user's answer to an event: at most one per user (and so one character).
 model SignupEntry {
-  id            String       @id @default(uuid()) @db.Uuid
-  eventId       String       @map("event_id") @db.Uuid
-  event         SignupEvent  @relation(fields: [eventId], references: [id], onDelete: Cascade)
-  discordUserId String       @map("discord_user_id")
+  id            String            @id @default(uuid()) @db.Uuid
+  eventId       String            @map("event_id") @db.Uuid
+  event         SignupEvent       @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  discordUserId String            @map("discord_user_id")
   // Their name when they signed up, for lists that don't load the player.
-  discordName   String       @map("discord_name")
+  discordName   String            @map("discord_name")
   // Null only for someone who said they are absent without picking a character.
-  characterId   String?      @map("character_id") @db.Uuid
-  character     Character?   @relation(fields: [characterId], references: [id], onDelete: Cascade)
+  characterId   String?           @map("character_id") @db.Uuid
+  character     Character?        @relation(fields: [characterId], references: [id], onDelete: Cascade)
   role          Role?
   status        SignupStatus
   // Late and Tentative: what they told the organisers.
-  note          String       @default("")
+  note          String            @default("")
   // The raid setup: group 1..(raid size / 5) and place 0-4 in it; null = the bench, which every
-  // team of a split event shares.
-  groupNumber   Int?         @map("group_number")
-  groupSlot     Int?         @map("group_slot")
+  // team of a split event shares. On an event with several raids this is the first one's; the
+  // others' are in `places`.
+  groupNumber   Int?              @map("group_number")
+  groupSlot     Int?              @map("group_slot")
   // Whose groups those are when the event is split into teams: 1, 2, … (1 on the bench).
-  team          Int          @default(1)
+  team          Int               @default(1)
   // Has raid assist (shown in the setup). Set for Officers when they sign up; organisers change it.
-  assist        Boolean      @default(false)
-  createdAt     DateTime     @default(now()) @map("created_at")
-  updatedAt     DateTime     @updatedAt @map("updated_at")
+  assist        Boolean           @default(false)
+  places        SignupRaidPlace[]
+  createdAt     DateTime          @default(now()) @map("created_at")
+  updatedAt     DateTime          @updatedAt @map("updated_at")
 
   @@unique([eventId, discordUserId])
   @@index([characterId])
@@ -291,6 +353,8 @@ model SignupAssignment {
   scope          SignupAssignmentScope
   // The raid or boss it is for (free text until plugins define them); empty for GLOBAL.
   scopeLabel     String                @default("") @map("scope_label")
+  // Which of the event's raids it is for (1: its first, or only one).
+  raid           Int                   @default(1)
   // The team it is for, when the event is split into teams (1 otherwise): each team runs its own
   // raid, so Autosort writes each team's Totems and boss assignments.
   team           Int                   @default(1)

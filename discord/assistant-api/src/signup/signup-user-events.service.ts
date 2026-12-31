@@ -4,11 +4,12 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import type { Prisma, SignupStatus } from '@prisma/client';
+import type { Prisma, SignupAssignment, SignupStatus } from '@prisma/client';
 import { DateTime } from 'luxon';
 import { formatCharacterName } from '../characters/character-name';
+import type { RaidConfig } from '../game/game-config';
 import { getGame } from '../game/games';
-import { bossHasMap, strategiesOf, raidOf } from '../game/raid-scripts/raid-assignments';
+import { bossHasMap, strategiesOf } from '../game/raid-scripts/raid-assignments';
 import { timezoneOfRegion } from '../config/regions';
 import { PrismaService } from '../database/prisma.service';
 import { RealtimeService } from '../realtime/realtime.service';
@@ -41,6 +42,16 @@ import {
   type SignupViewer,
 } from './signup-rules';
 import { localParts, parseEventStart, parseInviteTime, resolveTimezone } from './signup-time';
+import {
+  eventOfRaid,
+  FIRST_RAID,
+  gameRaidOf,
+  parseRaids,
+  parseTeams,
+  raidLabel,
+  raidNumbers,
+  raidsOf,
+} from './raids';
 import { teamsOf } from './teams';
 import { eventLootView } from './loot/loot-view';
 
@@ -49,6 +60,22 @@ const lootDto = (event: Parameters<typeof eventLootView>[0]) => {
   const loot = eventLootView(event);
   return loot ? { ...loot, closesAt: loot.closesAt.toISOString() } : null;
 };
+
+/**
+ * Every team of the event (of the raid it is seen as), in order (one unless it is split,
+ * teams.ts): its setup post and raid roles. A later team's leader is null until someone is picked.
+ */
+const teamDtos = (event: EventRow) =>
+  teamsOf(event).map((team) => ({
+    team: team.number,
+    setupPostUrl: team.setupMessageId
+      ? messageUrl(event.serverId, event.channelId, team.setupMessageId)
+      : null,
+    setupMentions: team.setupMentions,
+    setupShowsBench: team.setupShowsBench,
+    leaderDiscordUserId: team.leaderDiscordUserId,
+    masterLooterDiscordUserId: team.masterLooterDiscordUserId,
+  }));
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -168,7 +195,10 @@ export class SignupUserEventsService {
       where,
       orderBy,
       take,
-      include: { entries: { select: { status: true, discordUserId: true } } },
+      include: {
+        entries: { select: { status: true, discordUserId: true } },
+        raids: { select: { number: true, location: true } },
+      },
     });
     return events.map((event) => {
       const counts: Record<SignupStatus, number> = {
@@ -189,7 +219,13 @@ export class SignupUserEventsService {
         discordPostId: event.discordPostId,
         // May delete it (the archived list's Delete button).
         canManage: canManageEvent(viewer, event),
-        location: event.location,
+        // Of an event with several raids, every one's ("Onyxia's Lair + Barrow Deeps").
+        location:
+          event.raids.length > 0
+            ? raidNumbers(event)
+                .map((number) => raidLabel(event, number))
+                .join(' + ')
+            : event.location,
         kind: event.kind,
         createdByName: event.createdByName,
         counts,
@@ -251,8 +287,12 @@ export class SignupUserEventsService {
     ]);
     const mine = event.entries.find((entry) => entry.discordUserId === user.discordId);
     const serverTime = timezoneOfRegion(guild.region);
+    // Each of its raids (one unless it has several, raids.ts), as that one sees the event.
+    const raids = raidsOf(event);
     // Which bosses have a picture Autosort can draw: those assignments offer Redraw.
-    const raid = raidOf(getGame(guild.gameVersion)?.raids, event.location, event.title);
+    const gameRaids = new Map(
+      raids.map((raid) => [raid.raid, gameRaidOf(getGame(guild.gameVersion)?.raids, raid)]),
+    );
     return {
       id: event.id,
       kind: event.kind,
@@ -310,20 +350,37 @@ export class SignupUserEventsService {
       // Raid roles: the leader (its creator unless changed) and the master looter (or null).
       leaderDiscordUserId: event.leaderDiscordUserId ?? event.createdByDiscordId,
       masterLooterDiscordUserId: event.masterLooterDiscordUserId,
-      // Every team, in order (one unless the event is split, teams.ts): its setup post and raid
-      // roles. The ones above are team 1's. A later team's leader is null until someone is picked.
-      teams: teamsOf(event).map((team) => ({
-        team: team.number,
-        setupPostUrl: team.setupMessageId
-          ? messageUrl(event.serverId, event.channelId, team.setupMessageId)
-          : null,
-        setupMentions: team.setupMentions,
-        setupShowsBench: team.setupShowsBench,
-        leaderDiscordUserId: team.leaderDiscordUserId,
-        masterLooterDiscordUserId: team.masterLooterDiscordUserId,
-      })),
+      // Its teams' setup posts and raid roles. The ones above are team 1's.
+      teams: teamDtos(event),
       // The setup's Pally Power config, by sign-up (signup-blessings.ts); {} when it has none.
       blessings: storedBlessings(event.blessings, new Set(event.entries.map((entry) => entry.id))),
+      // Every raid it has, in the order they are run in: one unless it has several. The place, size,
+      // loot, teams, Pally Power and sign-ups' places above are the first one's; here are each
+      // one's own. `name`: what it is called ('' when it is the only one).
+      raids: raids.map((raid) => ({
+        raid: raid.raid,
+        name: raid.raidName,
+        location: raid.location,
+        raidSize: raid.raidSize,
+        layout: layoutOf(raid),
+        lootPluginId: raid.lootPluginId,
+        loot: lootDto(raid),
+        teams: teamDtos(raid),
+        blessings: storedBlessings(raid.blessings, new Set(raid.entries.map((entry) => entry.id))),
+        // Who is in its groups; everyone else is on its bench.
+        places: raid.entries.flatMap((entry) =>
+          entry.groupNumber === null
+            ? []
+            : [
+                {
+                  entryId: entry.id,
+                  team: entry.team,
+                  group: entry.groupNumber,
+                  slot: entry.groupSlot,
+                },
+              ],
+        ),
+      })),
       permissions: {
         canManage: canManageEvent(viewer, event),
         canOrganize: organizer,
@@ -341,6 +398,8 @@ export class SignupUserEventsService {
       myCharacters,
       assignments: assignments.map((assignment) => ({
         id: assignment.id,
+        // Which of the event's raids it is for; 1 when it has one.
+        raid: assignment.raid,
         // The team it is for, in a split event; 1 otherwise.
         team: assignment.team,
         scope: assignment.scope,
@@ -353,16 +412,11 @@ export class SignupUserEventsService {
         imageIds: assignment.images.map((image) => image.id),
         // Whether the fight's map can be drawn again from this assignment's own lines.
         canRedrawMap:
-          raid !== null &&
-          assignment.scope === 'BOSS' &&
-          bossHasMap(raid, assignment.scopeLabel, assignment.strategy),
+          assignment.scope === 'BOSS' && bossHasMapIn(gameRaids.get(assignment.raid), assignment),
         // The ways its boss can be fought and the one it is written for, when there is a choice
         // (the Council of Thorns with four tanks or with three); empty for every other
         // assignment.
-        strategies:
-          raid !== null && assignment.scope === 'BOSS'
-            ? strategiesOf(raid, assignment.scopeLabel)
-            : [],
+        strategies: strategiesIn(gameRaids.get(assignment.raid), assignment),
         strategy: assignment.strategy,
         postUrl: assignment.messageId
           ? messageUrl(event.serverId, event.channelId, assignment.messageId)
@@ -377,7 +431,8 @@ export class SignupUserEventsService {
    * Saves one team's setup (team 1 unless the event is split) without posting anything:
    * `groups[i]` is group i + 1, its sign-up ids in place order, and everyone else who was in that
    * team goes to the bench; the other teams stay as they are (someone moved from one is taken out
-   * of it). The raid roles stay as they are. Officers and the event's owner, as on the website.
+   * of it). On an event with several raids it is `raid`'s, and the other raids stay as they are.
+   * The raid roles stay as they are. Officers and the event's owner, as on the website.
    * Saving edits a setup already posted in Discord, so that is refused unless `updatePosted` is set.
    */
   async saveSetup(
@@ -387,10 +442,11 @@ export class SignupUserEventsService {
     groups: readonly (readonly string[])[],
     updatePosted = false,
     team = 1,
+    raid = FIRST_RAID,
   ) {
     const { viewer } = await this.context(user, guildId);
     if (!UUID.test(eventId)) throw new BadRequestException('Unknown event.');
-    const event = await this.events.load(guildId, eventId);
+    const event = eventOfRaid(await this.events.load(guildId, eventId), raid);
     if (event.archivedAt)
       throw new BadRequestException('This event is archived. Restore it first.');
     if (!canOrganizeEvent(viewer, event)) {
@@ -435,6 +491,7 @@ export class SignupUserEventsService {
     };
     const placed = new Set([...others, ...placements].map((placement) => placement.entryId));
     return {
+      raid,
       team,
       groups: groups.map((ids, index) => ({ group: index + 1, names: ids.map(nameOf) })),
       bench: event.entries
@@ -449,7 +506,8 @@ export class SignupUserEventsService {
   /**
    * Date, time and timezone (`ST` for server time) from the form, plus name, description, the
    * sign-up criteria (`minLevel`, `allowedAttributeIds` and `excludedAttributeIds`, checked
-   * against the guild's flags) and the raid size (`raidSize`).
+   * against the guild's flags), the raid size (`raidSize`), the number of `teams` it starts with
+   * (only read when creating) and the raids after the first (`raids`, see `parseRaids`).
    */
   async eventInput(guild: SignupGuild, body: EventBody): Promise<EventInput> {
     const zone = resolveTimezone(
@@ -494,6 +552,10 @@ export class SignupUserEventsService {
     // `raidSize`: 5, 10, 20 or 40; left out, 40 when creating and unchanged when editing.
     const raidSize = parseRaidSize(body.raidSize);
     if (typeof raidSize === 'string') throw new BadRequestException(raidSize);
+    const teams = parseTeams(body.teams);
+    if (typeof teams === 'string') throw new BadRequestException(teams);
+    const raids = parseRaids(body.raids);
+    if (typeof raids === 'string') throw new BadRequestException(raids);
     // `lootPluginId`: a Loot System plugin's id, or null for none; left out, none when creating
     // and unchanged when editing. Checked against the guild's plugins when saved.
     const lootPluginId = body.lootPluginId;
@@ -509,6 +571,8 @@ export class SignupUserEventsService {
       invitesAt,
       criteria,
       raidSize,
+      teams,
+      raids,
       lootPluginId,
       title: typeof body.title === 'string' ? body.title : '',
       description: typeof body.description === 'string' ? body.description : '',
@@ -518,6 +582,14 @@ export class SignupUserEventsService {
     };
   }
 }
+
+type BossAssignment = Pick<SignupAssignment, 'scope' | 'scopeLabel' | 'strategy'>;
+
+const bossHasMapIn = (raid: RaidConfig | null | undefined, assignment: BossAssignment): boolean =>
+  !!raid && bossHasMap(raid, assignment.scopeLabel, assignment.strategy);
+
+const strategiesIn = (raid: RaidConfig | null | undefined, assignment: BossAssignment): string[] =>
+  raid && assignment.scope === 'BOSS' ? strategiesOf(raid, assignment.scopeLabel) : [];
 
 /** A sign-up's character against the criteria; null for one without a character (Absent). */
 const entryReason = (criteria: Criteria, entry: EntryRow): string | null =>

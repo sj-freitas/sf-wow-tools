@@ -1,12 +1,12 @@
 import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import type { SignupLootSheet } from '@prisma/client';
+import type { SignupLootSheet, SignupRaid } from '@prisma/client';
 import { timezoneOfRegion } from '../../config/regions';
 import { PrismaService } from '../../database/prisma.service';
 import { DiscordBotService } from '../../discord/discord-bot.service';
 import { isDiscordError, UNKNOWN_MESSAGE } from '../../discord/discord-errors';
 import { getGame } from '../../game/games';
-import { raidOf } from '../../game/raid-scripts/raid-assignments';
+import { gameRaidOf } from '../raids';
 import { GUILD_SELECT, SignupEventsService, type SignupGuild } from '../signup-events.service';
 import {
   hasReserved,
@@ -85,6 +85,29 @@ interface LootGroup extends LootGroupConfig {
   name: string;
 }
 
+/** What a sheet and its reminder are for: a raid of an event. */
+interface LootRaid {
+  eventId: string;
+  /** Its `SignupRaid`, for one after the event's first; null for the first, the event itself. */
+  raidId: string | null;
+}
+
+/** The loot fields a raid has, wherever it keeps them: its event's row or its own. */
+type LootFields = Partial<
+  Pick<
+    SignupRaid,
+    'lootSheetId' | 'lootReminderMessageId' | 'lootReminderContent' | 'lootReminderFinal'
+  >
+>;
+
+/** Each raid of an event as loaded: the event itself, then each `SignupRaid`, with their `T`. */
+const lootRaidsOf = <E extends { id: string }, R extends { id: string }>(
+  event: E & { raids?: readonly R[] },
+): (LootRaid & { row: E | R })[] => [
+  { eventId: event.id, raidId: null, row: event },
+  ...(event.raids ?? []).map((raid) => ({ eventId: event.id, raidId: raid.id, row: raid })),
+];
+
 /**
  * The loot system (Loot System plugins, each a group of soft-reserves with its own settings):
  * what the website's forms read, and the worker's part, each minute for every guild with a Loot
@@ -98,6 +121,9 @@ interface LootGroup extends LootGroupConfig {
  * 3. once a sheet closes, shows it on its events' posts;
  * 4. `remindMinutes` before each event, replies to its sign-up post mentioning who still has to
  *    reserve, and keeps that reply up to date as they do, until the sheet closes.
+ *
+ * On an event with several raids (`raids.ts`), each raid that uses a Loot System has its own sheet
+ * and its own reminder. All of them close before the event starts: that is the only time it has.
  *
  * What it does is logged as the runs of the plugin it does it for.
  */
@@ -245,18 +271,33 @@ export class LootService {
         where: { id: { in: ids } },
         data: { linkText },
       });
-      for (const { id } of await this.prisma.signupEvent.findMany({
-        where: { lootSheetId: { in: ids }, archivedAt: null },
-        select: { id: true },
-      })) {
-        touched.add(id);
-      }
+      await this.touchEventsOf(ids, touched);
+    }
+  }
+
+  /** The events not archived that show any of these sheets, on any of their raids. */
+  private async touchEventsOf(sheetIds: string[], touched: Set<string>): Promise<void> {
+    const shown = { lootSheetId: { in: sheetIds } };
+    for (const { id } of await this.prisma.signupEvent.findMany({
+      where: { archivedAt: null, OR: [shown, { raids: { some: shown } }] },
+      select: { id: true },
+    })) {
+      touched.add(id);
+    }
+  }
+
+  /** Changes a raid's loot fields: the event's own for its first raid, its row's for the others. */
+  private async save({ eventId, raidId }: LootRaid, data: LootFields): Promise<void> {
+    if (raidId === null) {
+      await this.prisma.signupEvent.update({ where: { id: eventId }, data });
+    } else {
+      await this.prisma.signupRaid.update({ where: { id: raidId }, data });
     }
   }
 
   /**
-   * Step 1: each upcoming event that uses a Loot System gets that plugin's sheet for its raid's
-   * lockout (the region's weekly reset).
+   * Step 1: each raid of the upcoming events that uses a Loot System gets that plugin's sheet for
+   * its lockout (the region's weekly reset).
    */
   private async linkEvents(
     guild: SignupGuild,
@@ -267,14 +308,15 @@ export class LootService {
     touched: Set<string>,
   ): Promise<void> {
     const raids = getGame(guild.gameVersion)?.raids;
+    const uses = { lootPluginId: { in: [...groups.keys()] } };
     const events = await this.prisma.signupEvent.findMany({
       where: {
         guildId: guild.id,
-        lootPluginId: { in: [...groups.keys()] },
         kind: 'CHARACTERS',
         archivedAt: null,
         publishAt: null,
         startsAt: { gt: now },
+        OR: [uses, { raids: { some: uses } }],
       },
       select: {
         id: true,
@@ -283,26 +325,35 @@ export class LootService {
         startsAt: true,
         lootPluginId: true,
         lootSheet: true,
+        raids: {
+          select: { id: true, number: true, location: true, lootPluginId: true, lootSheet: true },
+          orderBy: { number: 'asc' },
+        },
       },
       orderBy: { startsAt: 'asc' },
     });
-    for (const event of events) {
-      const group = groups.get(event.lootPluginId!)!;
-      const raid = raidOf(raids, event.location, event.title);
+    const lootRaids = events.flatMap((event) =>
+      lootRaidsOf(event).map((lootRaid) => ({ ...lootRaid, event })),
+    );
+    for (const { event, row, ...lootRaid } of lootRaids) {
+      const group = groups.get(row.lootPluginId ?? '');
+      if (!group) continue;
+      const raid = gameRaidOf(raids, {
+        title: event.title,
+        location: row.location,
+        raids: event.raids,
+      });
       if (!raid || !lootSystemRaids(group.lootSystem, guild.gameVersion).includes(raid.name)) {
         // Not a raid its loot system has (any more): a sheet still open stops showing on it.
-        if (event.lootSheet && !event.lootSheet.closedShown) {
-          await this.prisma.signupEvent.update({
-            where: { id: event.id },
-            data: { lootSheetId: null },
-          });
+        if (row.lootSheet && !row.lootSheet.closedShown) {
+          await this.save(lootRaid, { lootSheetId: null });
           touched.add(event.id);
         }
         continue;
       }
       const lockoutStartsAt = lockoutStartOf(event.startsAt, reset.weekday, reset.time, zone);
       const closesAt = new Date(event.startsAt.getTime() - group.closeMinutes * MINUTE);
-      let sheet = event.lootSheet;
+      let sheet = row.lootSheet;
       if (
         !sheet ||
         sheet.pluginId !== group.id ||
@@ -329,10 +380,7 @@ export class LootService {
           },
           update: {},
         });
-        await this.prisma.signupEvent.update({
-          where: { id: event.id },
-          data: { lootSheetId: sheet.id },
-        });
+        await this.save(lootRaid, { lootSheetId: sheet.id });
         touched.add(event.id);
       }
       // A raid of the lockout earlier than the sheet's closing time: it closes before that one.
@@ -350,12 +398,7 @@ export class LootService {
   ): Promise<void> {
     const started = Date.now();
     await this.prisma.signupLootSheet.update({ where: { id: sheet.id }, data: { closesAt } });
-    for (const { id } of await this.prisma.signupEvent.findMany({
-      where: { lootSheetId: sheet.id },
-      select: { id: true },
-    })) {
-      touched.add(id);
-    }
+    await this.touchEventsOf([sheet.id], touched);
     if (!sheet.externalId || !sheet.adminToken) return;
     try {
       await this.softres.setCloseTime(sheet.externalId, sheet.adminToken, closesAt);
@@ -385,7 +428,6 @@ export class LootService {
         externalId: null,
         closesAt: { gt: now },
       },
-      include: { events: { select: { id: true } } },
     });
     for (const sheet of pending) {
       if (sheet.error && sheet.updatedAt.getTime() > now.getTime() - RETRY_MS) continue;
@@ -408,7 +450,7 @@ export class LootService {
           data: { externalId: made.id, adminToken: made.adminToken, error: null },
         });
         if (count === 0) continue;
-        for (const event of sheet.events) touched.add(event.id);
+        await this.touchEventsOf([sheet.id], touched);
         await this.log(
           sheet.pluginId,
           started,
@@ -448,7 +490,6 @@ export class LootService {
         closedShown: false,
         closesAt: { lte: now },
       },
-      include: { events: { select: { id: true } } },
     });
     for (const sheet of closing) {
       // Claimed by flipping the flag, so two workers never both do it.
@@ -457,7 +498,7 @@ export class LootService {
         data: { closedShown: true },
       });
       if (count === 0 || !sheet.externalId) continue;
-      for (const event of sheet.events) touched.add(event.id);
+      await this.touchEventsOf([sheet.id], touched);
       await this.log(
         sheet.pluginId,
         Date.now(),
@@ -469,23 +510,32 @@ export class LootService {
   /**
    * Step 4: the reminder replying to each event's sign-up post, from `remindMinutes` before it
    * until its sheet closes: posted once (mentioning who hasn't reserved), then edited as people
-   * reserve (edits never ping), and a last time when the sheet closes.
+   * reserve (edits never ping), and a last time when the sheet closes. One per raid with a sheet,
+   * on an event with several.
    */
   private async remind(guildId: string, groups: Map<string, LootGroup>, now: Date): Promise<void> {
+    // The raids whose reminder is still to post or to keep up to date.
+    const open = {
+      lootPluginId: { in: [...groups.keys()] },
+      lootReminderFinal: false,
+      lootSheet: { externalId: { not: null } },
+    };
     const events = await this.prisma.signupEvent.findMany({
       where: {
         guildId,
-        lootPluginId: { in: [...groups.keys()] },
         archivedAt: null,
         messageId: { not: null },
-        lootReminderFinal: false,
-        lootSheet: { externalId: { not: null } },
-        OR: [{ lootReminderMessageId: { not: null } }, { startsAt: { gt: now } }],
+        OR: [open, { raids: { some: open } }],
       },
       include: {
         lootSheet: true,
+        raids: {
+          include: { lootSheet: true, places: { select: { entryId: true, groupNumber: true } } },
+          orderBy: { number: 'asc' },
+        },
         entries: {
           select: {
+            id: true,
             discordUserId: true,
             status: true,
             groupNumber: true,
@@ -497,15 +547,25 @@ export class LootService {
     });
     // Each sheet is read once per pass.
     const reserves = new Map<string, Promise<SoftresReserve[] | null>>();
-    for (const event of events) {
-      const sheet = event.lootSheet!;
+    // Two raids of an event with the same sheet (the same place twice): one reminder.
+    const reminded = new Set<string>();
+    const lootRaids = events.flatMap((event) =>
+      lootRaidsOf(event).map((lootRaid) => ({ ...lootRaid, event })),
+    );
+    for (const { event, row, ...lootRaid } of lootRaids) {
+      const sheet = row.lootSheet;
+      if (row.lootReminderFinal || !sheet?.externalId || !groups.has(row.lootPluginId ?? '')) {
+        continue;
+      }
+      if (reminded.has(`${event.id}:${sheet.id}`)) continue;
+      reminded.add(`${event.id}:${sheet.id}`);
       const closed = sheet.closedShown || sheet.closesAt <= now;
       const group = groups.get(sheet.pluginId);
-      if (!event.lootReminderMessageId) {
-        if (closed || !group) continue;
+      if (!row.lootReminderMessageId) {
+        if (closed || !group || event.startsAt <= now) continue;
         if (now.getTime() < event.startsAt.getTime() - group.remindMinutes * MINUTE) continue;
       }
-      const externalId = sheet.externalId!;
+      const externalId = sheet.externalId;
       if (!reserves.has(externalId)) {
         reserves.set(
           externalId,
@@ -521,9 +581,15 @@ export class LootService {
       const reserved = await reserves.get(externalId);
       // softres.it didn't answer: try again next minute (a closed sheet keeps its last text).
       if (!reserved) continue;
+      // Who is in this raid's groups: on the sign-up for the first one, in its places for another.
+      const places =
+        'places' in row
+          ? new Map(row.places.map((place) => [place.entryId, place.groupNumber]))
+          : null;
       const people = event.entries.filter((entry) =>
         mustReserve({
           ...entry,
+          groupNumber: places ? (places.get(entry.id) ?? null) : entry.groupNumber,
           characterName: entry.character
             ? `${entry.character.firstName} ${entry.character.lastName}`.trim()
             : null,
@@ -556,47 +622,45 @@ export class LootService {
         closed,
         missing,
       });
-      if (!event.lootReminderMessageId) {
-        await this.postReminder(event, content, missing.length, sheet.pluginId);
-      } else if (content !== event.lootReminderContent) {
+      if (!row.lootReminderMessageId) {
+        await this.postReminder(event, lootRaid, content, missing.length, sheet.pluginId);
+      } else if (content !== row.lootReminderContent) {
         try {
-          await this.discord.editRichMessage(event.channelId, event.lootReminderMessageId, {
+          await this.discord.editRichMessage(event.channelId, row.lootReminderMessageId, {
             content,
           });
-          await this.prisma.signupEvent.update({
-            where: { id: event.id },
-            data: { lootReminderContent: content },
-          });
+          await this.save(lootRaid, { lootReminderContent: content });
         } catch (error) {
           if (!isDiscordError(error, UNKNOWN_MESSAGE)) throw error;
           // Deleted in Discord: it isn't posted again.
-          await this.prisma.signupEvent.update({
-            where: { id: event.id },
-            data: { lootReminderFinal: true },
-          });
+          await this.save(lootRaid, { lootReminderFinal: true });
           continue;
         }
       }
-      if (closed) {
-        await this.prisma.signupEvent.update({
-          where: { id: event.id },
-          data: { lootReminderFinal: true },
-        });
-      }
+      if (closed) await this.save(lootRaid, { lootReminderFinal: true });
     }
   }
 
   private async postReminder(
-    event: { id: string; title: string; channelId: string; messageId: string | null },
+    event: { title: string; channelId: string; messageId: string | null },
+    lootRaid: LootRaid,
     content: string,
     missing: number,
     pluginId: string,
   ): Promise<void> {
     // Claimed first (an empty text), so two workers never both post it.
-    const { count } = await this.prisma.signupEvent.updateMany({
-      where: { id: event.id, lootReminderMessageId: null, lootReminderContent: null },
-      data: { lootReminderContent: '' },
-    });
+    const unclaimed = { lootReminderMessageId: null, lootReminderContent: null };
+    const claimed = { lootReminderContent: '' };
+    const { count } =
+      lootRaid.raidId === null
+        ? await this.prisma.signupEvent.updateMany({
+            where: { id: lootRaid.eventId, ...unclaimed },
+            data: claimed,
+          })
+        : await this.prisma.signupRaid.updateMany({
+            where: { id: lootRaid.raidId, ...unclaimed },
+            data: claimed,
+          });
     if (count === 0) return;
     const started = Date.now();
     try {
@@ -606,9 +670,9 @@ export class LootService {
         replyTo: event.messageId ?? undefined,
         suppressEmbeds: true,
       });
-      await this.prisma.signupEvent.update({
-        where: { id: event.id },
-        data: { lootReminderMessageId: messageId, lootReminderContent: content },
+      await this.save(lootRaid, {
+        lootReminderMessageId: messageId,
+        lootReminderContent: content,
       });
       await this.log(
         pluginId,
@@ -619,10 +683,7 @@ export class LootService {
       );
     } catch (error) {
       // Not posted: tried again next minute.
-      await this.prisma.signupEvent.update({
-        where: { id: event.id },
-        data: { lootReminderContent: null },
-      });
+      await this.save(lootRaid, { lootReminderContent: null });
       await this.log(
         pluginId,
         started,

@@ -4,18 +4,14 @@ import { FormStatus } from '../OneLine';
 import type { Guild } from '../types';
 import { scopeHeading } from './assignmentText';
 import { Drawer } from '../Drawer';
-import { errorText, formatEventTime } from './labels';
-import {
-  copyAssignments,
-  fetchAssignmentSources,
-  type AssignmentSource,
-  type SignupEvent,
-} from './signupApi';
+import { assignmentsOf, type RaidEvent } from './eventRaids';
+import { errorText, formatEventTime, teamLabel } from './labels';
+import { copyAssignments, fetchAssignmentSources, type AssignmentSource } from './signupApi';
 import { Select } from '../Select';
 
 /**
- * Copying assignments from another of the guild's events into `team` (1 unless the event is
- * split): pick the event, tick the assignments (all at first), copy. People are matched to this
+ * Copying assignments from another of the guild's events into the raid `event` is seen as, for
+ * `team` (1 unless it is split): pick the event, tick the assignments (all at first), copy. People are matched to this
  * event's sign-ups; anyone not signed up here is left out of the copies, and the result says how
  * many.
  */
@@ -27,7 +23,7 @@ export function CopyAssignmentsDrawer({
   onCopied,
 }: {
   guild: Guild;
-  event: SignupEvent;
+  event: RaidEvent;
   team: number;
   onClose: () => void;
   onCopied: (message: string) => void;
@@ -45,6 +41,10 @@ export function CopyAssignmentsDrawer({
   }, [guild.id, event.id]);
 
   const source = sources?.find((s) => s.id === sourceId);
+  // Whose the copies are, where there is more than one lot: "Barrow Deeps Team 2".
+  const whose = [event.raidName, event.teams.length > 1 ? teamLabel(team) : '']
+    .filter(Boolean)
+    .join(' ');
   const choose = (id: string) => {
     setSourceId(id);
     const chosen = sources?.find((s) => s.id === id);
@@ -62,7 +62,7 @@ export function CopyAssignmentsDrawer({
     if (!source) return;
     setBusy(true);
     setError(null);
-    copyAssignments(guild.id, event.id, source.id, [...picked], team)
+    copyAssignments(guild.id, event.id, source.id, [...picked], event.raid, team)
       .then(({ copied, dropped }) => {
         onCopied(
           `Copied ${copied} assignment${copied === 1 ? '' : 's'} from “${source.title}”.` +
@@ -124,9 +124,9 @@ export function CopyAssignmentsDrawer({
             <p className="muted">
               Copies go at the end, with their images. People are matched to this event’s sign-ups
               (same character, else same person); anyone not signed up here is left out.
-              {event.assignments.some((a) => a.team === team && a.postUrl) &&
-                (event.teams.length > 1
-                  ? ` Team ${team}’s assignments are in Discord, so the copies are posted too.`
+              {assignmentsOf(event, team).some((a) => a.postUrl) &&
+                (whose
+                  ? ` ${whose}’s assignments are in Discord, so the copies are posted too.`
                   : ' This event’s assignments are in Discord, so the copies are posted too.')}
             </p>
             <div className="form-actions">

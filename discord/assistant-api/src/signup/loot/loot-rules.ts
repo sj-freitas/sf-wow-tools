@@ -87,9 +87,11 @@ export const lockoutResetOf = (region: string): LockoutReset =>
   LOCKOUT_RESETS[isRegion(region) ? region : DEFAULT_REGION];
 
 /**
- * A Loot System plugin's config: a group of soft-reserves with its own settings and the Recurring
- * Event plugins whose events it covers (Sérgio, 2026-12-18: a main raid on Wednesday and Sunday,
- * an alt raid on Tuesday in the same instance, each with its own sheet).
+ * A Loot System plugin's config: a group of soft-reserves with its own settings (Sérgio,
+ * 2026-12-18: a main raid on Wednesday and Sunday, an alt raid on Tuesday in the same instance,
+ * each with its own sheet). Which raids use it is picked on each raid, of an event or of a
+ * Recurring Event (Sérgio, 2026-12-31: "different loot systems per raid"); it used to list the
+ * Recurring Events it covered (`recurringEventIds`, still in the config of one not saved since).
  */
 export interface LootGroupConfig {
   /** Which loot system (`LOOT_SYSTEMS`): only softres.it so far. */
@@ -105,8 +107,6 @@ export interface LootGroupConfig {
   closeMinutes: number;
   /** This many minutes before each raid, a reply to its post mentions who hasn't reserved. */
   remindMinutes: number;
-  /** Recurring Event plugins (ids): the events they post use this group. */
-  recurringEventIds: string[];
 }
 
 /** What a new Loot System starts with. */
@@ -116,7 +116,6 @@ export const DEFAULT_LOOT_GROUP: LootGroupConfig = {
   softReserves: 1,
   closeMinutes: 5,
   remindMinutes: 60,
-  recurringEventIds: [],
 };
 
 /** The text of a Loot System's link on the posts: its link text, or its name. */
@@ -138,9 +137,6 @@ export function lootGroupConfigOf(config: unknown): LootGroupConfig {
     softReserves: whole(value.softReserves, DEFAULT_LOOT_GROUP.softReserves),
     closeMinutes: whole(value.closeMinutes, DEFAULT_LOOT_GROUP.closeMinutes),
     remindMinutes: whole(value.remindMinutes, DEFAULT_LOOT_GROUP.remindMinutes),
-    recurringEventIds: Array.isArray(value.recurringEventIds)
-      ? value.recurringEventIds.filter((id): id is string => typeof id === 'string')
-      : [],
   };
 }
 

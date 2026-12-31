@@ -161,6 +161,8 @@ export interface AssignmentLine {
 
 export interface Assignment {
   id: string;
+  /** Which of the event's raids it is for; 1 when it has one. */
+  raid: number;
   /** The team it is for, when the event is split into teams; 1 otherwise. */
   team: number;
   scope: AssignmentScope;
@@ -254,6 +256,12 @@ export interface SignupEvent {
   teams: Team[];
   /** The setup's Pally Power config, by sign-up id; empty when it has none. */
   blessings: Blessings;
+  /**
+   * Every raid it has, in the order they are run in: one unless it has several (eventRaids.ts).
+   * The place, size, layout, loot, teams, Pally Power and sign-ups' places in this event are the
+   * first one's; `eventOfRaid` gives it as another sees it.
+   */
+  raids: EventRaid[];
   /** Manage: edit, lock, delete, anyone's sign-up. Organise: setup, assignments, reminders. */
   permissions: {
     canManage: boolean;
@@ -265,6 +273,23 @@ export interface SignupEvent {
   mine: Entry | null;
   myCharacters: CharacterOption[];
   assignments: Assignment[];
+}
+
+/** One of an event's raids (the API's raids.ts), with what is its own. */
+export interface EventRaid {
+  /** Its number: 1 is the first. */
+  raid: number;
+  /** What it is called, "Barrow Deeps"; '' when it is the event's only one. */
+  name: string;
+  location: string;
+  raidSize: RaidSize;
+  layout: EventLayout;
+  lootPluginId: string | null;
+  loot: EventLoot | null;
+  teams: Team[];
+  blessings: Blessings;
+  /** Who is in its groups; everyone else is on its bench. */
+  places: { entryId: string; team: number; group: number; slot: number | null }[];
 }
 
 export interface EventForm {
@@ -300,6 +325,20 @@ export interface EventForm {
   raidSize?: RaidSize;
   /** A Loot System plugin's id, or null for none; left out = none when creating, unchanged when editing. */
   lootPluginId?: string | null;
+  /** How many teams the (first) raid starts with, only when creating; left out = 1. */
+  teams?: number;
+  /**
+   * The raids after the first (whose place, size, teams and Loot System are the ones above): those
+   * the event has already by their `raid` number, new ones without. Left out = unchanged; one that
+   * is missing from the list is removed.
+   */
+  raids?: {
+    raid?: number;
+    location: string;
+    raidSize: RaidSize;
+    teams: number;
+    lootPluginId: string | null;
+  }[];
 }
 
 /** An event's soft-reserve sheet (the API's loot/loot-view.ts). */
@@ -318,8 +357,8 @@ export interface EventLoot {
 export type LootSystemId = 'SOFTRES';
 
 /**
- * A Loot System plugin (the API's loot/loot.service.ts): a group with its own loot system,
- * settings and the Recurring Events it covers. Events use one.
+ * A Loot System plugin (the API's loot/loot.service.ts): a group with its own loot system and
+ * settings. Each raid of an event uses one, or none.
  */
 export interface LootGroup {
   id: string;
@@ -335,8 +374,6 @@ export interface LootGroup {
   closeMinutes: number;
   /** This many minutes before each raid, a reply to its post mentions who hasn't reserved. */
   remindMinutes: number;
-  /** The Recurring Event plugins whose events use it. */
-  recurringEventIds: string[];
 }
 
 /** A loot system a Loot System can use, and the raids it has. */
@@ -423,7 +460,7 @@ export interface Placement {
 /** How many teams an event can be split into (the API's teams.ts). */
 export const MAX_TEAMS = 4;
 
-/** One team of an event (the API's teams.ts): team 1 unless it was split. */
+/** One team of a raid (the API's teams.ts): team 1 unless it was split. */
 export interface Team {
   team: number;
   setupPostUrl: string | null;
@@ -435,7 +472,8 @@ export interface Team {
 }
 
 export interface AssignmentInput {
-  /** The team it is for (kept as it is when editing). */
+  /** The raid and team it is for (kept as they are when editing). */
+  raid?: number;
   team?: number;
   scope: AssignmentScope;
   scopeLabel: string;
@@ -554,13 +592,15 @@ export interface RaidRoles {
   blessings?: Blessings;
 }
 
+/** Saves the setup of one of the event's raids (1 when it has one). */
 export const saveSetup = (
   guildId: string,
   eventId: string,
+  raid: number,
   placements: Placement[],
   /** Left out on members events, which have none. */
   roles?: RaidRoles,
-): Promise<void> => request('PUT', `${ev(guildId, eventId)}/setup`, { placements, ...roles });
+): Promise<void> => request('PUT', `${ev(guildId, eventId)}/setup`, { raid, placements, ...roles });
 
 /**
  * Posts a team's setup (or updates it): `mention` pings the players in its groups; `bench` lists
@@ -569,19 +609,31 @@ export const saveSetup = (
 export const postSetup = (
   guildId: string,
   eventId: string,
-  options: { mention: boolean; bench: boolean; team: number },
+  options: { mention: boolean; bench: boolean; raid: number; team: number },
 ): Promise<void> => request('POST', `${ev(guildId, eventId)}/setup/post`, options);
 
-export const removeSetupPost = (guildId: string, eventId: string, team: number): Promise<void> =>
-  request('DELETE', `${ev(guildId, eventId)}/setup/post?team=${team}`);
+export const removeSetupPost = (
+  guildId: string,
+  eventId: string,
+  raid: number,
+  team: number,
+): Promise<void> =>
+  request('DELETE', `${ev(guildId, eventId)}/setup/post?raid=${raid}&team=${team}`);
 
-/** "Split this event": adds a team, with its own groups, setup post and assignments. */
-export const addTeam = (guildId: string, eventId: string): Promise<{ team: number }> =>
-  request('POST', `${ev(guildId, eventId)}/teams`);
+/** "Split this event": adds a team to a raid, with its own groups, setup post and assignments. */
+export const addTeam = (
+  guildId: string,
+  eventId: string,
+  raid: number,
+): Promise<{ team: number }> => request('POST', `${ev(guildId, eventId)}/teams`, { raid });
 
-/** Removes the last team: its players back to the bench, its post and assignments deleted. */
-export const removeTeam = (guildId: string, eventId: string, team: number): Promise<void> =>
-  request('DELETE', `${ev(guildId, eventId)}/teams/${team}`);
+/** Removes a raid's last team: its players back to the bench, its post and assignments deleted. */
+export const removeTeam = (
+  guildId: string,
+  eventId: string,
+  raid: number,
+  team: number,
+): Promise<void> => request('DELETE', `${ev(guildId, eventId)}/teams/${team}?raid=${raid}`);
 
 export const fetchMissing = (guildId: string, eventId: string): Promise<Missing> =>
   request('GET', `${ev(guildId, eventId)}/missing`);
@@ -607,8 +659,8 @@ export interface RaidAssignmentsResult {
 }
 
 /**
- * The setup's Autosort's raid assignments: the API runs the scripts of the raid the event's
- * location names on `team`'s groups (with the roles just switched) and writes its Totems and one
+ * The setup's Autosort's raid assignments: the API runs the scripts of the raid its location
+ * names on `team`'s groups (with the roles just switched) and writes its Totems and one
  * assignment per boss, for that team. `replaceEdited`: those edited by hand too.
  */
 export const runRaidAssignments = (
@@ -617,6 +669,7 @@ export const runRaidAssignments = (
   input: {
     placements: (Placement & { role?: Role | null })[];
     replaceEdited: boolean;
+    raid: number;
     team: number;
   },
 ): Promise<RaidAssignmentsResult> =>
@@ -692,7 +745,7 @@ export const fetchAssignmentSources = (
 ): Promise<AssignmentSource[]> => request('GET', `${ev(guildId, eventId)}/assignment-sources`);
 
 /**
- * Copies them into `team`. `dropped`: people in the copied lines who aren't signed up here, so
+ * Copies them into a raid's `team`. `dropped`: people in the copied lines who aren't signed up here, so
  * were left out.
  */
 export const copyAssignments = (
@@ -700,24 +753,32 @@ export const copyAssignments = (
   eventId: string,
   fromEventId: string,
   assignmentIds: string[],
+  raid: number,
   team: number,
 ): Promise<{ copied: number; dropped: number }> =>
   request('POST', `${ev(guildId, eventId)}/assignment-copies`, {
     fromEventId,
     assignmentIds,
+    raid,
     team,
   });
 
 /** Posts a team's assignments that aren't in Discord. */
-export const postAssignments = (guildId: string, eventId: string, team: number): Promise<void> =>
-  request('POST', `${ev(guildId, eventId)}/assignment-posts`, { team });
+export const postAssignments = (
+  guildId: string,
+  eventId: string,
+  raid: number,
+  team: number,
+): Promise<void> => request('POST', `${ev(guildId, eventId)}/assignment-posts`, { raid, team });
 
 /** Deletes a team's assignment messages from Discord; the assignments stay. */
 export const removeAssignmentPosts = (
   guildId: string,
   eventId: string,
+  raid: number,
   team: number,
-): Promise<void> => request('DELETE', `${ev(guildId, eventId)}/assignment-posts?team=${team}`);
+): Promise<void> =>
+  request('DELETE', `${ev(guildId, eventId)}/assignment-posts?raid=${raid}&team=${team}`);
 
 export function uploadAssignmentImage(
   guildId: string,

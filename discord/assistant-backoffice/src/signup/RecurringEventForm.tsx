@@ -16,15 +16,14 @@ import { useChannels } from '../useChannels';
 import { TimezoneField } from '../TimezoneField';
 import { fetchAttributes } from '../api';
 import type { GuildAttribute } from '../types';
-import type { RaidSize } from './signupApi';
 import {
   EventCriteriaFields,
-  RaidSizeField,
   EventTextFields,
   type CriteriaValue,
   type EventText,
 } from './EventFields';
-import { LootField } from './LootField';
+import { newRaid, raidsInput, type RaidValue } from './eventRaids';
+import { RaidsFields } from './RaidsFields';
 import { useLoot } from './useLoot';
 import './signup.css';
 import { Select } from '../Select';
@@ -50,7 +49,6 @@ export function RecurringEventForm({
   const [text, setText] = useState<EventText>({
     kind: config?.kind ?? 'CHARACTERS',
     title: config?.title ?? '',
-    location: config?.location ?? '',
     description: config?.description ?? '',
   });
   // Who may sign up to each event it posts (empty = anyone), and the guild's flags to choose from.
@@ -60,13 +58,22 @@ export function RecurringEventForm({
     // Missing on a plugin saved before flags could be left out.
     excludedAttributeIds: config?.excludedAttributeIds ?? [],
   });
-  // How many people each event is for (a plugin saved before sizes: 40).
-  const [raidSize, setRaidSize] = useState<RaidSize>(config?.raidSize ?? 40);
-  // The Loot System that covers it (its events use that one's soft-reserves): set on that plugin.
+  // Where each event goes: one raid or several, each with its own size, teams and Loot System (a
+  // plugin saved before those: 40, one team, none).
+  const [raids, setRaids] = useState<RaidValue[]>(() =>
+    config
+      ? [
+          {
+            location: config.location,
+            raidSize: config.raidSize ?? 40,
+            teams: config.teams ?? 1,
+            lootPluginId: config.lootPluginId ?? null,
+          },
+          ...(config.raids ?? []),
+        ]
+      : [newRaid()],
+  );
   const lootInfo = useLoot(guild.id);
-  const lootPluginId =
-    lootInfo?.groups.find((group) => editing && group.recurringEventIds.includes(editing.id))?.id ??
-    null;
   const [flags, setFlags] = useState<GuildAttribute[]>([]);
   useEffect(() => {
     fetchAttributes(guild.id)
@@ -112,6 +119,7 @@ export function RecurringEventForm({
           serverId,
           channelId,
           ...text,
+          ...raidsInput(raids, text.kind === 'CHARACTERS'),
           weekday: eventWeekday,
           time: eventTime,
           inviteTime,
@@ -122,7 +130,6 @@ export function RecurringEventForm({
                 minLevel: criteria.minLevel === '' ? null : Number(criteria.minLevel),
                 allowedAttributeIds: criteria.allowedAttributeIds,
                 excludedAttributeIds: criteria.excludedAttributeIds,
-                raidSize,
               }
             : { minLevel: null, allowedAttributeIds: [], excludedAttributeIds: [] }),
         },
@@ -150,25 +157,20 @@ export function RecurringEventForm({
         <h4 className="tasks-section">The event</h4>
         <div className="form-grid">
           <EventTextFields value={text} onChange={setText} showKind />
-          <RaidSizeField
-            value={raidSize}
-            onChange={setRaidSize}
+          <RaidsFields
+            guild={guild}
+            value={raids}
+            onChange={setRaids}
             usesCharacters={text.kind === 'CHARACTERS'}
+            title={text.title}
+            lootInfo={lootInfo}
+            timezone={timezone}
           />
           <EventCriteriaFields
             value={criteria}
             onChange={setCriteria}
             flags={flags}
             usesCharacters={text.kind === 'CHARACTERS'}
-          />
-          <LootField
-            guild={guild}
-            info={lootInfo}
-            value={lootPluginId}
-            usesCharacters={text.kind === 'CHARACTERS'}
-            location={text.location}
-            title={text.title}
-            timezone={timezone}
           />
           <label className="field">
             Event day

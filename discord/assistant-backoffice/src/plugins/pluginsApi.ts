@@ -70,7 +70,29 @@ export interface RecurringEventConfig {
   excludedAttributeIds?: string[];
   /** How many people each event is for (5, 10, 20 or 40); missing on a plugin saved before sizes = 40. */
   raidSize?: 5 | 10 | 20 | 40;
+  /** How many teams each event is split into from the start; missing = 1. */
+  teams?: number;
+  /** The Loot System plugin its events use; null or missing = none. */
+  lootPluginId?: string | null;
+  /**
+   * The raids after the first, for a night with several (the API's raids.ts): the first one's
+   * place, size, teams and Loot System are the ones above. Missing = none.
+   */
+  raids?: {
+    location: string;
+    raidSize: 5 | 10 | 20 | 40;
+    teams: number;
+    lootPluginId: string | null;
+  }[];
 }
+
+/** Whether a plugin is a Recurring Event one of whose raids uses this Loot System. */
+export const usesLootSystem = (plugin: Plugin, lootPluginId: string): boolean =>
+  plugin.kind === 'RECURRING_EVENT' &&
+  [
+    plugin.config.lootPluginId,
+    ...(plugin.config.raids ?? []).map((raid) => raid.lootPluginId),
+  ].some((id) => id === lootPluginId);
 
 /** Professions List (professions' kind, its form is in ../professions): where it posts. */
 export interface ProfessionsPostConfig {
@@ -92,8 +114,8 @@ export interface ProfessionListenerConfig {
 
 /**
  * Loot System (event sign-ups' kind, its form is in ../signup): a group of raids with its own loot
- * system (soft-reserves on softres.it so far), settings, link text and the Recurring Event plugins
- * whose events use it.
+ * system (soft-reserves on softres.it so far), settings and link text. Each raid of an event, or of
+ * a Recurring Event, picks the one it uses.
  */
 export interface LootSystemConfig {
   /** Which loot system: only softres.it so far. */
@@ -106,8 +128,6 @@ export interface LootSystemConfig {
   closeMinutes: number;
   /** Minutes before each raid, 1-1440. */
   remindMinutes: number;
-  /** Recurring Event plugin ids. */
-  recurringEventIds: string[];
 }
 
 export interface PluginRun {

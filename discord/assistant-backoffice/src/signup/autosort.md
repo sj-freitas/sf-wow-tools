@@ -7,7 +7,8 @@ called the Magic wand at first, and only did step 2.
    or 40, in the event's form) says how many people, and so how many groups of 5 the setup has
    (4 for a 20-man). Whoever is already in them stays. In an event **split into teams**, it fills
    the team shown, and everything below is that team's: anyone in another team's groups is left
-   where they are and out of every step here. The
+   where they are and out of every step here. In an event with **several raids**, it is the raid
+   shown, with its own size, groups and bench: the other raids' groups don't count. The
    bench (shared by the teams) fills the places left with the tanks, healers and DPS that size wants, Officers first,
    then in the event's own pseudo-random order. Short of tanks or healers, it **asks** before
    switching anyone whose character also plays one (a dialog with a box ticked per switch:
@@ -20,8 +21,8 @@ called the Magic wand at first, and only did step 2.
    works it out (`assistant-api/src/game/raid-scripts/totems.md`), with step 5. It owns that one assignment (`pluginKey` "autosort-buffs"): running Autosort again
    rewrites it, never adds a second. If it was edited by hand since, Autosort asks before writing
    over it.
-5. **Writes the raid's assignments**, one per boss, when the event's location (or name) names one
-   of the version's raids: the API runs that raid's scripts on the new groups (who removes which
+5. **Writes the raid's assignments**, one per boss, when the raid's location names one of the
+   version's raids (in an event with one raid, its name can too): the API runs that raid's scripts on the new groups (who removes which
    debuff, who interrupts, who does a job, as the **forever-raid-bosses** skill says;
    `assistant-api/src/game/raid-scripts/README.md`). Owned the same way (`pluginKey`
    "raid/<raid>/<boss>"), and the same question before writing over any edited by hand. What a

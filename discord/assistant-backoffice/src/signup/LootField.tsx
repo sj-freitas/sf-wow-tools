@@ -12,24 +12,17 @@ function noteOf({
   value,
   raidName,
   usesCharacters,
-  readOnly,
 }: {
   info: LootInfo | null | undefined;
   value: string | null;
   raidName: string | null;
   usesCharacters: boolean;
-  readOnly: boolean;
 }): string {
   if (info === undefined) return '';
   if (info === null) return 'Couldn’t read the guild’s Loot Systems.';
   if (!usesCharacters) return 'Only for events people sign up to with characters.';
   if (info.groups.length === 0) return 'Add a Loot System on the Plugins tab to use soft-reserves.';
   const group = info.groups.find((g) => g.id === value);
-  if (readOnly) {
-    return group
-      ? `Set on the Loot System “${group.name}” (Plugins tab), which covers this Recurring Event.`
-      : 'No Loot System covers this Recurring Event: add it to one on the Plugins tab.';
-  }
   if (value === null) return 'No soft-reserves.';
   if (!group) return 'That Loot System is gone: pick another.';
   if (!raidName) return 'Name the raid in Location to use soft-reserves.';
@@ -42,13 +35,11 @@ function noteOf({
 }
 
 /**
- * **Soft-reserve**: the Loot System plugin whose soft-reserves the event uses, or none (each Loot
- * System is a group with its own sheets, settings and Recurring Events). On the event form it is
- * picked (none by default; an event a Recurring Event posts gets the one that covers it). On a
- * Recurring Event's form it is read-only (`onChange` left out): the Loot System says which
- * Recurring Events it covers. Always shown, locked while it can't apply (a members event, no Loot
- * System yet), with one line under it saying what it will do, so typing the location or loading
- * moves nothing.
+ * **Soft-reserve**: the Loot System plugin whose soft-reserves a raid uses, or none (each Loot
+ * System is a group with its own sheets and settings). Picked per raid, on the event form and on a
+ * Recurring Event's. Always shown, locked while it can't apply (a members event, no Loot System
+ * yet), with one line under it saying what it will do, so typing the location or loading moves
+ * nothing.
  */
 export function LootField({
   guild,
@@ -66,10 +57,12 @@ export function LootField({
   info: LootInfo | null | undefined;
   /** The Loot System's plugin id, null for none. */
   value: string | null;
-  /** Left out: read-only (a Recurring Event's form). */
-  onChange?: (value: string | null) => void;
+  onChange: (value: string | null) => void;
   usesCharacters: boolean;
-  /** The event's location and name: the raid is read from them, as the API does. */
+  /**
+   * The raid's location, and the event's name ('' when it has several raids): the raid is read
+   * from them, as the API does.
+   */
   location: string;
   title: string;
   /** Editing an event: its sheet, once it has one. */
@@ -80,9 +73,8 @@ export function LootField({
   const games = useGames();
   const raidName = raidOf(games, guild.gameVersion, location, title)?.name ?? null;
   const groups = info?.groups ?? [];
-  const readOnly = !onChange;
-  const locked = readOnly || !usesCharacters || groups.length === 0;
-  const note = noteOf({ info, value, raidName, usesCharacters, readOnly });
+  const locked = !usesCharacters || groups.length === 0;
+  const note = noteOf({ info, value, raidName, usesCharacters });
   return (
     <div className="field field-wide signup-loot">
       <span className="field-label">
@@ -95,7 +87,7 @@ export function LootField({
       </span>
       <Select
         value={value ?? ''}
-        onChange={(v) => onChange?.(v === '' ? null : v)}
+        onChange={(v) => onChange(v === '' ? null : v)}
         disabled={locked}
         aria-label="Soft-reserve"
       >
@@ -113,7 +105,7 @@ export function LootField({
       {/* One line whatever it says, cut short with … (a tap shows all of it): typing or picking
           moves nothing. */}
       <small className="signup-loot-note">
-        {loot && value !== null && !readOnly ? (
+        {loot && value !== null ? (
           <>
             <a href={loot.url} target="_blank" rel="noreferrer">
               Its softres.it sheet

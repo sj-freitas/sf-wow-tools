@@ -23,6 +23,11 @@ function matches(row: Row, where: Row | undefined): boolean {
       if (!(value instanceof Date) || value.getTime() !== condition.getTime()) return false;
     } else if (typeof condition === 'object') {
       const c = condition as Row;
+      // A list relation's filter (`raids: { some: … }`).
+      if ('some' in c) {
+        if (!((value as Row[]) ?? []).some((item) => matches(item, c.some as Row))) return false;
+        continue;
+      }
       const operator = ['gt', 'lte', 'in', 'not'].some((op) => op in c);
       if ('gt' in c && !((value as Date) > (c.gt as Date))) return false;
       if ('lte' in c && !((value as Date) <= (c.lte as Date))) return false;
@@ -117,14 +122,29 @@ describe('LootService (the Loot System plugin’s work)', () => {
     kind: 'LOOT_SYSTEM',
     name,
     enabled,
-    config: { lootSystem: 'SOFTRES', remindMinutes: 60, recurringEventIds: [], ...config },
+    config: { lootSystem: 'SOFTRES', remindMinutes: 60, ...config },
   });
 
   /** An event with its sheet joined, as Prisma's include gives it. */
   const joined = (row: Row): Row => ({
     ...row,
     lootSheet: sheets.find((sheet) => sheet.id === row.lootSheetId) ?? null,
+    raids: ((row.raids as Row[]) ?? []).map(joined),
   });
+
+  /** A raid after the event's first (a `SignupRaid`). */
+  const laterRaid = (id: string, location: string, lootPluginId: string | null): Row => ({
+    id,
+    number: 2,
+    location,
+    lootPluginId,
+    lootSheetId: null,
+    lootReminderMessageId: null,
+    lootReminderContent: null,
+    lootReminderFinal: false,
+    places: [],
+  });
+  const raidRows = () => events.flatMap((e) => (e.raids as Row[]) ?? []);
 
   beforeEach(() => {
     events = [event('wed')];
@@ -167,6 +187,20 @@ describe('LootService (the Loot System plugin’s work)', () => {
           return Promise.resolve({ count: hit.length });
         },
       },
+      signupRaid: {
+        update: ({ where, data }: { where: { id: string }; data: Row }) => {
+          Object.assign(
+            raidRows().find((raid) => raid.id === where.id)!,
+            data,
+          );
+          return Promise.resolve({});
+        },
+        updateMany: ({ where, data }: { where: Row; data: Row }) => {
+          const hit = raidRows().filter((raid) => matches(raid, where));
+          hit.forEach((raid) => Object.assign(raid, data));
+          return Promise.resolve({ count: hit.length });
+        },
+      },
       signupLootSheet: {
         upsert: ({
           where,
@@ -192,14 +226,7 @@ describe('LootService (the Loot System plugin’s work)', () => {
           return Promise.resolve(sheet);
         },
         findMany: ({ where }: { where: Row }) =>
-          Promise.resolve(
-            sheets
-              .filter((s) => matches(s, where))
-              .map((s) => ({
-                ...s,
-                events: events.filter((e) => e.lootSheetId === s.id).map((e) => ({ id: e.id })),
-              })),
-          ),
+          Promise.resolve(sheets.filter((s) => matches(s, where)).map((s) => ({ ...s }))),
         update: ({ where, data }: { where: { id: string }; data: Row }) => {
           Object.assign(
             sheets.find((s) => s.id === where.id)!,
@@ -319,6 +346,63 @@ describe('LootService (the Loot System plugin’s work)', () => {
       runs.map((run) => run.pluginId),
       ['main', 'alt'],
     );
+  });
+
+  it('makes each raid of an event its own sheet, from its own Loot System, and reminds for each', async () => {
+    plugins.push(lootSystem('alt', 'Alt raid', { softReserves: 2, closeMinutes: 5 }));
+    const barrow = laterRaid('raid-2', 'Barrow Deeps', 'alt');
+    // Named after both: only their places say which raid each is.
+    events = [
+      event('sun', {
+        title: 'Onyxia + Barrow Deeps',
+        location: 'Onyxia’s Lair',
+        raids: [barrow],
+        entries: [{ ...entry('444', 'LATE', null, 'Ana', 'Bell'), id: 'ana' }],
+      }),
+    ];
+    // Ana is late: in the second raid's groups, not in the first's.
+    barrow.places = [{ entryId: 'ana', groupNumber: 1 }];
+    await service.tick(at('12:00'));
+    assert.deepEqual(
+      sheets.map((sheet) => [sheet.pluginId, sheet.raidName, sheet.softReserves]),
+      [
+        ['main', "Onyxia's Lair", 3],
+        ['alt', 'Barrow Deeps', 2],
+      ],
+    );
+    assert.equal(events[0].lootSheetId, sheets[0].id);
+    assert.equal(barrow.lootSheetId, sheets[1].id);
+    assert.ok(refreshed.includes('sun'));
+
+    await service.tick(at('18:00'));
+    assert.equal(sent.length, 2);
+    assert.match(sent[0].message.content!, /^## Soft-reserves for Onyxia's Lair\n/);
+    assert.doesNotMatch(sent[0].message.content!, /<@444>/);
+    assert.match(sent[1].message.content!, /^## Soft-reserves for Barrow Deeps\n/);
+    assert.match(sent[1].message.content!, /Still to reserve \(1\): <@444>$/);
+    assert.equal(barrow.lootReminderMessageId, 'reminder-1');
+
+    await service.tick(at('18:56'));
+    assert.equal(events[0].lootReminderFinal, true);
+    assert.equal(barrow.lootReminderFinal, true);
+  });
+
+  it('makes a sheet for a later raid when the first one has no Loot System', async () => {
+    events = [
+      event('sun', {
+        title: 'Sunday Raid',
+        location: 'Onyxia’s Lair',
+        lootPluginId: null,
+        raids: [laterRaid('raid-2', 'Barrow Deeps', 'main')],
+      }),
+    ];
+    await service.tick(at('12:00'));
+    assert.deepEqual(
+      sheets.map((sheet) => sheet.raidName),
+      ['Barrow Deeps'],
+    );
+    assert.equal(events[0].lootSheetId, null);
+    assert.ok(refreshed.includes('sun'));
   });
 
   it('leaves alone an event that isn’t a raid, uses no Loot System, or a paused one', async () => {

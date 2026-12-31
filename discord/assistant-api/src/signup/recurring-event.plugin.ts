@@ -3,13 +3,13 @@ import type { SignupEventKind } from '@prisma/client';
 import { DateTime } from 'luxon';
 import { timezoneOfRegion } from '../config/regions';
 import { PrismaService } from '../database/prisma.service';
-import { lootGroupConfigOf } from './loot/loot-rules';
 import { cleanChannel } from '../moderation/channel-cleaner';
 import { parseGuildChannel } from '../plugins/plugin-channel';
 import { PluginKindRegistry, type PluginKindDef } from '../plugins/plugin-kinds';
 import { nextOccurrence } from '../tasks/schedule';
 import { isEventKind } from './event-kinds';
 import { DEFAULT_RAID_SIZE, parseRaidSize, type RaidSize } from './raid-size';
+import { NAME_EVERY_RAID, parseRaids, parseTeams, type RaidInput } from './raids';
 import { parseCriteria } from './signup-criteria';
 import { SignupEventsService } from './signup-events.service';
 import { MAX_DESCRIPTION_LENGTH, MAX_LOCATION_LENGTH, MAX_TITLE_LENGTH } from './signup-rules';
@@ -44,6 +44,19 @@ export interface RecurringEventConfig {
   excludedAttributeIds?: string[];
   /** How many people each event is for (raid-size.ts); 40 for a plugin saved before sizes. */
   raidSize?: RaidSize;
+  /** How many teams each event is split into from the start (teams.ts); 1 when missing. */
+  teams?: number;
+  /**
+   * The Loot System plugin its events use (loot/), or null for none. A Loot System used to list
+   * the Recurring Events it covered; the migration that brought `raids` moved it here.
+   */
+  lootPluginId?: string | null;
+  /**
+   * The raids after the first, for a night with several (raids.ts): Barrow Deeps in two teams
+   * after Onyxia with everyone. The first one's place, size, teams and Loot System are the ones
+   * above. Missing: none.
+   */
+  raids?: Omit<RaidInput, 'raid'>[];
 }
 
 /** Between runs: where an unfinished clearing of the channel carries on, and its counts. */
@@ -124,10 +137,30 @@ export class RecurringEventPlugin implements OnModuleInit {
       const criteria = parseCriteria(config, await this.events.criteriaFlags(context.guildId));
       const raidSize = parseRaidSize(config.raidSize);
       if (typeof raidSize === 'string') throw new BadRequestException(raidSize);
+      const teams = parseTeams(config.teams);
+      if (typeof teams === 'string') throw new BadRequestException(teams);
+      const kind = isEventKind(config.kind) ? config.kind : 'CHARACTERS';
+      const parsed = parseRaids(config.raids);
+      if (typeof parsed === 'string') throw new BadRequestException(parsed);
+      // A members event has no raids to have more of.
+      const raids = (kind === 'CHARACTERS' ? (parsed ?? []) : []).map(
+        ({ location: place, raidSize: size, teams: split, lootPluginId: loot }) => ({
+          location: place,
+          raidSize: size,
+          teams: split,
+          lootPluginId: loot,
+        }),
+      );
+      if (raids.length > 0 && !location) throw new BadRequestException(NAME_EVERY_RAID);
+      const lootPluginId = text(config.lootPluginId) || null;
+      await this.events.assertLootPlugins(context.guildId, [
+        lootPluginId,
+        ...raids.map((raid) => raid.lootPluginId),
+      ]);
       return {
         serverId,
         channelId,
-        kind: isEventKind(config.kind) ? config.kind : 'CHARACTERS',
+        kind,
         title,
         description,
         location,
@@ -139,6 +172,9 @@ export class RecurringEventPlugin implements OnModuleInit {
         allowedAttributeIds: [...criteria.allowedAttributeIds],
         excludedAttributeIds: [...criteria.excludedAttributeIds],
         raidSize: raidSize ?? DEFAULT_RAID_SIZE,
+        teams: teams ?? 1,
+        lootPluginId,
+        raids,
       };
     },
 
@@ -195,6 +231,7 @@ export class RecurringEventPlugin implements OnModuleInit {
       // change that night) leaves this event without one rather than stopping the post.
       const invites = config.inviteTime ? parseInviteTime(startsAt, config.inviteTime, zone) : null;
       const invitesAt = typeof invites === 'string' ? null : invites;
+      const loot = await this.lootSystemsOf(plugin.guildId);
       const event = await this.events.create(
         guild,
         await this.ownerOf(plugin.createdById, plugin.name),
@@ -212,7 +249,12 @@ export class RecurringEventPlugin implements OnModuleInit {
             excludedAttributeIds: config.excludedAttributeIds ?? [],
           },
           raidSize: config.raidSize ?? DEFAULT_RAID_SIZE,
-          lootPluginId: await this.lootPluginOf(plugin.guildId, plugin.id),
+          teams: config.teams ?? 1,
+          lootPluginId: loot(config.lootPluginId),
+          raids: (config.raids ?? []).map((raid) => ({
+            ...raid,
+            lootPluginId: loot(raid.lootPluginId),
+          })),
         },
         { serverId: config.serverId, channelId: config.channelId },
       );
@@ -237,27 +279,23 @@ export class RecurringEventPlugin implements OnModuleInit {
   };
 
   /**
+   * Which Loot System a raid's events use: the one picked for it, or null once that one was
+   * removed (the event is posted all the same). A paused one counts: it carries on once resumed.
+   */
+  private async lootSystemsOf(
+    guildId: string,
+  ): Promise<(pluginId: string | null | undefined) => string | null> {
+    const lootSystems = await this.prisma.guildPlugin.findMany({
+      where: { guildId, kind: 'LOOT_SYSTEM' },
+      select: { id: true },
+    });
+    return (pluginId) => lootSystems.find((loot) => loot.id === pluginId)?.id ?? null;
+  }
+
+  /**
    * The events it posts belong to the Officer who added the plugin (they and Officers manage
    * them); if that account is gone, to no one in particular, so only Officers do.
    */
-  /**
-   * The Loot System plugin that covers this Recurring Event (its config lists it), whose
-   * soft-reserves the events it posts use; null for none. A paused one counts: it carries on once
-   * resumed.
-   */
-  private async lootPluginOf(guildId: string, pluginId: string): Promise<string | null> {
-    const lootSystems = await this.prisma.guildPlugin.findMany({
-      where: { guildId, kind: 'LOOT_SYSTEM' },
-      select: { id: true, config: true },
-      orderBy: { createdAt: 'asc' },
-    });
-    return (
-      lootSystems.find((loot) =>
-        lootGroupConfigOf(loot.config).recurringEventIds.includes(pluginId),
-      )?.id ?? null
-    );
-  }
-
   private async ownerOf(
     userId: string | null,
     fallbackName: string,

@@ -23,6 +23,8 @@ const MAX_FIELD = 1024;
 const MAX_CONTENT = 2000;
 /** Discord refuses embed titles longer than this. */
 const MAX_TITLE = 256;
+/** Discord refuses button labels longer than this. */
+const MAX_BUTTON_LABEL = 80;
 
 export interface EventView {
   id: string;
@@ -45,6 +47,11 @@ export interface EventView {
   addCharacterUrl: string;
   /** Its raid's soft-reserve sheet (the Loot System plugin), once made; missing or null: none. */
   loot?: PostLoot | null;
+  /**
+   * An event with several raids (`raids.ts`): what each is called (its place) and its sheet, in the
+   * order they are run in. Missing: it has one, whose place and sheet are the ones above.
+   */
+  raids?: readonly { name: string; loot: PostLoot | null }[];
 }
 
 /** The sheet as the post shows it, with the guild's server time for when it locks. */
@@ -234,13 +241,20 @@ export function renderEventMessage(
     });
   }
 
-  // Right under the title, before the description: where, then when.
+  // Right under the title, before the description: where (each raid, when it has several), then
+  // when, then each raid's soft-reserves.
+  const places = event.raids?.map((raid) => raid.name) ?? [event.location.trim()];
+  const sheets = event.raids
+    ? event.raids.flatMap(({ name, loot }) => (loot ? [{ name, loot }] : []))
+    : event.loot
+      ? [{ name: '', loot: event.loot }]
+      : [];
   const header = [
-    ...(event.location.trim() ? [`📍 ${event.location.trim()}`] : []),
+    ...places.filter((place) => place !== '').map((place) => `📍 ${place}`),
     // Just the date: Discord shows it in each reader's own timezone, and the full date on hover.
     `🗓️ ${discordTimestamp(event.startsAt, 'F')}`,
     ...(event.invitesAt ? [`📨 Invites from ${discordTimestamp(event.invitesAt, 't')}`] : []),
-    ...(event.loot ? [lootLine(event.loot, look)] : []),
+    ...sheets.map(({ name, loot }) => lootLine(loot, look, name)),
   ].join('\n');
   // How many are coming goes in the title (the link): "First Guild Meeting - 👥 8 (+2)".
   const count = ` - 👥 ${coming}${maybe > 0 ? ` (+${maybe})` : ''}`;
@@ -264,7 +278,24 @@ export function renderEventMessage(
     custom_id: customId(prefix, id),
     disabled: event.closed,
   });
-  const link = (label: string, url: string) => ({ type: 2, style: 5, label, url });
+  const link = (label: string, url: string) => ({
+    type: 2,
+    style: 5,
+    label: label.slice(0, MAX_BUTTON_LABEL),
+    url,
+  });
+  const links = [
+    ...(event.kind.usesCharacters ? [link('Add character', event.addCharacterUrl)] : []),
+    ...sheets.map(({ name, loot }) =>
+      link(name === '' ? 'Soft-reserve' : `Soft-reserve: ${name}`, loot.url),
+    ),
+    link('Open on the website', event.eventUrl),
+  ];
+  // Discord takes five buttons to a row.
+  const linkRows = Array.from({ length: Math.ceil(links.length / 5) }, (_, row) => ({
+    type: 1,
+    components: links.slice(row * 5, row * 5 + 5),
+  }));
   return {
     embeds: [embed],
     components: [
@@ -277,14 +308,7 @@ export function renderEventMessage(
           button('Absent', PREFIX.absent, 4),
         ],
       },
-      {
-        type: 1,
-        components: [
-          ...(event.kind.usesCharacters ? [link('Add character', event.addCharacterUrl)] : []),
-          ...(event.loot ? [link('Soft-reserve', event.loot.url)] : []),
-          link('Open on the website', event.eventUrl),
-        ],
-      },
+      ...linkRows,
     ],
   };
 }
@@ -294,14 +318,16 @@ export function renderEventMessage(
  * "💰 [Main raid](https://softres.it/raid/…)" (Sérgio, 2026-12-18), and "· closed" once it is (the
  * sheet still opens, to see who reserved what). The icon links to the sheet too, its hover text
  * saying when the sheet locks, in server time (a hover text is plain text: no Discord timestamp);
- * not when the reminder goes out. Square brackets would end the link's text early.
+ * not when the reminder goes out. Square brackets would end the link's text early. On an event
+ * with several raids it says which one's it is: "💰 Onyxia's Lair: [Main raid](…)".
  */
-function lootLine(loot: PostLoot, look: Look): string {
+function lootLine(loot: PostLoot, look: Look, raid = ''): string {
   const text = linkLabel(loot.linkText, 'Soft-reserve');
   const when = DateTime.fromJSDate(loot.closesAt, { zone: loot.zone }).toFormat('ccc d LLL, HH:mm');
   const hover = `Soft-reserves ${loot.closed ? 'locked' : 'lock'} ${when} server time`;
   const icon = `[${look.masterLooter || '💰'}](${loot.url} "${hover}")`;
-  return `${icon} [${text}](${loot.url})${loot.closed ? ' · closed' : ''}`;
+  const whose = raid === '' ? '' : `${raid}: `;
+  return `${icon} ${whose}[${text}](${loot.url})${loot.closed ? ' · closed' : ''}`;
 }
 
 /**
@@ -391,13 +417,16 @@ function benchField(entries: readonly EntryView[], look: Look): APIEmbedField | 
 export interface SetupTeam {
   number: number;
   count: number;
+  /** What its raid is called, on an event with several (`raids.ts`); '' or missing on one. */
+  raid?: string;
 }
 
 /**
  * The raid setup: its groups (as many as the raid size takes) with whoever is in them, who has a
  * raid role, and the bench when asked. Mentions ping the players in groups only, never the bench.
  * A split event has one per team: "Raid setup · Team 2 · <title>", with that team's groups and
- * raid roles; the bench is every team's.
+ * raid roles; the bench is every team's. On an event with several raids it says which one's:
+ * "Raid setup · Barrow Deeps · Team 2 · <title>".
  */
 export function renderSetupMessage(
   event: Pick<EventView, 'title' | 'startsAt' | 'eventUrl' | 'kind'> & {
@@ -443,9 +472,15 @@ export function renderSetupMessage(
   const benched = bench && event.kind.usesCharacters ? benchField(entries, look) : null;
   if (benched) fields.push(benched);
   const embed: APIEmbed = {
-    title: [event.kind.setupTitle, team.count > 1 ? teamLabel(team.number) : '', event.title]
+    title: [
+      event.kind.setupTitle,
+      team.raid ?? '',
+      team.count > 1 ? teamLabel(team.number) : '',
+      event.title,
+    ]
       .filter(Boolean)
-      .join(' · '),
+      .join(' · ')
+      .slice(0, MAX_TITLE),
     url: event.eventUrl,
     description:
       placed.length === 0
@@ -492,7 +527,8 @@ export function assignmentHeading(
  * <@2>"; lines that carry a category and a subject read as sentences under a `###` heading
  * (Sérgio, 2026-12-21). Each player is their Discord user tag, and the tags ping only when the
  * assignment says so (`mentions`); otherwise they are just names. In a split event the heading
- * says whose team it is for ("## Totems · Team 2").
+ * says whose team it is for ("## Totems · Team 2"), and on an event with several raids, everyone's
+ * says whose raid ("## Totems · Barrow Deeps · Team 2"): a boss's name says its own.
  *
  * `markerText` writes a raid marker in front of a sentence's subject: the guild's own emoji
  * (`ClassEmojiService.markersFor`). Left out, nothing is written for one.
@@ -512,8 +548,13 @@ export function renderAssignmentMessage(
     return `<@${entry.discordUserId}>`;
   };
   const lines = renderLines(assignment.lines, personOf, markerText);
-  const heading =
-    assignmentHeading(assignment) + (team.count > 1 ? ` · ${teamLabel(team.number)}` : '');
+  const heading = [
+    assignmentHeading(assignment),
+    assignment.scope === 'GLOBAL' ? (team.raid ?? '') : '',
+    team.count > 1 ? teamLabel(team.number) : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
   const notes = assignment.notes?.trim() ?? '';
   let body = [heading, ...lines].join('\n') + (notes === '' ? '' : `\n\n${notes}`);
   if (body.length > MAX_CONTENT) body = `${body.slice(0, MAX_CONTENT - 1)}…`;

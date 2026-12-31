@@ -7,6 +7,7 @@ import type { Guild } from '../types';
 import { AssignmentBody, AssignmentHeading } from './AssignmentPreview';
 import { ClassMark } from '../ClassMark';
 import { RoleMark } from '../RoleMark';
+import type { RaidEvent } from './eventRaids';
 import { SCOPE_LABELS, entryName, errorText } from './labels';
 import { MarkerPicker } from './MarkerPicker';
 import { TargetPicker } from './TargetPicker';
@@ -19,7 +20,6 @@ import {
   type AssignmentLine,
   type AssignmentScope,
   type Marker,
-  type SignupEvent,
 } from './signupApi';
 import { Select } from '../Select';
 
@@ -44,9 +44,10 @@ export function AssignmentEditor({
   onDone,
 }: {
   guild: Guild;
-  event: SignupEvent;
+  /** As the raid a new one is for sees it; an edited one keeps its own. */
+  event: RaidEvent;
   assignment: Assignment | null;
-  /** The team a new one is for (a split event's tab); an edited one keeps its own. */
+  /** The team a new one is for (a split raid's tab); an edited one keeps its own. */
   team: number;
   onDone: (saved: boolean) => void;
 }) {
@@ -119,7 +120,7 @@ export function AssignmentEditor({
     const input = { scope, scopeLabel, title, lines, notes, mentions, marker, imageIds };
     (assignment
       ? updateAssignment(guild.id, event.id, assignment.id, input)
-      : createAssignment(guild.id, event.id, { ...input, team })
+      : createAssignment(guild.id, event.id, { ...input, raid: event.raid, team })
     )
       .then(() => onDone(true))
       .catch((err: unknown) => {

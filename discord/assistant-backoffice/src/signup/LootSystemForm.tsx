@@ -1,8 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Help } from '../Help';
-import { MultiSelect } from '../MultiSelect';
 import { PluginFormFrame, type PluginFormProps } from '../plugins/PluginFormFrame';
-import { fetchPlugins, type Plugin } from '../plugins/pluginsApi';
+import { fetchPlugins, usesLootSystem, type Plugin } from '../plugins/pluginsApi';
 import { WEEKDAYS } from '../plugins/scheduleValue';
 import { usePluginSave } from '../plugins/usePluginSave';
 import { Select } from '../Select';
@@ -22,10 +21,10 @@ type Numbers = Record<keyof typeof LIMITS, number>;
 
 /**
  * A Loot System plugin (event sign-ups' plugin kind, shown in the Plugins tab): a group of raids
- * with its own loot system (only soft-reserves on softres.it so far), settings, link text on the
- * posts, and the Recurring Events whose events use it. One per group that keeps its own reserves:
- * a main raid on Wednesday and Sunday, an alt raid on Tuesday in the same instance. A Recurring
- * Event is in one Loot System at most. Editing one also lists its newest sheets.
+ * with its own loot system (only soft-reserves on softres.it so far), settings and link text on the
+ * posts. One per group that keeps its own reserves: a main raid on Wednesday and Sunday, an alt raid
+ * on Tuesday in the same instance. Each raid of an event, or of a Recurring Event, picks the one it
+ * uses, on its own form. Editing one also lists which Recurring Events do, and its newest sheets.
  */
 export function LootSystemForm({ guild, timezone, editing }: PluginFormProps<'LOOT_SYSTEM'>) {
   const { save, busy, error, dialog, back } = usePluginSave(guild, 'LOOT_SYSTEM', editing);
@@ -38,36 +37,19 @@ export function LootSystemForm({ guild, timezone, editing }: PluginFormProps<'LO
     closeMinutes: config?.closeMinutes ?? 5,
     remindMinutes: config?.remindMinutes ?? 60,
   });
-  const [recurringEventIds, setRecurringEventIds] = useState<string[]>(
-    config?.recurringEventIds ?? [],
-  );
   // The loot systems there are, the region's lockout reset, and this one's sheets.
   const loot = useLoot(guild.id);
-  // The guild's plugins: its Recurring Events, and the other Loot Systems (whose ones aren't offered).
+  // The guild's plugins: which Recurring Events use it.
   const [plugins, setPlugins] = useState<Plugin[] | null>(null);
   useEffect(() => {
     fetchPlugins(guild.id)
       .then(setPlugins)
       .catch(() => setPlugins([]));
   }, [guild.id]);
+  const usedBy = (plugins ?? [])
+    .filter((plugin) => editing && usesLootSystem(plugin, editing.id))
+    .map((plugin) => plugin.name);
 
-  const takenElsewhere = new Set(
-    (plugins ?? []).flatMap((plugin) =>
-      plugin.kind === 'LOOT_SYSTEM' && plugin.id !== editing?.id
-        ? plugin.config.recurringEventIds
-        : [],
-    ),
-  );
-  const recurring = (plugins ?? []).filter(
-    (plugin) => plugin.kind === 'RECURRING_EVENT' && !takenElsewhere.has(plugin.id),
-  );
-  const options = recurring.map((plugin) => ({
-    value: plugin.id,
-    label:
-      plugin.kind === 'RECURRING_EVENT' && plugin.config.title !== plugin.name
-        ? `${plugin.name} (${plugin.config.title})`
-        : plugin.name,
-  }));
   const system = loot?.systems.find((s) => s.id === lootSystem);
   const site = system?.name ?? 'softres.it';
   const shownName = name.trim() || 'Loot System';
@@ -76,13 +58,6 @@ export function LootSystemForm({ guild, timezone, editing }: PluginFormProps<'LO
 
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault();
-    // A Recurring Event removed since (or now in another Loot System) is left out, once the
-    // guild's plugins are known.
-    const picked =
-      plugins === null
-        ? recurringEventIds.map((id) => ({ value: id, label: 'a Recurring Event' }))
-        : options.filter((option) => recurringEventIds.includes(option.value));
-    const names = picked.map((option) => option.label);
     save(
       {
         name: shownName,
@@ -90,16 +65,11 @@ export function LootSystemForm({ guild, timezone, editing }: PluginFormProps<'LO
           lootSystem,
           linkText: linkText.trim(),
           ...numbers,
-          recurringEventIds: picked.map((option) => option.value),
         },
       },
       {
         title: 'Add Loot System?',
-        message: `${
-          names.length > 0
-            ? `The events ${names.join(', ')} post from now on will use it`
-            : 'Events will use it once you pick it on their form'
-        }: for each raid and lockout the bot makes a ${site} sheet with ${numbers.softReserves} soft-reserve${numbers.softReserves === 1 ? '' : 's'} per character, links it on their posts as “${linkText.trim() || shownName}”, closes it ${numbers.closeMinutes} minutes before the raid, and ${numbers.remindMinutes} minutes before each raid replies to its post mentioning who hasn’t reserved.`,
+        message: `Events will use it once you pick it on their form, or on a Recurring Event’s: for each raid and lockout the bot makes a ${site} sheet with ${numbers.softReserves} soft-reserve${numbers.softReserves === 1 ? '' : 's'} per character, links it on their posts as “${linkText.trim() || shownName}”, closes it ${numbers.closeMinutes} minutes before the raid, and ${numbers.remindMinutes} minutes before each raid replies to its post mentioning who hasn’t reserved.`,
       },
     );
   };
@@ -210,25 +180,24 @@ export function LootSystemForm({ guild, timezone, editing }: PluginFormProps<'LO
             {number('remindMinutes')}
             <small>Minutes before the raid.</small>
           </label>
-          <div className="field field-wide">
-            <span className="field-label">
-              Recurring Events
-              <Help>
-                The events these post from now on use this Loot System. For an event already posted,
-                or one made by hand, pick it on the event’s form.
-              </Help>
-            </span>
-            <MultiSelect
-              options={options}
-              value={recurringEventIds}
-              onChange={setRecurringEventIds}
-              placeholder={
-                plugins === null ? 'Loading…' : options.length === 0 ? 'None to pick' : 'None'
-              }
-              disabled={plugins === null || options.length === 0}
-            />
-            <small>Those another Loot System covers aren’t listed.</small>
-          </div>
+          {editing && (
+            <div className="field field-wide">
+              <span className="field-label">
+                Used by
+                <Help>
+                  The Recurring Events with a raid that uses it. Pick it on their form, or on an
+                  event’s, for each raid.
+                </Help>
+              </span>
+              <div className="muted loot-sheets">
+                {plugins === null
+                  ? 'Loading…'
+                  : usedBy.length === 0
+                    ? 'No Recurring Event yet.'
+                    : usedBy.join(', ')}
+              </div>
+            </div>
+          )}
           {editing && (
             <div className="field field-wide">
               <span className="field-label">

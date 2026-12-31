@@ -14,7 +14,7 @@ import { DiscordBotService } from '../discord/discord-bot.service';
 import { describeDiscordError, isDiscordError, UNKNOWN_MESSAGE } from '../discord/discord-errors';
 import { ProblemsService } from '../problems/problems.service';
 import { ClassEmojiService, emojiText } from '../discord/class-emojis.service';
-import { layoutOf } from './event-kinds';
+import { EVENT_KINDS, layoutOf } from './event-kinds';
 import {
   criteriaOf,
   type Criteria,
@@ -51,8 +51,27 @@ import {
   MAX_TITLE_LENGTH,
   isClosed,
 } from './signup-rules';
+import {
+  eventOfRaid,
+  FIRST_RAID,
+  hasSeveralRaids,
+  NAME_EVERY_RAID,
+  raidLabel,
+  raidNumberOf,
+  raidNumbers,
+  raidsOf,
+  type RaidInput,
+} from './raids';
 import { MAX_TEAMS, teamCount, teamLabel, teamsOf, type TeamSetup } from './teams';
 import { eventLootView, type EventLoot } from './loot/loot-view';
+
+/** The rows of a new raid's teams after the first. */
+const newTeams = (raid: number, count: number): { raid: number; number: number }[] =>
+  Array.from({ length: Math.max(0, count - 1) }, (_, index) => ({ raid, number: index + 2 }));
+
+/** Whether an event of this kind has raids and teams to have more of (a members event hasn't). */
+const layoutHasTeams = (kind: SignupEventKind = 'CHARACTERS'): boolean =>
+  EVENT_KINDS[kind].hasRaidRoles;
 
 /** What every sign-up feature needs to know about the guild. */
 export const GUILD_SELECT = {
@@ -107,12 +126,21 @@ export const characterRolesInGuild = (character: EntryRow['character'], guildId:
 
 export const EVENT_INCLUDE = {
   entries: { include: ENTRY_INCLUDE, orderBy: { createdAt: 'asc' } },
-  // The teams after the first, when it is split (teams.ts).
+  // The teams after the first, when it is split (teams.ts), of every raid it has.
   teams: { orderBy: { number: 'asc' } },
+  // The raids after the first, when it has several (raids.ts), and who is where in their groups.
+  raids: { include: { lootSheet: true, places: true }, orderBy: { number: 'asc' } },
   // Its raid's soft-reserve sheet for the lockout, once the worker linked it (loot/).
   lootSheet: true,
 } satisfies Prisma.SignupEventInclude;
-export type EventRow = Prisma.SignupEventGetPayload<{ include: typeof EVENT_INCLUDE }>;
+/**
+ * An event as loaded, or as one of its raids sees it (`eventOfRaid` in raids.ts): then `raid` is
+ * which, and `raidName` what it is called ('' when the event has only that one).
+ */
+export type EventRow = Prisma.SignupEventGetPayload<{ include: typeof EVENT_INCLUDE }> & {
+  raid?: number;
+  raidName?: string;
+};
 
 export interface EventInput {
   /** Only read when creating: an event's kind never changes. Left out: characters. */
@@ -145,6 +173,13 @@ export interface EventInput {
    * creating, unchanged when updating.
    */
   lootPluginId?: string | null;
+  /** How many teams its first raid starts with (teams.ts). Only read when creating: 1 if left out. */
+  teams?: number;
+  /**
+   * The raids after the first (raids.ts), whose place, size, Loot System and teams are the fields
+   * above. Left out: none when creating, unchanged when updating.
+   */
+  raids?: readonly RaidInput[];
 }
 
 export interface EventChannel {
@@ -344,8 +379,9 @@ export class SignupEventsService {
       | 'raidSize'
       | 'lootPluginId'
       | 'lootSheet'
-    >,
+    > & { raids?: EventRow['raids']; raid?: number },
   ): EventView {
+    const zone = timezoneOfRegion(guild.region);
     return {
       id: event.id,
       title: event.title,
@@ -363,7 +399,20 @@ export class SignupEventsService {
       addCharacterUrl: addCharacterUrl(this.origin, guild),
       // Its raid's soft-reserve sheet, once made (shown under the date, and as a link button),
       // with the server time its lock time is shown in.
-      loot: lootOf(eventLootView(event), timezoneOfRegion(guild.region)),
+      loot: lootOf(eventLootView(event), zone),
+      // Several raids: each one's place and sheet, the first one's being the ones above. Seen as
+      // one of them (its setup post), the event shows only that one's.
+      ...(hasSeveralRaids(event) && event.raid === undefined
+        ? {
+            raids: raidNumbers(event).map((number) => {
+              const raid = event.raids!.find((candidate) => candidate.number === number) ?? event;
+              return {
+                name: raidLabel(event, number),
+                loot: lootOf(eventLootView(raid), zone),
+              };
+            }),
+          }
+        : {}),
     };
   }
 
@@ -431,7 +480,15 @@ export class SignupEventsService {
     if (scheduled && scheduled >= input.startsAt) {
       throw new BadRequestException('Post it before the event starts.');
     }
-    if (valid.lootPluginId) await this.assertLootPlugin(guild.id, valid.lootPluginId);
+    const raids = this.laterRaids(input.kind ?? 'CHARACTERS', valid);
+    await this.assertLootPlugins(guild.id, [
+      valid.lootPluginId,
+      ...raids.map((raid) => raid.lootPluginId),
+    ]);
+    const teams = [
+      ...newTeams(FIRST_RAID, layoutHasTeams(input.kind) ? (valid.teams ?? 1) : 1),
+      ...raids.flatMap((raid, index) => newTeams(FIRST_RAID + 1 + index, raid.teams)),
+    ];
     const event = await this.prisma.signupEvent.create({
       data: {
         guildId: guild.id,
@@ -452,6 +509,19 @@ export class SignupEventsService {
         excludedAttributeIds: [...(valid.criteria?.excludedAttributeIds ?? [])],
         raidSize: valid.raidSize ?? DEFAULT_RAID_SIZE,
         lootPluginId: valid.lootPluginId ?? null,
+        ...(teams.length > 0 ? { teams: { create: teams } } : {}),
+        ...(raids.length > 0
+          ? {
+              raids: {
+                create: raids.map((raid, index) => ({
+                  number: FIRST_RAID + 1 + index,
+                  location: raid.location,
+                  raidSize: raid.raidSize,
+                  lootPluginId: raid.lootPluginId,
+                })),
+              },
+            }
+          : {}),
       },
       include: EVENT_INCLUDE,
     });
@@ -473,8 +543,34 @@ export class SignupEventsService {
     }
   }
 
+  /**
+   * The raids after the first that an event of this kind can have: a members event has none (there
+   * are no raids to split people over). Several raids are told apart by their places, so the first
+   * needs one too.
+   */
+  private laterRaids(kind: SignupEventKind, input: EventInput): readonly RaidInput[] {
+    const raids = layoutHasTeams(kind) ? (input.raids ?? []) : [];
+    if (raids.length > 0 && !input.location) throw new BadRequestException(NAME_EVERY_RAID);
+    return raids;
+  }
+
+  /** Throws unless each one given is a Loot System plugin of the guild. */
+  async assertLootPlugins(
+    guildId: string,
+    pluginIds: readonly (string | null | undefined)[],
+  ): Promise<void> {
+    for (const id of new Set(pluginIds)) if (id) await this.assertLootPlugin(guildId, id);
+  }
+
   async update(event: EventRow, input: EventInput): Promise<void> {
     const valid = SignupEventsService.validate(input);
+    const raids = input.raids === undefined ? undefined : this.laterRaids(event.kind, valid);
+    if (raids === undefined && event.raids.length > 0 && !valid.location) {
+      throw new BadRequestException(NAME_EVERY_RAID);
+    }
+    if (raids?.some((raid) => raid.raid && !event.raids.some((r) => r.number === raid.raid))) {
+      throw new BadRequestException('That raid is no longer in the event. Reload the page.');
+    }
     // A scheduled event can move its posting time (still in the future, before it starts).
     let publishAt: Date | undefined;
     if (event.publishAt && input.publishAt) {
@@ -488,9 +584,16 @@ export class SignupEventsService {
     }
     const lootChanged =
       valid.lootPluginId !== undefined && valid.lootPluginId !== event.lootPluginId;
-    if (lootChanged && valid.lootPluginId) {
-      await this.assertLootPlugin(event.guildId, valid.lootPluginId);
-    }
+    await this.assertLootPlugins(event.guildId, [
+      lootChanged ? valid.lootPluginId : null,
+      // One a raid already had may be gone since: it stays as it is.
+      ...(raids ?? [])
+        .filter((raid) => {
+          const before = event.raids.find((r) => r.number === raid.raid);
+          return raid.lootPluginId !== before?.lootPluginId;
+        })
+        .map((raid) => raid.lootPluginId),
+    ]);
     await this.prisma.signupEvent.update({
       where: { id: event.id },
       data: {
@@ -527,7 +630,78 @@ export class SignupEventsService {
         });
       }
     }
+    if (raids) await this.updateRaids(event, raids);
     this.refresh(event.id);
+  }
+
+  /**
+   * The raids after the first, as the form has them now: those it has already are changed, those it
+   * hasn't are added after the last, and those left out go, with their setup and assignments.
+   */
+  private async updateRaids(event: EventRow, raids: readonly RaidInput[]): Promise<void> {
+    for (const before of event.raids) {
+      if (!raids.some((raid) => raid.raid === before.number)) {
+        await this.removeRaid(event, before.number);
+      }
+    }
+    let last = Math.max(FIRST_RAID, ...event.raids.map((raid) => raid.number));
+    for (const raid of raids) {
+      const before = event.raids.find((candidate) => candidate.number === raid.raid);
+      const { location, raidSize, lootPluginId } = raid;
+      if (!before) {
+        const number = ++last;
+        await this.prisma.$transaction([
+          this.prisma.signupRaid.create({
+            data: { eventId: event.id, number, location, raidSize, lootPluginId },
+          }),
+          this.prisma.signupTeam.createMany({
+            data: newTeams(number, raid.teams).map((team) => ({ eventId: event.id, ...team })),
+          }),
+        ]);
+        continue;
+      }
+      await this.prisma.signupRaid.update({
+        where: { id: before.id },
+        data: {
+          location,
+          raidSize,
+          // Another Loot System (or none): the worker links it to that one's sheet, if any.
+          ...(lootPluginId !== before.lootPluginId ? { lootPluginId, lootSheetId: null } : {}),
+        },
+      });
+      // Fewer groups: anyone in one it no longer has goes to its bench.
+      if (raidSize < before.raidSize) {
+        const { groupCount } = layoutOf({ kind: event.kind, raidSize });
+        await this.prisma.signupRaidPlace.deleteMany({
+          where: { raidId: before.id, groupNumber: { gt: groupCount } },
+        });
+      }
+    }
+  }
+
+  /**
+   * Takes a raid (never the first) out of the event: its setup posts, assignments and soft-reserve
+   * reminder are deleted, in Discord too. The sign-ups stay, and its sheet stays on softres.it.
+   */
+  private async removeRaid(event: EventRow, number: number): Promise<void> {
+    const raid = event.raids.find((candidate) => candidate.number === number);
+    if (!raid) return;
+    const assignments = await this.prisma.signupAssignment.findMany({
+      where: { eventId: event.id, raid: number, messageId: { not: null } },
+      select: { messageId: true },
+    });
+    const messageIds = [
+      raid.setupMessageId,
+      ...event.teams.filter((team) => team.raid === number).map((team) => team.setupMessageId),
+      ...assignments.map((assignment) => assignment.messageId),
+      raid.lootReminderMessageId,
+    ].filter((id): id is string => id !== null);
+    for (const messageId of messageIds) await this.deleteQuietly(event.channelId, messageId);
+    await this.prisma.$transaction([
+      this.prisma.signupAssignment.deleteMany({ where: { eventId: event.id, raid: number } }),
+      this.prisma.signupTeam.deleteMany({ where: { eventId: event.id, raid: number } }),
+      this.prisma.signupRaid.delete({ where: { id: raid.id } }),
+    ]);
   }
 
   async setLockMode(eventId: string, lockMode: SignupLockMode): Promise<void> {
@@ -603,8 +777,8 @@ export class SignupEventsService {
   }
 
   /**
-   * Every message the bot has in Discord for the event: its post, each team's setup, the
-   * assignments, the soft-reserve reminder.
+   * Every message the bot has in Discord for the event: its post, each raid's and team's setup,
+   * the assignments, the soft-reserve reminders.
    */
   private async messagesOf(event: {
     id: string;
@@ -612,7 +786,7 @@ export class SignupEventsService {
     setupMessageId: string | null;
     lootReminderMessageId: string | null;
   }): Promise<string[]> {
-    const [assignments, teams] = await Promise.all([
+    const [assignments, teams, raids] = await Promise.all([
       this.prisma.signupAssignment.findMany({
         where: { eventId: event.id, messageId: { not: null } },
         select: { messageId: true },
@@ -621,13 +795,19 @@ export class SignupEventsService {
         where: { eventId: event.id, setupMessageId: { not: null } },
         select: { setupMessageId: true },
       }),
+      this.prisma.signupRaid.findMany({
+        where: { eventId: event.id },
+        select: { setupMessageId: true, lootReminderMessageId: true },
+      }),
     ]);
     return [
       event.messageId,
       event.setupMessageId,
+      ...raids.map((raid) => raid.setupMessageId),
       ...teams.map((team) => team.setupMessageId),
       ...assignments.map((assignment) => assignment.messageId),
       event.lootReminderMessageId,
+      ...raids.map((raid) => raid.lootReminderMessageId),
     ].filter((id): id is string => id !== null);
   }
 
@@ -665,6 +845,10 @@ export class SignupEventsService {
           lootReminderMessageId: null,
           lootReminderContent: null,
         },
+      }),
+      this.prisma.signupRaid.updateMany({
+        where: { eventId },
+        data: { setupMessageId: null, lootReminderMessageId: null, lootReminderContent: null },
       }),
       this.prisma.signupTeam.updateMany({ where: { eventId }, data: { setupMessageId: null } }),
       this.prisma.signupAssignment.updateMany({ where: { eventId }, data: { messageId: null } }),
@@ -777,25 +961,29 @@ export class SignupEventsService {
         return;
       }
     }
-    // Each team's setup post that is in Discord.
-    const teams = teamsOf(event);
-    for (const team of teams) {
-      if (!team.setupMessageId) continue;
-      try {
-        await this.discord.editRichMessage(
-          event.channelId,
-          team.setupMessageId,
-          renderSetupMessage(
-            this.teamView(view, team),
-            entries,
-            { mention: team.setupMentions, bench: team.setupShowsBench },
-            look,
-            { number: team.number, count: teams.length },
-          ),
-        );
-      } catch (error) {
-        if (!isDiscordError(error, UNKNOWN_MESSAGE)) throw error;
-        await this.updateTeam(eventId, team.number, { setupMessageId: null });
+    // Each team's setup post that is in Discord, of every raid.
+    for (const raid of raidsOf(event)) {
+      const teams = teamsOf(raid);
+      const raidView = this.eventView(event.guild, raid);
+      const raidEntries = raid.entries.map(toEntryView);
+      for (const team of teams) {
+        if (!team.setupMessageId) continue;
+        try {
+          await this.discord.editRichMessage(
+            event.channelId,
+            team.setupMessageId,
+            renderSetupMessage(
+              this.teamView(raidView, team),
+              raidEntries,
+              { mention: team.setupMentions, bench: team.setupShowsBench },
+              look,
+              { number: team.number, count: teams.length, raid: raid.raidName },
+            ),
+          );
+        } catch (error) {
+          if (!isDiscordError(error, UNKNOWN_MESSAGE)) throw error;
+          await this.updateTeam(raid, team.number, { setupMessageId: null });
+        }
       }
     }
   }
@@ -809,22 +997,57 @@ export class SignupEventsService {
     };
   }
 
-  /** Changes a team's setup post or raid roles: team 1's are the event's own fields. */
-  async updateTeam(eventId: string, team: number, data: TeamData): Promise<void> {
-    if (team === 1) {
+  /**
+   * Changes a team's setup post or raid roles, in the raid the event is seen as: team 1's are the
+   * event's own fields, or its raid's when that is a later one.
+   */
+  async updateTeam(
+    event: { id: string; raid?: number },
+    team: number,
+    data: TeamData,
+  ): Promise<void> {
+    const eventId = event.id;
+    const raid = raidNumberOf(event);
+    if (team !== 1) {
+      await this.prisma.signupTeam.update({
+        where: { eventId_raid_number: { eventId, raid, number: team } },
+        data,
+      });
+    } else if (raid === FIRST_RAID) {
       await this.prisma.signupEvent.update({ where: { id: eventId }, data });
     } else {
-      await this.prisma.signupTeam.update({
-        where: { eventId_number: { eventId, number: team } },
+      await this.prisma.signupRaid.update({
+        where: { eventId_number: { eventId, number: raid } },
         data,
       });
     }
   }
 
   /**
+   * Puts someone in a place of the raid the event is seen as: on their sign-up for the first raid,
+   * in `signup_raid_places` for a later one.
+   */
+  async place(
+    event: EventRow,
+    entryId: string,
+    place: { team: number; groupNumber: number; groupSlot: number },
+  ): Promise<void> {
+    const raid = event.raids?.find((candidate) => candidate.number === event.raid);
+    if (!raid) {
+      await this.prisma.signupEntry.update({ where: { id: entryId }, data: place });
+      return;
+    }
+    await this.prisma.signupRaidPlace.upsert({
+      where: { raidId_entryId: { raidId: raid.id, entryId } },
+      create: { raidId: raid.id, entryId, ...place },
+      update: place,
+    });
+  }
+
+  /**
    * "Split this event": adds a team after the last, empty, with its own groups (as many as the
-   * raid size takes), setup post and raid roles; the sign-ups and the bench stay the event's.
-   * Returns its number.
+   * raid size takes), setup post and raid roles; the sign-ups and the bench stay the event's. On
+   * an event with several raids, a team of the one it is seen as. Returns its number.
    */
   async addTeam(event: EventRow): Promise<number> {
     const layout = layoutOf(event);
@@ -836,7 +1059,9 @@ export class SignupEventsService {
       throw new BadRequestException(`An event can be split into ${MAX_TEAMS} teams at most.`);
     }
     try {
-      await this.prisma.signupTeam.create({ data: { eventId: event.id, number } });
+      await this.prisma.signupTeam.create({
+        data: { eventId: event.id, raid: raidNumberOf(event), number },
+      });
     } catch {
       // Someone else split it meanwhile (the number is unique per event).
       throw new BadRequestException('The teams changed meanwhile. Reload the page.');
@@ -847,8 +1072,8 @@ export class SignupEventsService {
   }
 
   /**
-   * Removes the last team (never team 1): its players go back to the bench, and its setup post
-   * and its assignments are deleted, in Discord too.
+   * Removes the last team (never team 1) of the raid the event is seen as: its players go back to
+   * the bench, and its setup post and its assignments are deleted, in Discord too.
    */
   async removeTeam(event: EventRow, team: number): Promise<void> {
     const count = teamCount(event);
@@ -859,20 +1084,25 @@ export class SignupEventsService {
     }
     const setup = teamsOf(event).find((t) => t.number === team);
     if (setup?.setupMessageId) await this.deleteQuietly(event.channelId, setup.setupMessageId);
+    const raid = raidNumberOf(event);
     const assignments = await this.prisma.signupAssignment.findMany({
-      where: { eventId: event.id, team },
+      where: { eventId: event.id, raid, team },
       select: { id: true, messageId: true },
     });
     for (const assignment of assignments) {
       if (assignment.messageId) await this.deleteQuietly(event.channelId, assignment.messageId);
     }
     await this.prisma.$transaction([
-      this.prisma.signupEntry.updateMany({
-        where: { eventId: event.id, team },
-        data: { groupNumber: null, groupSlot: null, team: 1 },
-      }),
-      this.prisma.signupAssignment.deleteMany({ where: { eventId: event.id, team } }),
-      this.prisma.signupTeam.deleteMany({ where: { eventId: event.id, number: team } }),
+      raid === FIRST_RAID
+        ? this.prisma.signupEntry.updateMany({
+            where: { eventId: event.id, team },
+            data: { groupNumber: null, groupSlot: null, team: 1 },
+          })
+        : this.prisma.signupRaidPlace.deleteMany({
+            where: { raid: { eventId: event.id, number: raid }, team },
+          }),
+      this.prisma.signupAssignment.deleteMany({ where: { eventId: event.id, raid, team } }),
+      this.prisma.signupTeam.deleteMany({ where: { eventId: event.id, raid, number: team } }),
     ]);
     // The other teams' posts no longer say "Team 1" once only one is left.
     this.refresh(event.id);
@@ -881,34 +1111,41 @@ export class SignupEventsService {
   /**
    * Posts a team's raid setup (team 1's when the event isn't split) as its own message, replying
    * to the sign-up post; edits it if posted. `mention` pings the players in its groups; `bench`
-   * lists the bench too (never pinged), which every team shares.
+   * lists the bench too (never pinged), which every team shares. `raid`: which raid's, on an event
+   * with several.
    */
-  async postSetup(eventId: string, { mention, bench = false }: SetupPost, team = 1): Promise<void> {
-    const event = await this.prisma.signupEvent.findUniqueOrThrow({
+  async postSetup(
+    eventId: string,
+    { mention, bench = false }: SetupPost,
+    team = 1,
+    raid = FIRST_RAID,
+  ): Promise<void> {
+    const { guild, ...loaded } = await this.prisma.signupEvent.findUniqueOrThrow({
       where: { id: eventId },
       include: { ...EVENT_INCLUDE, guild: { select: GUILD_SELECT } },
     });
+    const event = eventOfRaid(loaded, raid);
     const teams = teamsOf(event);
     const setup = teams.find((t) => t.number === team);
     if (!setup) throw new BadRequestException('That team no longer exists. Reload the page.');
     if (setup.setupMessageId) {
-      await this.updateTeam(eventId, team, { setupMentions: mention, setupShowsBench: bench });
+      await this.updateTeam(event, team, { setupMentions: mention, setupShowsBench: bench });
       this.refresh(eventId);
       return;
     }
     try {
       const message = renderSetupMessage(
-        this.teamView(this.eventView(event.guild, event), setup),
+        this.teamView(this.eventView(guild, event), setup),
         event.entries.map(toEntryView),
         { mention, bench },
-        await this.look(event.guild),
-        { number: team, count: teams.length },
+        await this.look(guild),
+        { number: team, count: teams.length, raid: event.raidName },
       );
       const setupMessageId = await this.discord.sendRichMessage(event.channelId, {
         ...message,
         replyTo: event.messageId ?? undefined,
       });
-      await this.updateTeam(eventId, team, {
+      await this.updateTeam(event, team, {
         setupMessageId,
         setupMentions: mention,
         setupShowsBench: bench,
@@ -919,15 +1156,18 @@ export class SignupEventsService {
   }
 
   /** Deletes a team's setup post (team 1's when the event isn't split) from Discord. */
-  async removeSetup(eventId: string, team = 1): Promise<void> {
-    const event = await this.prisma.signupEvent.findUniqueOrThrow({
-      where: { id: eventId },
-      include: { teams: true },
-    });
+  async removeSetup(eventId: string, team = 1, raid = FIRST_RAID): Promise<void> {
+    const event = eventOfRaid(
+      await this.prisma.signupEvent.findUniqueOrThrow({
+        where: { id: eventId },
+        include: EVENT_INCLUDE,
+      }),
+      raid,
+    );
     const setup = teamsOf(event).find((t) => t.number === team);
     if (!setup?.setupMessageId) return;
     await this.deleteQuietly(event.channelId, setup.setupMessageId);
-    await this.updateTeam(eventId, team, { setupMessageId: null });
+    await this.updateTeam(event, team, { setupMessageId: null });
   }
 
   /** Deletes a message; one that is already gone is fine, other failures are only logged. */

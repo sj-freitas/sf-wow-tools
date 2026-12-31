@@ -480,8 +480,8 @@ its endpoints are `/api/guilds/:id/roster-simulations` and `/api/roster-simulati
   deletes every other message there, pinned and bots' ones too (the Channel Clean Up code with
   `keepPinned: false`; a big channel carries on a minute later, and the event is posted once it is
   empty), and posts the
-  next one from its saved event form (type, name, location, description, timezone, who can sign
-  up, how many it is for, and when invites start) for
+  next one from its saved event form (type, name, description, timezone, who can sign up, when
+  invites start, and its raids: each one's location, size, teams and Loot System) for
   the next chosen weekday and time (e.g. next Wednesday at 20:00). Its **invite time** (`inviteTime`,
   "HH:mm", empty for none) is put on each event it posts, worked out for that event's own day like a
   single event's (`parseInviteTime`: the evening before when it is later than the event's time), so
@@ -493,8 +493,8 @@ its endpoints are `/api/guilds/:id/roster-simulations` and `/api/roster-simulati
   events it posts from then on, not the one already posted; **Pause** suspends it (nothing is
   archived or posted until resumed).
 - **Loot System** (`LOOT_SYSTEM`, event sign-ups' kind: `src/signup/loot/`): a group of
-  soft-reserves on softres.it, with its own settings and the Recurring Events whose events use it
-  (a main raid's, an alt raid's). A live kind ("Every minute"): the sign-ups' worker does its
+  soft-reserves on softres.it, with its own settings (a main raid's, an alt raid's), picked per
+  raid on an event's form or a Recurring Event's. A live kind ("Every minute"): the sign-ups' worker does its
   work. See Loot (soft-reserves) under Event sign-ups below.
 - **Guild Chat Profession Listener** (`PROFESSION_LISTENER`, professions' kind:
   `src/professions/crafter-listener.service.ts`): answers "who can craft …?" in a channel. See
@@ -1412,6 +1412,22 @@ and the worker tries again each minute. `/create-event` always posts at once.
 **Location** (optional, any text: a dungeon, a raid, a place) shows as `📍 …` at the top of the
 post, above the time; `/create-event location:` or the website's form.
 
+**Several raids on one event** (`raids.ts`; Characters events, up to 4): a night with Onyxia for
+everyone and then Barrow Deeps in two teams of 10. **Add another raid** on the event's form, or on
+a Recurring Event's, gives each its own location, raid size, number of teams and Loot System. They
+share the date and the sign-ups, and nothing else: each has its own bench, groups, teams, raid
+roles, Pally Power, setup posts and assignments, so the same people can be in all of them (assist
+is the one thing they share). The first raid is the event's own fields, as an event's only raid
+always was; each later one is a row of `signup_raids`, with its places in `signup_raid_places`,
+and `signup_teams.raid` and `signup_assignments.raid` say whose a team or an assignment is.
+`eventOfRaid` gives the event as one of its raids sees it, in the same shape, so the setup, the
+teams, Autosort and the assignments work on any of them. On the post each raid has its own `📍`
+line, its own soft-reserve line and its own **Soft-reserve** button; setup posts and assignments
+say which raid they are for. Someone who signs off leaves the groups of every raid, and each gets
+its own stand-in. A raid is found by its number (the API's `raid`, 1 when left out), and removing
+one from the form deletes its setup and assignments, with their messages. With several raids each
+needs a location, and Autosort reads the raid from it alone, never from the event's name.
+
 **Who can sign up** (`signup-criteria.ts`, Characters events; optional, on the website's form and
 a Recurring Event plugin's). An event can ask for a **lowest character level**, for a character
 to carry one of a chosen set of the guild's **flags** (its attributes: "Main", "Switcher", …),
@@ -1474,7 +1490,8 @@ own form, everyone's list), **Raid setup**, **Assignments**, and **Not signed up
   The owner and Officers can also sign someone up from here.
 - **Raid setup**: drag signed-up characters (not the absent) into the groups, five places each,
   as many groups as the event's raid size takes (`layoutOf`: 4 for a 20-man); everyone else is
-  on the **bench**. **Split this event** makes another team (up to 4, `signup_teams`; team 1's
+  on the **bench**. An event with several raids has a tab for each. **Split this event** (**this
+  raid**, where there are several) makes another team (up to 4, `signup_teams`; team 1's
   fields stay on the event): its own groups, raid roles, Pally Power, setup post ("Raid setup ·
   Team 2 · …") and assignments ("### Totems · Team 2"), on its own tab in the Raid setup and the
   Assignments. The sign-ups and the bench are shared, and someone in one team's groups is in no
@@ -1507,18 +1524,18 @@ own form, everyone's list), **Raid setup**, **Assignments**, and **Not signed up
 - **A Loot System plugin is a group** (`config`: `loot-rules.ts`'s `LootGroupConfig`): its loot
   system (`lootSystem`, from `LOOT_SYSTEMS`: only `SOFTRES`, soft-reserves on softres.it, so far),
   its soft-reserves per character (1-10), how many minutes before the raid its sheet closes
-  (0-1440) and the reminder goes out (1-1440), the link text its events' posts show (`linkText`,
-  empty = its name), and the Recurring Event plugins it covers (`recurringEventIds`; one Loot
-  System each at most, checked when saved). A main raid on Wednesday and Sunday is one, an alt
+  (0-1440) and the reminder goes out (1-1440), and the link text its events' posts show
+  (`linkText`, empty = its name). A main raid on Wednesday and Sunday is one, an alt
   raid on Tuesday in the same instance another: their reserves never mix. Its form (Plugins tab)
-  also lists its newest sheet per raid, with the manage link.
-- **An event uses one** (`signup_events.loot_plugin_id`, a plain id like `allowed_attribute_ids`,
-  so sign-ups stay removable): a Recurring Event's events get the Loot System that covers it when
-  posted; the website's event form has a **Soft-reserve** picker (None, or one of the guild's Loot
-  Systems; read-only on a Recurring Event's form, which names the one that covers it), and the MCP
-  `create_event` takes `lootSystemId`. None by default. Changing it unlinks the event from its
-  sheet. The event's raid is read from its location, then its name, as Autosort does (`raidOf`),
-  and needs to be one its loot system has (softres.it: Forever's three, `loot-rules.ts`).
+  also lists the Recurring Events that use it and its newest sheet per raid, with the manage link.
+- **Each raid of an event uses one** (`signup_events.loot_plugin_id`, and `signup_raids`' for the
+  later ones; a plain id like `allowed_attribute_ids`, so sign-ups stay removable): the website's
+  event form has a **Soft-reserve** picker per raid (None, or one of the guild's Loot Systems),
+  and so has a Recurring Event's (`lootPluginId` in its config, and in each of its `raids`), whose
+  events are posted with it; the MCP `create_event` takes `lootSystemId`. None by default.
+  Changing it unlinks the raid from its sheet. Which raid it is is read from its location, then
+  (when the event has one raid) the event's name, as Autosort does (`gameRaidOf`), and it needs to
+  be one its loot system has (softres.it: Forever's three, `loot-rules.ts`).
 - **Lockouts** reset weekly at a fixed time per region, in its server time (`loot-rules.ts`
   `LOCKOUT_RESETS`, not a setting): EU on Wednesday at 05:00, US on Tuesday at 08:00 Pacific
   (Blizzard's usual US reset, not checked on Forever). A region added to `regions.ts` needs one.
@@ -1534,7 +1551,8 @@ own form, everyone's list), **Raid setup**, **Assignments**, and **Not signed up
   hover text saying when the sheet locks, in server time), and a **Soft-reserve** link button.
   Each sheet keeps the link text (`signup_loot_sheets.link_text`), and the worker redraws the
   posts when the plugin's name or link text changes. What it does is logged as the plugin's runs.
-- **The reminder:** its Loot System's `remindMinutes` before each event, while its sheet is open,
+- **The reminder** (one per raid of the event): its Loot System's `remindMinutes` before each
+  event, while its sheet is open,
   the bot replies to the sign-up post mentioning who still has to reserve: everyone signed up, the
   bench too, and the late and tentative once they are in a team's groups, never the absent.
   Someone has reserved when softres.it has their Discord id or the full name of one of their
@@ -1574,7 +1592,7 @@ Links the bot puts in Discord point at `SITE_URL` (optional; else the origin of
 ### Removing the sign-up feature
 
 Everything is in the `*_signup*` migrations under `prisma/migrations/` (from
-`20261015090000_signup` to `20261218160000_signup_loot`; the rollback file below lists them all),
+`20261015090000_signup` to `20261231100000_signup_raids`; the rollback file below lists them all),
 which only create and change `signup_*` tables and types (each in one transaction). To take the
 feature out:
 
@@ -2018,8 +2036,8 @@ to log in with Discord and approve the connection.
 - **Recurring Events:** `create_recurring_event` (needs `confirm: true`: it deletes messages every
   week) and `update_recurring_event` (any of its fields, only the ones given: its channel, event
   title, description, location, type, day, time and timezone, its weekly schedule and timezone,
-  its name). `create_event` takes `lootSystemId` too (a Loot System plugin's id, from
-  `list_plugins`). Also from `src/signup/signup-mcp-tools.ts`, through `PluginsService`, so the
+  its name). These and `create_event` take the first raid's `raidSize`, `teams` and `lootSystemId`
+  (a Loot System plugin's id, from `list_plugins`), and `moreRaids` for the ones after it. Also from `src/signup/signup-mcp-tools.ts`, through `PluginsService`, so the
   Plugins tab's rules apply (Officers only, weekly, a valid channel).
 - **Login (OAuth 2.1 with PKCE):** the SDK's `mcpAuthRouter` (mounted in `main.ts`) serves the
   metadata under `/.well-known/` and `/authorize`, `/token`, `/register` (dynamic client

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { BadRequestException } from '@nestjs/common';
 import type { GuildPlugin } from '@prisma/client';
 import { DateTime } from 'luxon';
 import type { PrismaService } from '../database/prisma.service';
@@ -30,6 +31,9 @@ const CONFIG: RecurringEventConfig = {
   raidSize: 40,
 };
 
+/** What a config without several raids, teams or a Loot System is saved with. */
+const ONE_RAID = { teams: 1, lootPluginId: null, raids: [] };
+
 /** The guild's flags the criteria are checked against (see signup-criteria.ts). */
 const FLAGS = [
   { id: 'aaaaaaaa-0000-4000-8000-000000000001', name: 'Main' },
@@ -51,13 +55,18 @@ function setup(
   openEvents: string[] = ['old-1'],
   successfulRuns = 1,
   messages: FakeMessage[] = [],
-  lootSystems: { id: string; config: unknown }[] = [],
+  lootSystems: { id: string }[] = [],
 ) {
   const archived: string[] = [];
   const created: { creator: unknown; input: Record<string, unknown>; channel: unknown }[] = [];
   const events = {
     findGuild: async () => ({ id: 'g1', region: 'EU' }),
     criteriaFlags: async () => FLAGS,
+    assertLootPlugins: async (_guildId: string, ids: (string | null)[]) => {
+      if (ids.some((id) => id?.endsWith('ffff'))) {
+        throw new BadRequestException('Pick one of the guild’s Loot Systems, or none.');
+      }
+    },
     archive: async (id: string) => void archived.push(id),
     create: async (
       _guild: unknown,
@@ -193,6 +202,7 @@ describe('RecurringEventPlugin', () => {
       kind: 'CHARACTERS',
       excludedAttributeIds: [],
       inviteTime: '',
+      ...ONE_RAID,
     });
     await assert.rejects(parse({ channelId: '333333333333333333' }), /not a text channel/);
     await assert.rejects(parse({ title: ' ' }), /Give the event a name/);
@@ -211,6 +221,7 @@ describe('RecurringEventPlugin', () => {
       allowedAttributeIds: [FLAGS[0].id],
       excludedAttributeIds: [],
       inviteTime: '',
+      ...ONE_RAID,
     });
     // Main but not PuG.
     assert.deepEqual(
@@ -220,6 +231,7 @@ describe('RecurringEventPlugin', () => {
         allowedAttributeIds: [FLAGS[0].id],
         excludedAttributeIds: [FLAGS[2].id],
         inviteTime: '',
+        ...ONE_RAID,
       },
     );
     await assert.rejects(parse({ minLevel: 0 }), /whole number/);
@@ -321,20 +333,64 @@ describe('RecurringEventPlugin', () => {
     assert.equal(older.created[0].input.invitesAt, null);
   });
 
-  it('gives every event it posts the Loot System that covers it, and none when none does', async () => {
-    const covered = setup(
-      [],
-      1,
-      [],
-      [
-        { id: 'alt', config: { recurringEventIds: ['p9'] } },
-        { id: 'main', config: { recurringEventIds: ['p1', 'p2'] } },
-      ],
+  const MAIN = 'bbbbbbbb-0000-4000-8000-000000000001';
+  const ALT = 'bbbbbbbb-0000-4000-8000-000000000002';
+  const lootSystems = [{ id: MAIN }, { id: ALT }];
+  /** Onyxia with everyone, then Barrow Deeps in two teams of 10 with the alt reserves. */
+  const barrowDeeps = {
+    location: 'Barrow Deeps',
+    raidSize: 10 as const,
+    teams: 2,
+    lootPluginId: ALT,
+  };
+
+  it('gives every event it posts its Loot System, or none once that one was removed', async () => {
+    const { run, created } = setup([], 1, [], lootSystems);
+    await run({}, NOW + 60_000, { ...CONFIG, lootPluginId: MAIN });
+    assert.equal(created[0].input.lootPluginId, MAIN);
+    assert.deepEqual(created[0].input.raids, []);
+    // Saved before it had one.
+    await run({}, NOW + 60_000);
+    assert.equal(created[1].input.lootPluginId, null);
+    const gone = setup([], 1, [], [{ id: ALT }]);
+    await gone.run({}, NOW + 60_000, { ...CONFIG, lootPluginId: MAIN });
+    assert.equal(gone.created[0].input.lootPluginId, null);
+  });
+
+  it('posts a night with several raids, each with its size, teams and Loot System', async () => {
+    const { run, created } = setup([], 1, [], lootSystems);
+    await run({}, NOW + 60_000, {
+      ...CONFIG,
+      location: 'Onyxia’s Lair',
+      raidSize: 20,
+      teams: 1,
+      lootPluginId: MAIN,
+      raids: [barrowDeeps],
+    });
+    const { input } = created[0];
+    assert.deepEqual([input.raidSize, input.teams, input.lootPluginId], [20, 1, MAIN]);
+    assert.deepEqual(input.raids, [barrowDeeps]);
+  });
+
+  it('checks the raids after the first, and wants a place for every one', async () => {
+    const { plugin, context } = setup();
+    const parse = (changes: Record<string, unknown>) =>
+      plugin.def.parseConfig({ ...CONFIG, ...changes }, context);
+    const night = { location: 'Onyxia’s Lair', raids: [barrowDeeps] };
+    assert.deepEqual((await parse(night)).raids, [barrowDeeps]);
+    assert.deepEqual((await parse({})).raids, []);
+    assert.equal((await parse({ teams: 2 })).teams, 2);
+    await assert.rejects(parse({ ...night, location: '' }), /where each raid is/);
+    await assert.rejects(
+      parse({ ...night, raids: [{ ...barrowDeeps, location: ' ' }] }),
+      /where each raid is/,
     );
-    await covered.run({}, NOW + 60_000);
-    assert.equal(covered.created[0].input.lootPluginId, 'main');
-    const alone = setup([], 1, [], [{ id: 'alt', config: { recurringEventIds: ['p9'] } }]);
-    await alone.run({}, NOW + 60_000);
-    assert.equal(alone.created[0].input.lootPluginId, null);
+    await assert.rejects(parse({ teams: 5 }), /1 to 4 teams/);
+    await assert.rejects(
+      parse({ ...night, lootPluginId: 'bbbbbbbb-0000-4000-8000-00000000ffff' }),
+      /Loot Systems/,
+    );
+    // A members event has no raids.
+    assert.deepEqual((await parse({ ...night, kind: 'MEMBERS' })).raids, []);
   });
 });

@@ -35,6 +35,8 @@ describe('saving the raid setup as a user (the MCP tool)', () => {
   let viewer: SignupViewer;
   let event: {
     id: string;
+    title: string;
+    location: string;
     createdByDiscordId: string;
     archivedAt: Date | null;
     setupMessageId: string | null;
@@ -45,7 +47,8 @@ describe('saving the raid setup as a user (the MCP tool)', () => {
     serverId: string;
     channelId: string;
     entries: ReturnType<typeof entry>[];
-    teams: { number: number; setupMessageId: string | null }[];
+    teams: { raid?: number; number: number; setupMessageId: string | null }[];
+    raids?: { number: number; location: string; places: unknown[]; setupMessageId: null }[];
   };
   let saved: Placement[][];
   let service: SignupUserEventsService;
@@ -54,6 +57,8 @@ describe('saving the raid setup as a user (the MCP tool)', () => {
     viewer = { discordId: 'd1', isOfficer: true, isEventCreator: false };
     event = {
       id: EVENT,
+      title: 'Sunday Raid',
+      location: 'Onyxia’s Lair',
       createdByDiscordId: 'someone-else',
       archivedAt: null,
       setupMessageId: null,
@@ -103,6 +108,7 @@ describe('saving the raid setup as a user (the MCP tool)', () => {
       ],
     ]);
     assert.deepEqual(result, {
+      raid: 1,
       team: 1,
       groups: [
         { group: 1, names: ['Zoe', 'Tearyn'] },
@@ -143,6 +149,35 @@ describe('saving the raid setup as a user (the MCP tool)', () => {
     ]);
     assert.deepEqual(result.bench, ['Bench']);
     await assert.rejects(service.saveSetup(user, GUILD, EVENT, [['c']], false, 3), /2 team/);
+  });
+
+  it('saves one raid of an event with several, from who is in that one’s groups', async () => {
+    event.entries[0] = entry('a', 'Zoe', 'AVAILABLE', { team: 1, groupNumber: 1, groupSlot: 0 });
+    event.raids = [
+      {
+        number: 2,
+        location: 'Barrow Deeps',
+        setupMessageId: null,
+        places: [{ entryId: 'b', team: 2, groupNumber: 1, groupSlot: 0 }],
+      },
+    ];
+    event.teams = [{ raid: 2, number: 2, setupMessageId: null }];
+    const result = await service.saveSetup(user, GUILD, EVENT, [['a', 'c']], false, 1, 2);
+    // Zoe is in the first raid's groups too; Tearyn keeps their place in the other team.
+    assert.deepEqual(saved, [
+      [
+        { entryId: 'b', team: 2, group: 1, slot: 0 },
+        { entryId: 'a', team: 1, group: 1, slot: 0 },
+        { entryId: 'c', team: 1, group: 1, slot: 1 },
+      ],
+    ]);
+    assert.deepEqual([result.raid, result.team, result.bench], [2, 1, ['Bench']]);
+    // The first raid isn't split.
+    await assert.rejects(service.saveSetup(user, GUILD, EVENT, [['a']], false, 2, 1), /1 team/);
+    await assert.rejects(
+      service.saveSetup(user, GUILD, EVENT, [['a']], false, 1, 3),
+      /no longer in the event/,
+    );
   });
 
   it("is for Officers and the event's owner", async () => {

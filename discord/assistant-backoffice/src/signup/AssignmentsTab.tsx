@@ -8,7 +8,9 @@ import { useConfirm } from '../useConfirm';
 import { AssignmentEditor } from './AssignmentEditor';
 import { AssignmentBody, AssignmentHeading, type PreviewView } from './AssignmentPreview';
 import { CopyAssignmentsDrawer } from './CopyAssignmentsDrawer';
+import { assignmentsOf, type RaidEvent } from './eventRaids';
 import { errorText, teamLabel } from './labels';
+import { RaidTabs } from './RaidTabs';
 import { TeamTabs } from './TeamTabs';
 import {
   assignmentImageUrl,
@@ -19,7 +21,6 @@ import {
   reorderAssignments,
   setAssignmentStrategy,
   type Assignment,
-  type SignupEvent,
 } from './signupApi';
 
 /** What the page says above the assignments, for each view. */
@@ -32,18 +33,20 @@ const VIEW_HINTS: Record<PreviewView, string> = {
 /**
  * The event's assignments, in the order they are posted (everyone's, then per raid, then per
  * boss), as their Discord messages or as the raid warnings Raid Sort posts in game. Everyone sees
- * them; organisers write, order, post and remove them. A split event has a tab per team, each
- * with its own (`team` is the one shown).
+ * them; organisers write, order, post and remove them. An event with several raids has a tab per
+ * raid (`event` is as the one shown sees it), and a split raid one per team, each with its own.
  */
 export function AssignmentsTab({
   guild,
   event,
+  onRaid,
   team,
   onTeam,
   onChanged,
 }: {
   guild: Guild;
-  event: SignupEvent;
+  event: RaidEvent;
+  onRaid: (raid: number) => void;
   team: number;
   onTeam: (team: number) => void;
   onChanged: () => Promise<unknown>;
@@ -55,7 +58,9 @@ export function AssignmentsTab({
   const [view, setView] = useState<PreviewView>('discord');
   const { confirm, dialog } = useConfirm();
   const split = event.teams.length > 1;
-  const assignments = event.assignments.filter((a) => a.team === team);
+  const assignments = assignmentsOf(event, team);
+  // Whose they are, where there is more than one lot: "Barrow Deeps", "Team 2", "Barrow Deeps Team 2".
+  const whose = [event.raidName, split ? teamLabel(team) : ''].filter(Boolean).join(' ');
   const posted = assignments.filter((a) => a.postUrl).length;
 
   const run = (action: () => Promise<unknown>) => {
@@ -68,8 +73,8 @@ export function AssignmentsTab({
   };
 
   /**
-   * Swaps with the neighbour of the same kind in the same team (the order across kinds is fixed).
-   * The order is the whole event's, every team's in it.
+   * Swaps with the neighbour of the same kind in the same raid and team (the order across kinds is
+   * fixed). The order is the whole event's, every raid's and team's in it.
    */
   const move = (index: number, direction: -1 | 1) => {
     const all = event.assignments;
@@ -77,7 +82,8 @@ export function AssignmentsTab({
     const at = ids.indexOf(assignments[index].id);
     let other = at + direction;
     while (other >= 0 && other < all.length) {
-      if (all[other].scope === all[at].scope && all[other].team === team) break;
+      const { scope, raid, team: whoseTeam } = all[other];
+      if (scope === all[at].scope && raid === event.raid && whoseTeam === team) break;
       other += direction;
     }
     if (other < 0 || other >= all.length) return;
@@ -88,6 +94,13 @@ export function AssignmentsTab({
   return (
     <div className="tasks">
       {dialog}
+      <RaidTabs
+        event={event}
+        onRaid={(next) => {
+          setEditing(null);
+          onRaid(next);
+        }}
+      />
       <TeamTabs
         count={event.teams.length}
         team={team}
@@ -142,7 +155,7 @@ export function AssignmentsTab({
                 className="btn btn-sm"
                 disabled={busy || event.publishAt !== null}
                 title={event.publishAt ? 'The event isn’t posted yet: post it first.' : undefined}
-                onClick={() => run(() => postAssignments(guild.id, event.id, team))}
+                onClick={() => run(() => postAssignments(guild.id, event.id, event.raid, team))}
               >
                 {busy ? (
                   <InlineSpinner label="Posting…" />
@@ -160,15 +173,18 @@ export function AssignmentsTab({
                 disabled={busy}
                 onClick={() =>
                   void confirm({
-                    title: split
-                      ? `Remove ${teamLabel(team)}’s assignments from Discord?`
+                    title: whose
+                      ? `Remove ${whose}’s assignments from Discord?`
                       : 'Remove the assignments from Discord?',
-                    message: split
-                      ? `Every assignment message of ${teamLabel(team)} is deleted. The assignments stay here and can be posted again.`
+                    message: whose
+                      ? `Every assignment message of ${whose} is deleted. The assignments stay here and can be posted again.`
                       : 'Every assignment message is deleted. The assignments stay here and can be posted again.',
                     confirmLabel: 'Remove messages',
                     danger: true,
-                  }).then((ok) => ok && run(() => removeAssignmentPosts(guild.id, event.id, team)))
+                  }).then(
+                    (ok) =>
+                      ok && run(() => removeAssignmentPosts(guild.id, event.id, event.raid, team)),
+                  )
                 }
               >
                 Remove from Discord
@@ -206,7 +222,7 @@ export function AssignmentsTab({
       {assignments.length === 0
         ? editing === null && (
             <p className="empty">
-              {split ? `${teamLabel(team)} has no assignments yet.` : 'No assignments yet.'}
+              {whose ? `${whose} has no assignments yet.` : 'No assignments yet.'}
               {organize && ' Give some of the signed-up players a task: heal someone, tank a mark…'}
             </p>
           )

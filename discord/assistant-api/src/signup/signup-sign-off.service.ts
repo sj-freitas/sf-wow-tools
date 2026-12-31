@@ -5,6 +5,7 @@ import { RAID_ASSIGNMENT_PREFIX } from '../game/raid-scripts/raid-assignments';
 import { RealtimeService } from '../realtime/realtime.service';
 import { readLines } from './assignment-lines';
 import { EVENT_KINDS } from './event-kinds';
+import { FIRST_RAID, findRaid, raidNumberOf } from './raids';
 import { hasJob, pickStandIn } from './sign-off';
 import { SignupAccessService } from './signup-access.service';
 import { SignupAssignmentsService, TOTEMS_KEY } from './signup-assignments.service';
@@ -25,7 +26,7 @@ export type Leaver = Pick<
  * again on the groups as they are now (`runRaidAssignments`): those posted are edited in Discord,
  * and the setup post follows the groups. Assignments edited by hand are left as they are. In a
  * split event, all of it is the leaver's team's: its assignments, its groups; the bench is
- * shared. Runs after the sign-off is answered, one event at a time.
+ * shared. On an event with several raids it is done for each they were in. Runs after the sign-off is answered, one event at a time.
  */
 @Injectable()
 export class SignupSignOffService {
@@ -40,13 +41,16 @@ export class SignupSignOffService {
     private readonly realtime: RealtimeService,
   ) {}
 
-  /** After `before`'s sign-up turned Absent: starts the redo when they were in the raid. */
+  /**
+   * After `before`'s sign-up turned Absent: starts the redo when they were in the raid `event` is
+   * seen as (`eventOfRaid`).
+   */
   signedOff(event: EventRow, before: Leaver): void {
     const kind = EVENT_KINDS[event.kind];
     if (!kind.hasAssignments || before.status === 'ABSENT' || before.groupNumber === null) return;
     const run = (this.running.get(event.id) ?? Promise.resolve())
       .then(async () => {
-        await this.redo(event.id, before);
+        await this.redo(event.id, before, raidNumberOf(event));
       })
       .catch((error: unknown) =>
         this.logger.warn(`Redoing the assignments of event ${event.id} failed: ${String(error)}`),
@@ -66,12 +70,17 @@ export class SignupSignOffService {
    * The redo itself. Returns who stood in (their entry id), null when nobody did; undefined when
    * there was nothing to redo (no assignment of Autosort's gave them a job).
    */
-  async redo(eventId: string, leaver: Leaver): Promise<string | null | undefined> {
-    const event = await this.events.loadById(eventId);
+  async redo(
+    eventId: string,
+    leaver: Leaver,
+    raid = FIRST_RAID,
+  ): Promise<string | null | undefined> {
+    const event = await this.load(eventId, raid);
     if (!event || event.archivedAt) return undefined;
     const owned = await this.prisma.signupAssignment.findMany({
       where: {
         eventId,
+        raid,
         team: leaver.team,
         OR: [{ pluginKey: TOTEMS_KEY }, { pluginKey: { startsWith: RAID_ASSIGNMENT_PREFIX } }],
       },
@@ -104,15 +113,16 @@ export class SignupSignOffService {
       event.id,
     );
     const slot = standIn ? this.freeSlot(event, leaver, kind.groupSize) : null;
-    if (standIn && slot !== null) {
-      await this.prisma.signupEntry.update({
-        where: { id: standIn.id },
-        data: { groupNumber: leaver.groupNumber, groupSlot: slot, team: leaver.team },
+    if (standIn && slot !== null && leaver.groupNumber !== null) {
+      await this.events.place(event, standIn.id, {
+        groupNumber: leaver.groupNumber,
+        groupSlot: slot,
+        team: leaver.team,
       });
     }
     const stoodIn = standIn && slot !== null ? standIn.id : null;
 
-    const now = (await this.events.loadById(eventId)) ?? event;
+    const now = (await this.load(eventId, raid)) ?? event;
     const placements = now.entries
       .filter((entry) => entry.status !== 'ABSENT')
       .map((entry) => ({
@@ -134,6 +144,12 @@ export class SignupSignOffService {
       `Event ${eventId}: ${leaver.id} signed off with a job; ${stoodIn ? `${stoodIn} stands in` : 'nobody on the bench stands in'}, assignments redone.`,
     );
     return stoodIn;
+  }
+
+  /** The event as it is now, seen as that raid; null when either is gone. */
+  private async load(eventId: string, raid: number): Promise<EventRow | null> {
+    const event = await this.events.loadById(eventId);
+    return event && findRaid(event, raid);
   }
 
   /** The leaver's place, if still free, else the first free one in their group; null if full. */
