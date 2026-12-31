@@ -1394,7 +1394,8 @@ bold: the leader's crown and "Raid leader" (the event's creator unless changed),
 "Master Looter", and a silver crown and "Assists" (not after names, where a narrow column wrapped
 the icon onto a line of its own). The groups are two to a row (an empty full-width field ends each
 row, so each group gets half the width and a long name stays on one line). The website's Raid setup tab shows them by names. Officers get assist
-when they sign up; on the Raid setup tab organisers change the leader, the master
+when they sign up; on the Raid setup tab organisers change the leader (to someone signed up;
+whoever leads already stays without a sign-up, and the setup post then names no leader), the master
 looter (optional) and who has assist, saved with the setup (`signup_events.leader_discord_user_id`,
 `master_looter_discord_user_id`, `signup_entries.assist`). A name's menu in the setup also has
 **Character page**, which opens its character's page here with its stats open (from the sign-up's

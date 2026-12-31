@@ -318,9 +318,10 @@ export class SignupEntriesService {
 
   /**
    * Saves the setup: who is in which team's group and place (everyone else on the bench, which
-   * the teams share), and, when given, the raid roles. Every leader and master looter must be
-   * signed up (and not absent). On an event with several raids, all of it is the one's the event is
-   * seen as (`eventOfRaid`), but assist: that is the sign-up's, the same in every raid.
+   * the teams share), and, when given, the raid roles. A leader or master looter that is picked must
+   * be signed up (and not absent); whoever leads the event already stays when they aren't (its
+   * creator, until someone else is picked). On an event with several raids, all of it is the one's
+   * the event is seen as (`eventOfRaid`), but assist: that is the sign-up's, the same in every raid.
    */
   async savePlacements(
     event: EventRow,
@@ -337,8 +338,9 @@ export class SignupEntriesService {
     if (laterTeams.some((team) => team.team < 1 || team.team > teams)) {
       throw new BadRequestException('That team no longer exists. Reload the page.');
     }
+    const leading = event.leaderDiscordUserId ?? event.createdByDiscordId;
     for (const [id, what] of [
-      [roles.leaderDiscordUserId, 'The leader'],
+      [roles.leaderDiscordUserId === leading ? null : roles.leaderDiscordUserId, 'The leader'],
       [roles.masterLooterDiscordUserId, 'The master looter'],
       ...laterTeams.flatMap(
         (team) =>
@@ -370,9 +372,9 @@ export class SignupEntriesService {
     // The leader (the creator when none is set) never also has assist, unless there are other raids
     // for them to have it in (the setups leave it out where they lead).
     const leader =
-      (roles.leaderDiscordUserId !== undefined
-        ? roles.leaderDiscordUserId
-        : event.leaderDiscordUserId) ?? event.createdByDiscordId;
+      roles.leaderDiscordUserId === undefined
+        ? leading
+        : (roles.leaderDiscordUserId ?? event.createdByDiscordId);
     const assistEntryIds = hasSeveralRaids(event)
       ? roles.assistEntryIds
       : roles.assistEntryIds?.filter(

@@ -84,6 +84,13 @@ const leadersOf = (event: RaidEvent): TeamRoles =>
 const lootersOf = (event: RaidEvent): TeamRoles =>
   Object.fromEntries(event.teams.map((t) => [t.team, t.masterLooterDiscordUserId]));
 
+/** Who a leader that isn't signed up is: the event's creator, or someone picked who left since. */
+const leaderAway = (event: RaidEvent, discordUserId: string): string => {
+  if (discordUserId === event.createdByDiscordId) return event.createdByName;
+  const absent = event.entries.find((entry) => entry.discordUserId === discordUserId);
+  return absent ? entryName(absent) : 'Someone who left';
+};
+
 const ROLE_ORDER = ROLE_CATEGORIES.map((category) => category.role);
 /** The counts above the groups, in the sign-up post's order. */
 const COUNT_LABELS: Record<Role, string> = {
@@ -1010,7 +1017,7 @@ export function SetupEditor({
                 {/* Team 1 always has one (its creator unless changed); a later team may not. */}
                 {team !== 1 && <option value="">Nobody</option>}
                 {team === 1 && leader && !people.some((p) => p.discordUserId === leader) && (
-                  <option value={leader}>{event.createdByName} (not signed up)</option>
+                  <option value={leader}>{leaderAway(event, leader)} (not signed up)</option>
                 )}
                 {people.map((entry) => (
                   <option key={entry.id} value={entry.discordUserId}>
