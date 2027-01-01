@@ -126,6 +126,61 @@ export const linkTextOf = (config: Pick<LootGroupConfig, 'linkText'>, name: stri
 export const linkLabel = (text: string, fallback: string): string =>
   text.replace(/[[\]]/g, '').trim() || fallback;
 
+/**
+ * A raid's own link to its loot ("Add Loot URL", Sérgio, 2027-01-01), instead of a Loot System: an
+ * existing softres.it sheet, or any page for now. The post links it; the bot doesn't close it or
+ * remind anyone, as it does for the sheets it makes.
+ */
+export interface LootLink {
+  url: string;
+  /** The link's text on the post; empty: the site's name (`lootLinkText`). */
+  text: string;
+}
+
+/** Discord's limit for a link button's URL. */
+const MAX_LOOT_URL = 512;
+
+/**
+ * A raid's loot link, from a form: `{ url, text? }`. Undefined when left out, null for none; the
+ * problem, as a sentence, when something is wrong. Any http(s) URL will do, "https://" may be left
+ * out. A softres.it manage link loses its admin token: everyone who sees the post would get it.
+ */
+export function parseLootLink(value: unknown): LootLink | null | undefined | string {
+  if (value === undefined || value === null) return value;
+  const link = value as Record<string, unknown>;
+  const typed = typeof link.url === 'string' ? link.url.trim() : '';
+  if (typed === '') return 'Write the loot URL, for example https://softres.it/raid/abc123.';
+  let url: URL;
+  try {
+    url = new URL(/^[a-z][a-z\d+.-]*:\/\//i.test(typed) ? typed : `https://${typed}`);
+  } catch {
+    return NOT_A_LOOT_URL;
+  }
+  if (!['http:', 'https:'].includes(url.protocol) || !url.hostname.includes('.')) {
+    return NOT_A_LOOT_URL;
+  }
+  if (siteOf(url) === LOOT_SYSTEMS.SOFTRES.name) url.searchParams.delete('adminToken');
+  // Round brackets would end the link early in Discord's markdown.
+  const href = url.href.replace(/\(/g, '%28').replace(/\)/g, '%29');
+  if (href.length > MAX_LOOT_URL) {
+    return `The loot URL can be at most ${MAX_LOOT_URL} characters.`;
+  }
+  const text = typeof link.text === 'string' ? link.text.trim() : '';
+  if (text.length > LOOT_LIMITS.linkText.max) {
+    return `The link text can be at most ${LOOT_LIMITS.linkText.max} characters.`;
+  }
+  return { url: href, text };
+}
+
+const NOT_A_LOOT_URL =
+  'That loot URL doesn’t look right: write it in full, for example https://softres.it/raid/abc123.';
+
+/** A URL's site, as people call it: "softres.it". */
+const siteOf = (url: URL): string => url.hostname.replace(/^www\./, '');
+
+/** A loot link's text on the post: the one it was given, or its site's name. */
+export const lootLinkText = (link: LootLink): string => link.text || siteOf(new URL(link.url));
+
 /** A stored config read back (already checked when saved): anything missing is the default's. */
 export function lootGroupConfigOf(config: unknown): LootGroupConfig {
   const value = (config ?? {}) as Partial<Record<keyof LootGroupConfig, unknown>>;

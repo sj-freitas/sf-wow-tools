@@ -223,7 +223,7 @@ export interface SignupEvent {
   raidSize: RaidSize;
   /** The Loot System plugin whose soft-reserves it uses; null for none. */
   lootPluginId: string | null;
-  /** That Loot System's sheet for its raid's lockout, once the bot made it. */
+  /** That Loot System's sheet for its raid's lockout, once the bot made it, or its own link. */
   loot: EventLoot | null;
   closed: boolean;
   /** Archived (read-only, not in Discord) since then; null for an event that isn't. */
@@ -285,6 +285,8 @@ export interface EventRaid {
   raidSize: RaidSize;
   layout: EventLayout;
   lootPluginId: string | null;
+  /** Its own link to its loot ("Add Loot URL"), instead of a Loot System; null for none. */
+  lootLink: LootLink | null;
   loot: EventLoot | null;
   teams: Team[];
   blessings: Blessings;
@@ -325,6 +327,8 @@ export interface EventForm {
   raidSize?: RaidSize;
   /** A Loot System plugin's id, or null for none; left out = none when creating, unchanged when editing. */
   lootPluginId?: string | null;
+  /** Its own link to its loot, instead of a Loot System; null for none. */
+  lootLink?: LootLink | null;
   /** How many teams the (first) raid starts with, only when creating; left out = 1. */
   teams?: number;
   /**
@@ -338,18 +342,29 @@ export interface EventForm {
     raidSize: RaidSize;
     teams: number;
     lootPluginId: string | null;
+    lootLink?: LootLink | null;
   }[];
 }
 
-/** An event's soft-reserve sheet (the API's loot/loot-view.ts). */
-export interface EventLoot {
-  raidName: string;
-  /** The sheet on softres.it. */
+/** A raid's own link to its loot, such as an existing softres.it sheet (lootLink.ts). */
+export interface LootLink {
   url: string;
-  /** The link's text on the post: its Loot System's link text, or its name. */
+  /** Its text on the post; '' = the site's name. */
+  text: string;
+}
+
+/**
+ * An event's loot (the API's loot/loot-view.ts): its Loot System's soft-reserve sheet, or its own
+ * link, which has only the URL and its text.
+ */
+export interface EventLoot {
+  raidName: string | null;
+  /** The sheet on softres.it, or its own link. */
+  url: string;
+  /** The link's text on the post: its Loot System's link text, or its name; or its own. */
   linkText: string;
-  softReserves: number;
-  closesAt: string;
+  softReserves: number | null;
+  closesAt: string | null;
   closed: boolean;
 }
 

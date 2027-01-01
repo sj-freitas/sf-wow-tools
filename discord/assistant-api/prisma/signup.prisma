@@ -141,6 +141,11 @@ model SignupEvent {
   lootPluginId              String?            @map("loot_plugin_id") @db.Uuid
   lootSheetId               String?            @map("loot_sheet_id") @db.Uuid
   lootSheet                 SignupLootSheet?   @relation(fields: [lootSheetId], references: [id], onDelete: SetNull)
+  // Instead of a Loot System: a link to loot someone set up themselves ("Add Loot URL"), such as
+  // an existing softres.it sheet, and its text on the post (empty: the site's name). Only linked:
+  // the bot doesn't close it or remind anyone. Never together with `lootPluginId`.
+  lootUrl                   String?            @map("loot_url")
+  lootUrlText               String             @default("") @map("loot_url_text")
   // The reminder replying to the sign-up post: who still has to soft-reserve, edited as they do,
   // and for the last time when the sheet closes (`lootReminderFinal`). The text as posted, so it
   // is only edited when it changes.
@@ -261,6 +266,8 @@ model SignupRaid {
   lootPluginId              String?           @map("loot_plugin_id") @db.Uuid
   lootSheetId               String?           @map("loot_sheet_id") @db.Uuid
   lootSheet                 SignupLootSheet?  @relation(fields: [lootSheetId], references: [id], onDelete: SetNull)
+  lootUrl                   String?           @map("loot_url")
+  lootUrlText               String            @default("") @map("loot_url_text")
   lootReminderMessageId     String?           @map("loot_reminder_message_id")
   lootReminderContent       String?           @map("loot_reminder_content")
   lootReminderFinal         Boolean           @default(false) @map("loot_reminder_final")

@@ -3,6 +3,7 @@ import type { RaidConfig } from '../game/game-config';
 import { raidOf } from '../game/raid-scripts/raid-assignments';
 import { DEFAULT_RAID_SIZE, parseRaidSize, type RaidSize } from './raid-size';
 import type { EventRow } from './signup-events.service';
+import { parseLootLink, type LootLink } from './loot/loot-rules';
 import { MAX_LOCATION_LENGTH } from './signup-rules';
 import { MAX_TEAMS } from './teams';
 
@@ -64,6 +65,8 @@ export function findRaid(event: EventRow, number: number): EventRow | null {
     lootPluginId: raid.lootPluginId,
     lootSheetId: raid.lootSheetId,
     lootSheet: raid.lootSheet,
+    lootUrl: raid.lootUrl,
+    lootUrlText: raid.lootUrlText,
     lootReminderMessageId: raid.lootReminderMessageId,
     lootReminderContent: raid.lootReminderContent,
     lootReminderFinal: raid.lootReminderFinal,
@@ -136,6 +139,8 @@ export interface RaidInput {
   /** How many teams it starts with; for one the event has already, they are changed one by one. */
   teams: number;
   lootPluginId: string | null;
+  /** Its own link to its loot, instead of a Loot System (never both); missing or null: none. */
+  lootLink?: LootLink | null;
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -151,7 +156,7 @@ export function parseTeams(value: unknown): number | undefined | string {
 
 /**
  * The raids after the first, from a form or a tool: `[{ raid?, location, raidSize?, teams?,
- * lootPluginId? }]`. Undefined when left out; the problem, as a sentence, when something is wrong.
+ * lootPluginId?, lootLink? }]`. Undefined when left out; the problem, as a sentence, when something is wrong.
  * Whether each Loot System is the guild's is checked when they are saved.
  */
 export function parseRaids(value: unknown): RaidInput[] | undefined | string {
@@ -174,6 +179,8 @@ export function parseRaids(value: unknown): RaidInput[] | undefined | string {
     if (lootPluginId !== null && (typeof lootPluginId !== 'string' || !UUID.test(lootPluginId))) {
       return 'Pick one of the guild’s Loot Systems, or none.';
     }
+    const lootLink = parseLootLink(raid.lootLink);
+    if (typeof lootLink === 'string') return lootLink;
     const number = raid.raid ?? undefined;
     if (
       number !== undefined &&
@@ -189,7 +196,9 @@ export function parseRaids(value: unknown): RaidInput[] | undefined | string {
       location,
       raidSize: raidSize ?? DEFAULT_RAID_SIZE,
       teams: teams ?? 1,
-      lootPluginId,
+      // Its own link takes the place of a Loot System.
+      lootPluginId: lootLink ? null : lootPluginId,
+      ...(lootLink ? { lootLink } : {}),
     });
   }
   return raids;

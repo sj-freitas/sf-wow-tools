@@ -30,6 +30,19 @@ const ROLE_ICON_NAME: Record<Role, string> = {
   RANGED_DPS: 'Ranged',
 };
 
+/** A raid's own loot link (or none) as its row keeps it. */
+const lootUrlFields = (link: LootLink | null | undefined) => ({
+  lootUrl: link?.url ?? null,
+  lootUrlText: link?.text ?? '',
+});
+
+/** A raid without a soft-reserve reminder: one can be posted again if it gets a Loot System. */
+const NO_REMINDER = {
+  lootReminderMessageId: null,
+  lootReminderContent: null,
+  lootReminderFinal: false,
+} as const;
+
 /** The sheet as the post shows it: with the server time its lock time is written in. */
 const lootOf = (loot: EventLoot | null, zone: string): PostLoot | null => loot && { ...loot, zone };
 import { timezoneOfRegion } from '../config/regions';
@@ -63,6 +76,7 @@ import {
   type RaidInput,
 } from './raids';
 import { MAX_TEAMS, teamCount, teamLabel, teamsOf, type TeamSetup } from './teams';
+import type { LootLink } from './loot/loot-rules';
 import { eventLootView, type EventLoot } from './loot/loot-view';
 
 /** The rows of a new raid's teams after the first. */
@@ -173,6 +187,11 @@ export interface EventInput {
    * creating, unchanged when updating.
    */
   lootPluginId?: string | null;
+  /**
+   * Its own link to its loot ("Add Loot URL"), instead of a Loot System (never both); null for
+   * none. Left out: none when creating, unchanged when updating.
+   */
+  lootLink?: LootLink | null;
   /** How many teams its first raid starts with (teams.ts). Only read when creating: 1 if left out. */
   teams?: number;
   /**
@@ -379,6 +398,8 @@ export class SignupEventsService {
       | 'raidSize'
       | 'lootPluginId'
       | 'lootSheet'
+      | 'lootUrl'
+      | 'lootUrlText'
     > & { raids?: EventRow['raids']; raid?: number },
   ): EventView {
     const zone = timezoneOfRegion(guild.region);
@@ -509,6 +530,7 @@ export class SignupEventsService {
         excludedAttributeIds: [...(valid.criteria?.excludedAttributeIds ?? [])],
         raidSize: valid.raidSize ?? DEFAULT_RAID_SIZE,
         lootPluginId: valid.lootPluginId ?? null,
+        ...lootUrlFields(valid.lootLink),
         ...(teams.length > 0 ? { teams: { create: teams } } : {}),
         ...(raids.length > 0
           ? {
@@ -518,6 +540,7 @@ export class SignupEventsService {
                   location: raid.location,
                   raidSize: raid.raidSize,
                   lootPluginId: raid.lootPluginId,
+                  ...lootUrlFields(raid.lootLink),
                 })),
               },
             }
@@ -594,6 +617,12 @@ export class SignupEventsService {
         })
         .map((raid) => raid.lootPluginId),
     ]);
+    // It stops using a Loot System (none, or its own link instead): nothing would keep its
+    // soft-reserve reminder up to date, and it links the old sheet, so it leaves Discord.
+    const reminderGone = lootChanged && valid.lootPluginId === null;
+    if (reminderGone && event.lootReminderMessageId) {
+      await this.deleteQuietly(event.channelId, event.lootReminderMessageId);
+    }
     await this.prisma.signupEvent.update({
       where: { id: event.id },
       data: {
@@ -615,6 +644,8 @@ export class SignupEventsService {
         ...(valid.raidSize !== undefined ? { raidSize: valid.raidSize } : {}),
         // Another Loot System (or none): the worker links it to that one's sheet, if any.
         ...(lootChanged ? { lootPluginId: valid.lootPluginId, lootSheetId: null } : {}),
+        ...(valid.lootLink !== undefined ? lootUrlFields(valid.lootLink) : {}),
+        ...(reminderGone ? NO_REMINDER : {}),
         // Moved to later: the post opens again (AUTO) and the worker closes it at the new time.
         ...(valid.startsAt > new Date() ? { closedShown: false } : {}),
       },
@@ -652,7 +683,14 @@ export class SignupEventsService {
         const number = ++last;
         await this.prisma.$transaction([
           this.prisma.signupRaid.create({
-            data: { eventId: event.id, number, location, raidSize, lootPluginId },
+            data: {
+              eventId: event.id,
+              number,
+              location,
+              raidSize,
+              lootPluginId,
+              ...lootUrlFields(raid.lootLink),
+            },
           }),
           this.prisma.signupTeam.createMany({
             data: newTeams(number, raid.teams).map((team) => ({ eventId: event.id, ...team })),
@@ -660,13 +698,20 @@ export class SignupEventsService {
         ]);
         continue;
       }
+      const lootChanged = lootPluginId !== before.lootPluginId;
+      const reminderGone = lootChanged && lootPluginId === null;
+      if (reminderGone && before.lootReminderMessageId) {
+        await this.deleteQuietly(event.channelId, before.lootReminderMessageId);
+      }
       await this.prisma.signupRaid.update({
         where: { id: before.id },
         data: {
           location,
           raidSize,
           // Another Loot System (or none): the worker links it to that one's sheet, if any.
-          ...(lootPluginId !== before.lootPluginId ? { lootPluginId, lootSheetId: null } : {}),
+          ...(lootChanged ? { lootPluginId, lootSheetId: null } : {}),
+          ...lootUrlFields(raid.lootLink),
+          ...(reminderGone ? NO_REMINDER : {}),
         },
       });
       // Fewer groups: anyone in one it no longer has goes to its bench.

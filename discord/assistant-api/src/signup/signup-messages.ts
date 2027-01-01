@@ -45,7 +45,10 @@ export interface EventView {
   /** On the website: the event's page and the guild's "add a character" page. */
   eventUrl: string;
   addCharacterUrl: string;
-  /** Its raid's soft-reserve sheet (the Loot System plugin), once made; missing or null: none. */
+  /**
+   * Its raid's soft-reserve sheet (the Loot System plugin), once made, or its own loot link;
+   * missing or null: none.
+   */
   loot?: PostLoot | null;
   /**
    * An event with several raids (`raids.ts`): what each is called (its place) and its sheet, in the
@@ -286,9 +289,11 @@ export function renderEventMessage(
   });
   const links = [
     ...(event.kind.usesCharacters ? [link('Add character', event.addCharacterUrl)] : []),
-    ...sheets.map(({ name, loot }) =>
-      link(name === '' ? 'Soft-reserve' : `Soft-reserve: ${name}`, loot.url),
-    ),
+    ...sheets.map(({ name, loot }) => {
+      // A raid's own link says what it was given to say: it may not be soft-reserves.
+      const label = loot.closesAt ? 'Soft-reserve' : loot.linkText;
+      return link(name === '' ? label : `${label}: ${name}`, loot.url);
+    }),
     link('Open on the website', event.eventUrl),
   ];
   // Discord takes five buttons to a row.
@@ -319,13 +324,18 @@ export function renderEventMessage(
  * sheet still opens, to see who reserved what). The icon links to the sheet too, its hover text
  * saying when the sheet locks, in server time (a hover text is plain text: no Discord timestamp);
  * not when the reminder goes out. Square brackets would end the link's text early. On an event
- * with several raids it says which one's it is: "💰 Onyxia's Lair: [Main raid](…)".
+ * with several raids it says which one's it is: "💰 Onyxia's Lair: [Main raid](…)". A raid's own
+ * link ("Add Loot URL") is the same line, with nothing about locking: we don't know when it does.
  */
 function lootLine(loot: PostLoot, look: Look, raid = ''): string {
   const text = linkLabel(loot.linkText, 'Soft-reserve');
-  const when = DateTime.fromJSDate(loot.closesAt, { zone: loot.zone }).toFormat('ccc d LLL, HH:mm');
-  const hover = `Soft-reserves ${loot.closed ? 'locked' : 'lock'} ${when} server time`;
-  const icon = `[${look.masterLooter || '💰'}](${loot.url} "${hover}")`;
+  const when =
+    loot.closesAt &&
+    DateTime.fromJSDate(loot.closesAt, { zone: loot.zone }).toFormat('ccc d LLL, HH:mm');
+  const hover = when
+    ? ` "Soft-reserves ${loot.closed ? 'locked' : 'lock'} ${when} server time"`
+    : '';
+  const icon = `[${look.masterLooter || '💰'}](${loot.url}${hover})`;
   const whose = raid === '' ? '' : `${raid}: `;
   return `${icon} ${whose}[${text}](${loot.url})${loot.closed ? ' · closed' : ''}`;
 }

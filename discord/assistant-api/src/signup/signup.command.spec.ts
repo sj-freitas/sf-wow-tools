@@ -101,6 +101,8 @@ function makeEvent(over: Partial<EventRow> = {}): EventRow {
     lootPluginId: null,
     lootSheetId: null,
     lootSheet: null,
+    lootUrl: null,
+    lootUrlText: '',
     lootReminderMessageId: null,
     lootReminderContent: null,
     lootReminderFinal: false,

@@ -920,6 +920,15 @@
   flex-shrink: 0;
 }
 
+/* "Add Loot URL": the link and its text, one under the other. */
+.loot-url-form {
+  display: grid;
+  gap: 0.75rem;
+}
+.loot-url-form .form-status {
+  margin: 0;
+}
+
 /* A Loot System's sheets on its form: long links and errors wrap, never scroll sideways. */
 .loot-sheets {
   overflow-wrap: anywhere;

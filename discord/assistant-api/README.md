@@ -1545,6 +1545,13 @@ own form, everyone's list), **Raid setup**, **Assignments**, and **Not signed up
   Changing it unlinks the raid from its sheet. Which raid it is is read from its location, then
   (when the event has one raid) the event's name, as Autosort does (`gameRaidOf`), and it needs to
   be one its loot system has (softres.it: Forever's three, `loot-rules.ts`).
+- **Or its own link** ("Add Loot URL" in the event form's picker; `loot_url` and `loot_url_text` on
+  both tables, the API's `lootLink: { url, text }`), for a sheet someone made themselves: any
+  http(s) URL for now (`parseLootLink`; a softres.it manage link loses its admin token), with the
+  link's text, or the site's name when it has none. It takes the Loot System's place on that raid,
+  and that one's reminder leaves Discord. The post links it at once, in the same line and as a
+  button named after its text; the bot makes, closes and reminds nothing for it. Only on an event:
+  a Recurring Event's raids would all link the same sheet.
 - **Lockouts** reset weekly at a fixed time per region, in its server time (`loot-rules.ts`
   `LOCKOUT_RESETS`, not a setting): EU on Wednesday at 05:00, US on Tuesday at 08:00 Pacific
   (Blizzard's usual US reset, not checked on Forever). A region added to `regions.ts` needs one.

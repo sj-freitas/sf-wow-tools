@@ -4,9 +4,11 @@ import {
   hasReserved,
   lockoutResetOf,
   lockoutStartOf,
+  lootLinkText,
   lootSystemRaids,
   mustReserve,
   nameKey,
+  parseLootLink,
   renderReminder,
   softresRaidOf,
   type LootEntry,
@@ -39,6 +41,55 @@ describe('loot rules', () => {
     assert.deepEqual(lockoutResetOf('US'), { weekday: 2, time: '08:00' });
     // An unknown region: the default region's.
     assert.deepEqual(lockoutResetOf('Mars'), lockoutResetOf('EU'));
+  });
+
+  describe('a raid’s own loot link', () => {
+    const urlOf = (url: string) => {
+      const link = parseLootLink({ url });
+      return link && typeof link === 'object' ? link.url : link;
+    };
+
+    it('takes any web address, with or without https://', () => {
+      assert.deepEqual(
+        parseLootLink({ url: ' https://softres.it/raid/abc123 ', text: ' Guild SR ' }),
+        { url: 'https://softres.it/raid/abc123', text: 'Guild SR' },
+      );
+      assert.equal(urlOf('softres.it/raid/abc123'), 'https://softres.it/raid/abc123');
+      assert.equal(urlOf('http://example.com/loot?id=1'), 'http://example.com/loot?id=1');
+      // Left out is not the same as none.
+      assert.equal(parseLootLink(undefined), undefined);
+      assert.equal(parseLootLink(null), null);
+    });
+
+    it('is called after its site when it has no text', () => {
+      const nameOf = (url: string, text = '') => lootLinkText({ url, text });
+      assert.equal(nameOf('https://softres.it/raid/abc123'), 'softres.it');
+      assert.equal(nameOf('https://www.example.com/loot'), 'example.com');
+      assert.equal(nameOf('https://softres.it/raid/abc123', 'Guild SR'), 'Guild SR');
+    });
+
+    it('never posts the token of a softres.it manage link', () => {
+      assert.equal(
+        urlOf('https://softres.it/raid/abc123?adminToken=secret'),
+        'https://softres.it/raid/abc123',
+      );
+    });
+
+    it('keeps round brackets from ending the link in Discord', () => {
+      assert.equal(urlOf('https://example.com/loot_(main)'), 'https://example.com/loot_%28main%29');
+    });
+
+    it('says what is wrong', () => {
+      for (const url of ['not a url', 'softres', 'javascript:alert(1)', 'ftp://example.com/loot']) {
+        assert.match(String(urlOf(url)), /doesn’t look right/, url);
+      }
+      assert.match(String(urlOf('')), /Write the loot URL/);
+      assert.match(String(urlOf(`https://example.com/${'a'.repeat(500)}`)), /at most 512/);
+      assert.equal(
+        parseLootLink({ url: 'https://softres.it', text: 'a'.repeat(81) }),
+        'The link text can be at most 80 characters.',
+      );
+    });
   });
 
   describe('lockouts (Wednesday 05:00 server time)', () => {

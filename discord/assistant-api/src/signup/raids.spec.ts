@@ -47,6 +47,8 @@ const EVENT = {
       lootPluginId: 'alt',
       lootSheetId: null,
       lootSheet: null,
+      lootUrl: 'https://softres.it/raid/abc123',
+      lootUrlText: 'Barrow SR',
       setupMessageId: null,
       setupMentions: true,
       setupShowsBench: true,
@@ -81,6 +83,10 @@ describe('an event with several raids', () => {
     assert.deepEqual(
       [later.location, later.raidSize, later.lootPluginId, later.setupMessageId, later.raidName],
       ['Barrow Deeps', 10, 'alt', null, 'Barrow Deeps'],
+    );
+    assert.deepEqual(
+      [later.lootUrl, later.lootUrlText],
+      ['https://softres.it/raid/abc123', 'Barrow SR'],
     );
     assert.deepEqual(
       later.entries.map((e) => [e.id, e.team, e.groupNumber, e.groupSlot]),
@@ -158,6 +164,13 @@ describe('the raids a form sends', () => {
     );
   });
 
+  it('takes a raid’s own loot link instead of a Loot System', () => {
+    const lootLink = { url: 'https://softres.it/raid/abc123', text: 'Barrow SR' };
+    assert.deepEqual(parseRaids([{ location: 'Barrow Deeps', lootPluginId: LOOT, lootLink }]), [
+      { location: 'Barrow Deeps', raidSize: 40, teams: 1, lootPluginId: null, lootLink },
+    ]);
+  });
+
   it('says what is wrong', () => {
     const problem = (...raids: unknown[]) => {
       const parsed = parseRaids(raids);
@@ -167,6 +180,7 @@ describe('the raids a form sends', () => {
     assert.match(problem({ location: 'x', raidSize: 15 }), /raid size is one of/);
     assert.match(problem({ location: 'x', teams: 0 }), /1 to 4 teams/);
     assert.match(problem({ location: 'x', lootPluginId: 'main' }), /Loot Systems/);
+    assert.match(problem({ location: 'x', lootLink: { url: 'none' } }), /loot URL/);
     assert.match(problem({ location: 'x', raid: 1 }), /no longer in the event/);
     assert.match(problem({ location: 'x', raid: 2 }, { location: 'y', raid: 2 }), /twice/);
     assert.match(problem(...Array.from({ length: 4 }, () => ({ location: 'x' }))), /4 raids/);

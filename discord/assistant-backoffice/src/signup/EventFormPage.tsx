@@ -230,6 +230,7 @@ export function EventFormPage({
           title={text.title}
           lootInfo={lootInfo}
           timezone={serverTimezone}
+          lootUrls
           saved={raidsNow}
         />
         <EventCriteriaFields

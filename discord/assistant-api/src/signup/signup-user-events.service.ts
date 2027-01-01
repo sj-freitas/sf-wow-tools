@@ -53,12 +53,13 @@ import {
   raidsOf,
 } from './raids';
 import { teamsOf } from './teams';
-import { eventLootView } from './loot/loot-view';
+import { parseLootLink } from './loot/loot-rules';
+import { eventLootView, lootLinkOf } from './loot/loot-view';
 
-/** An event's soft-reserve sheet for its page, once made (loot/loot-view.ts). */
+/** An event's soft-reserve sheet, once made, or its own loot link, for its page (loot/loot-view.ts). */
 const lootDto = (event: Parameters<typeof eventLootView>[0]) => {
   const loot = eventLootView(event);
-  return loot ? { ...loot, closesAt: loot.closesAt.toISOString() } : null;
+  return loot ? { ...loot, closesAt: loot.closesAt?.toISOString() ?? null } : null;
 };
 
 /**
@@ -364,6 +365,8 @@ export class SignupUserEventsService {
         raidSize: raid.raidSize,
         layout: layoutOf(raid),
         lootPluginId: raid.lootPluginId,
+        // Its own link instead ("Add Loot URL"), as it was written: for the edit form.
+        lootLink: lootLinkOf(raid),
         loot: lootDto(raid),
         teams: teamDtos(raid),
         blessings: storedBlessings(raid.blessings, new Set(raid.entries.map((entry) => entry.id))),
@@ -566,6 +569,9 @@ export class SignupUserEventsService {
     ) {
       throw new BadRequestException('Pick one of the guild’s Loot Systems, or none.');
     }
+    // `lootLink`: the raid's own link, `{ url, text }`. It and a Loot System take each other's place.
+    const lootLink = parseLootLink(body.lootLink);
+    if (typeof lootLink === 'string') throw new BadRequestException(lootLink);
     return {
       publishAt,
       invitesAt,
@@ -573,7 +579,8 @@ export class SignupUserEventsService {
       raidSize,
       teams,
       raids,
-      lootPluginId,
+      lootPluginId: lootLink ? null : lootPluginId,
+      lootLink: lootLink === undefined && lootPluginId !== undefined ? null : lootLink,
       title: typeof body.title === 'string' ? body.title : '',
       description: typeof body.description === 'string' ? body.description : '',
       location: typeof body.location === 'string' ? body.location : '',

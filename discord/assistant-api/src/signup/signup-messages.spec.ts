@@ -151,6 +151,40 @@ describe('renderEventMessage', () => {
     );
   });
 
+  it('links a raid’s own loot URL the same way, with its text and nothing about locking', () => {
+    const loot = {
+      raidName: null,
+      url: 'https://softres.it/raid/abc123',
+      linkText: 'Guild [SR]',
+      softReserves: null,
+      closesAt: null,
+      closed: false,
+      zone: 'Europe/Paris',
+    };
+    const message = renderEventMessage({ ...EVENT, loot }, []);
+    assert.equal(
+      message.embeds?.[0].description?.split('\n')[1],
+      '[💰](https://softres.it/raid/abc123) [Guild SR](https://softres.it/raid/abc123)',
+    );
+    const button = buttonsOf(message).find((candidate) => candidate.url === loot.url);
+    assert.equal(button?.label, 'Guild [SR]');
+    // On an event with several raids, it says whose it is.
+    const night = renderEventMessage(
+      {
+        ...EVENT,
+        raids: [
+          { name: 'Barrow Deeps', loot },
+          { name: 'Hyjal Summit', loot: null },
+        ],
+      },
+      [],
+    );
+    assert.equal(
+      buttonsOf(night).find((candidate) => candidate.url === loot.url)?.label,
+      'Guild [SR]: Barrow Deeps',
+    );
+  });
+
   it('shows each raid’s place and sheet, on an event with several', () => {
     const loot = (raidName: string, id: string) => ({
       raidName,

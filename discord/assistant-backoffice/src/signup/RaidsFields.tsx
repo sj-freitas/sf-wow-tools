@@ -21,6 +21,7 @@ export function RaidsFields({
   title,
   lootInfo,
   timezone,
+  lootUrls = false,
   saved = [],
 }: {
   guild: Guild;
@@ -34,6 +35,8 @@ export function RaidsFields({
   lootInfo: LootInfo | null | undefined;
   /** The guild's server time, for when a sheet closes. */
   timezone: string;
+  /** Whether a raid can link its own loot URL: an event's can, a Recurring Event's can't. */
+  lootUrls?: boolean;
   /** Editing an event: its raids as they are now, for their teams and sheets. */
   saved?: EventRaid[];
 }) {
@@ -105,7 +108,9 @@ export function RaidsFields({
                 guild={guild}
                 info={lootInfo}
                 value={raid.lootPluginId}
-                onChange={(lootPluginId) => set(index, { lootPluginId })}
+                link={raid.lootLink ?? null}
+                onChange={(lootPluginId, lootLink) => set(index, { lootPluginId, lootLink })}
+                canLink={lootUrls}
                 usesCharacters={usesCharacters}
                 location={raid.location}
                 title={several ? '' : title}

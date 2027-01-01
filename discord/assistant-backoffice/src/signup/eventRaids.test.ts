@@ -27,6 +27,7 @@ const onyxia = {
   raidSize: 20,
   layout: { groupCount: 4 },
   lootPluginId: 'loot-ony',
+  lootLink: null,
   loot: null,
   teams: [team(1, 'ana')],
   blessings: {},
@@ -42,6 +43,7 @@ const barrow = {
   raidSize: 10,
   layout: { groupCount: 2 },
   lootPluginId: null,
+  lootLink: { url: 'https://softres.it/raid/abc123', text: 'Barrow SR' },
   loot: null,
   teams: [team(1, 'bo'), team(2, null)],
   blessings: { e2: { group: 1 } },
@@ -126,8 +128,16 @@ describe('raidsInput', () => {
       raidSize: 20,
       teams: 1,
       lootPluginId: 'loot-ony',
+      lootLink: null,
       raids: [
-        { raid: 3, location: 'Barrow Deeps', raidSize: 10, teams: 2, lootPluginId: null },
+        {
+          raid: 3,
+          location: 'Barrow Deeps',
+          raidSize: 10,
+          teams: 2,
+          lootPluginId: null,
+          lootLink: { url: 'https://softres.it/raid/abc123', text: 'Barrow SR' },
+        },
         { location: 'Hyjal Summit', raidSize: 40, teams: 1, lootPluginId: null },
       ],
     });

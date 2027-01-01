@@ -64,7 +64,8 @@ DELETE FROM "_prisma_migrations"
     '20261219120000_signup_excluded_flags',
     '20261220190000_signup_images_generated',
     '20261221160000_signup_assignment_strategy',
-    '20261231100000_signup_raids'
+    '20261231100000_signup_raids',
+    '20270101120000_signup_loot_url'
   );
 
 COMMIT;

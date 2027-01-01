@@ -1,6 +1,6 @@
 import type { GameConfig, RaidConfig } from '../types';
 import { raidOf } from './raids.ts';
-import type { Assignment, EventRaid, RaidSize, SignupEvent } from './signupApi';
+import type { Assignment, EventRaid, LootLink, RaidSize, SignupEvent } from './signupApi';
 
 /**
  * Several raids on one event (the API's raids.ts): they share the sign-ups and the date, and each
@@ -78,6 +78,8 @@ export interface RaidValue {
   teams: number;
   /** Its Loot System plugin; null for none. */
   lootPluginId: string | null;
+  /** Its own loot link instead ("Add Loot URL"), on an event; missing or null: none. */
+  lootLink?: LootLink | null;
 }
 
 export const newRaid = (): RaidValue => ({
@@ -95,6 +97,7 @@ export const raidValuesOf = (raids: readonly EventRaid[]): RaidValue[] =>
     raidSize: raid.raidSize,
     teams: raid.teams.length,
     lootPluginId: raid.lootPluginId,
+    lootLink: raid.lootLink,
   }));
 
 /**
@@ -109,6 +112,7 @@ export function raidsInput(values: readonly RaidValue[], usesCharacters: boolean
         raidSize: first.raidSize,
         teams: first.teams,
         lootPluginId: first.lootPluginId,
+        lootLink: first.lootLink ?? null,
         raids: later,
       }
     : { location: first.location };
